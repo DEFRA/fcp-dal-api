@@ -22,6 +22,17 @@ import {
 } from './common.js'
 import { Query } from './query.js'
 
+/**
+ * @import {
+ *   GraphQLResolveInfo,
+ *   MutationAddCustomerToBusinessArgs,
+ *   MutationCreateBusinessArgs,
+ *   MutationDeleteCustomerFromBusinessArgs,
+ *   MutationUpdateCustomerPermissionsAndRelationshipToBusinessArgs,
+ *   ResolverContext
+ * } from '../types.js'
+ */
+
 const buildCustomerAuthorisationRequest = async ({
   input,
   dataSources,
@@ -182,6 +193,12 @@ const bankDetailsResolver =
   }
 
 export const Mutation = {
+  /**
+   * @param {unknown} _
+   * @param {MutationCreateBusinessArgs} args
+   * @param {ResolverContext} context
+   * @param {GraphQLResolveInfo} info
+   */
   createBusiness: async (_, { input }, { dataSources, auditTrail }, info) => {
     const { crn, ...businessDetails } = input
     let business
@@ -248,6 +265,12 @@ export const Mutation = {
   updateBusinessReactivate: businessReactivateResolver,
   updateBusinessDeactivate: businessDeactivateResolver,
 
+  /**
+   * @param {unknown} _
+   * @param {MutationAddCustomerToBusinessArgs} args
+   * @param {ResolverContext} context
+   * @param {GraphQLResolveInfo} info
+   */
   addCustomerToBusiness: async (
     _,
     { input },
@@ -269,6 +292,12 @@ export const Mutation = {
     )
   },
 
+  /**
+   * @param {unknown} _
+   * @param {MutationUpdateCustomerPermissionsAndRelationshipToBusinessArgs} args
+   * @param {ResolverContext} context
+   * @param {GraphQLResolveInfo} info
+   */
   updateCustomerPermissionsAndRelationshipToBusiness: async (
     _,
     { input },
@@ -291,6 +320,12 @@ export const Mutation = {
     )
   },
 
+  /**
+   * @param {unknown} _
+   * @param {MutationDeleteCustomerFromBusinessArgs} args
+   * @param {ResolverContext} context
+   * @param {GraphQLResolveInfo} info
+   */
   deleteCustomerFromBusiness: async (
     _,
     { input },
@@ -317,6 +352,11 @@ export const Mutation = {
 }
 
 export const UpdateBusinessResponse = {
+  /**
+   * @param {{ business: { sbi: string } }} parent
+   * @param {unknown} _
+   * @param {ResolverContext} context
+   */
   business({ business: { sbi } }, _, context) {
     return Query.business({}, { sbi }, context)
   }
