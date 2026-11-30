@@ -1,7 +1,7 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
 import { Unit } from 'aws-embedded-metrics'
 import { defaultFieldResolver } from 'graphql'
-import { decodeProtectedHeader, jwtVerify } from 'jose'
+import { decodeProtectedHeader, errors, jwtVerify } from 'jose'
 import { authorisedEntities, config } from '../config.js'
 import { Forbidden, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
@@ -12,6 +12,16 @@ const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
   : 'no-entityId--no-auth-provided'
 const unknownService = 'unknown-unauthorised-service'
+
+/**
+ * @typedef {object} AuthenticationResult
+ * @property {boolean} authenticated Whether the supplied token was successfully verified.
+ * @property {string} entityId The matched entity ID or an identifier for an unsuccessful match.
+ * @property {string} [authName] The authorised entity name used by the `@auth` directive.
+ * @property {string} serviceName The service identifier used for auditing and metrics.
+ * @property {'missing-token'|'invalid-token'|'expired-token'} [failureReason]
+ *  The reason authentication was unsuccessful, if applicable.
+ */
 
 const identifyService = (appid, groups) => {
   const entityFromAppId = authorisedEntities[appid]
@@ -38,17 +48,22 @@ const identifyService = (appid, groups) => {
  *
  * @param {*} request the incoming HTTP request
  * @param {*} jwkDatasource the JWKS keystore for verifying the JWT
- * @returns {Promise<{authenticated: boolean, entityId: string, authName?: string,
- *  serviceName: string}>}
+ * @returns {Promise<AuthenticationResult>}
  *  whether a token was supplied and verified (`authenticated`), the matching `entityId` from the
  *  token, `authName` for the `@auth` directive (only set for an authorised entity), and
- *  `serviceName` for the audit/metrics identifier
+ *  `serviceName` for the audit/metrics identifier. `failureReason` identifies why authentication
+ *  was unsuccessful, if applicable.
  */
 export async function getAuthorisedEntity(request, jwkDatasource) {
   try {
     const token = request?.headers?.authorization?.split(' ')[1]
     if (!token) {
-      return { authenticated: false, entityId: unauthedAppid, serviceName: unknownService }
+      return {
+        authenticated: false,
+        failureReason: 'missing-token',
+        entityId: unauthedAppid,
+        serviceName: unknownService
+      }
     }
 
     const decodedToken = decodeProtectedHeader(token)
@@ -88,11 +103,9 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       ...identifyService(verified.appid ?? verified.azp, verified.groups)
     }
   } catch (error) {
-    if (
-      error.name === 'TokenExpiredError' ||
-      error.code === 'ERR_JWT_EXPIRED' ||
-      error.name === 'JWTExpired'
-    ) {
+    const tokenExpired = error instanceof errors.JWTExpired
+
+    if (tokenExpired) {
       logger.warn('#DAL - request authentication - token expired', {
         error,
         code: DAL_REQUEST_AUTHENTICATION_001,
@@ -109,6 +122,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     }
     return {
       authenticated: false,
+      failureReason: tokenExpired ? 'expired-token' : 'invalid-token',
       entityId: 'no-entityId--token-verification-failed',
       serviceName: unknownService
     }
@@ -124,7 +138,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
  * app/graphql/plugins/anonymous-introspection.js); anything else is still rejected.
  * Skipped when auth is disabled.
  *
- * @param {{authenticated: boolean, authName?: string}} auth the result of `getAuthorisedEntity`
+ * @param {AuthenticationResult} [auth] the result of `getAuthorisedEntity`
  * @throws {Unauthorized} if no token was supplied, or it could not be verified
  * @throws {Forbidden} if the token is valid but does not identify an authorised entity
  */
@@ -132,9 +146,33 @@ export function requireAuthorisedEntity(auth) {
   if (config.get('auth.disabled')) {
     return
   }
+
   if (!auth?.authenticated) {
-    throw new Unauthorized('Authorization failed, a valid authorization token is required')
+    const invalidToken = ['invalid-token', 'expired-token'].includes(auth?.failureReason)
+    const challenge = invalidToken ? 'Bearer error="invalid_token"' : 'Bearer'
+    const options = {
+      extensions: {
+        http: {
+          headers: new Map([['www-authenticate', challenge]])
+        }
+      }
+    }
+
+    switch (auth?.failureReason) {
+      case 'missing-token':
+        throw new Unauthorized('Access token required', options)
+      case 'invalid-token':
+        throw new Unauthorized('Invalid access token', options)
+      case 'expired-token':
+        throw new Unauthorized('Access token has expired', options)
+      default:
+        throw new Unauthorized(
+          'Authorization failed, a valid authorization token is required',
+          options
+        )
+    }
   }
+
   if (!auth.authName) {
     throw new Forbidden('Authorization failed, requester is not an authorised DAL consumer')
   }
