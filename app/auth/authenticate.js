@@ -12,6 +12,9 @@ const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
   : 'no-entityId--no-auth-provided'
 const unknownService = 'unknown-unauthorised-service'
+const missingTokenReason = 'missing-token'
+const invalidTokenReason = 'invalid-token'
+const expiredTokenReason = 'expired-token'
 
 /**
  * @typedef {object} AuthenticationResult
@@ -19,8 +22,8 @@ const unknownService = 'unknown-unauthorised-service'
  * @property {string} entityId The matched entity ID or an identifier for an unsuccessful match.
  * @property {string} [authName] The authorised entity name used by the `@auth` directive.
  * @property {string} serviceName The service identifier used for auditing and metrics.
- * @property {'missing-token'|'invalid-token'|'expired-token'} [failureReason]
- *  The reason authentication was unsuccessful, if applicable.
+ * @property {typeof missingTokenReason|typeof invalidTokenReason|typeof expiredTokenReason}
+ *  [failureReason] The reason authentication was unsuccessful, if applicable.
  */
 
 const identifyService = (appid, groups) => {
@@ -60,7 +63,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     if (!token) {
       return {
         authenticated: false,
-        failureReason: 'missing-token',
+        failureReason: missingTokenReason,
         entityId: unauthedAppid,
         serviceName: unknownService
       }
@@ -122,7 +125,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     }
     return {
       authenticated: false,
-      failureReason: tokenExpired ? 'expired-token' : 'invalid-token',
+      failureReason: tokenExpired ? expiredTokenReason : invalidTokenReason,
       entityId: 'no-entityId--token-verification-failed',
       serviceName: unknownService
     }
@@ -148,7 +151,7 @@ export function requireAuthorisedEntity(auth) {
   }
 
   if (!auth?.authenticated) {
-    const invalidToken = ['invalid-token', 'expired-token'].includes(auth?.failureReason)
+    const invalidToken = [invalidTokenReason, expiredTokenReason].includes(auth?.failureReason)
     const challenge = invalidToken ? 'Bearer error="invalid_token"' : 'Bearer'
     const options = {
       extensions: {
@@ -159,11 +162,11 @@ export function requireAuthorisedEntity(auth) {
     }
 
     switch (auth?.failureReason) {
-      case 'missing-token':
+      case missingTokenReason:
         throw new Unauthorized('Access token required', options)
-      case 'invalid-token':
+      case invalidTokenReason:
         throw new Unauthorized('Invalid access token', options)
-      case 'expired-token':
+      case expiredTokenReason:
         throw new Unauthorized('Access token has expired', options)
       default:
         throw new Unauthorized(
