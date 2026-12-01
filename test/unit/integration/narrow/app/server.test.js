@@ -174,7 +174,7 @@ describe('Server config and startup', () => {
           graphql: {
             operationType: 'mutation',
             operations: 'createBusiness',
-            reason: ['NOT FOUND', 'FORBIDDEN']
+            reason: 'graphql errors: NOT FOUND, FORBIDDEN'
           }
         })
       )
@@ -225,7 +225,7 @@ describe('Server config and startup', () => {
 
       // assert
       const [, loggedPayload] = mockLogger.logger.info.mock.calls[0]
-      expect(loggedPayload.graphql).toEqual({ reason: ['GRAPHQL_PARSE_FAILED'] })
+      expect(loggedPayload.graphql).toEqual({ reason: 'graphql errors: GRAPHQL_PARSE_FAILED' })
     })
 
     test('response event omits graphql when the request was not a graphql operation', async () => {

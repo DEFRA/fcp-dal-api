@@ -93,7 +93,9 @@ const buildAccessLogGraphql = (request) => {
     ...(request.graphqlOperation?.operations && {
       operations: request.graphqlOperation.operations
     }),
-    ...(request.graphqlErrorCodes?.length && { reason: request.graphqlErrorCodes })
+    ...(request.graphqlErrorCodes?.length && {
+      reason: `graphql errors: ${request.graphqlErrorCodes.join(', ')}`
+    })
   }
   return Object.keys(graphql).length ? { graphql } : {}
 }

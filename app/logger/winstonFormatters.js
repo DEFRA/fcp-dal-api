@@ -59,7 +59,7 @@ const buildEvent = (details) => {
       ...(reason && { reason }),
       // GraphQL type (query, mutation...) or gateway type (rural-payments, kits, etc.)
       ...(action && { action }),
-      // GraphQL operation name
+      // GraphQL API operation name or URL path (e.g. /businesses/823456789)
       ...(reference && { reference })
     }
   }
@@ -224,7 +224,7 @@ export const cdpSchemaTranslator = format((info) => {
       duration: requestTimeMs,
       outcome: httpDetails.http?.response?.status_code,
       reason: graphql?.reason,
-      reference: graphql?.operationName ?? parsedUrl?.url?.path,
+      reference: graphql?.operations ?? parsedUrl?.url?.path,
       action: graphql?.operationType ?? (info?.gatewayType && `gateway=${info.gatewayType}`)
     }),
     ...(tenant && { tenant }),
