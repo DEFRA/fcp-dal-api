@@ -24,6 +24,7 @@ populated by the formatter.
 | `message`                                    | `message`                                       |
 | `code`                                       | `event.category`, `error.code`                  |
 | `traceId`                                    | `trace.id`, `span.id`                           |
+| `@timestamp`                                 | `event.created`                                 |
 | `type`                                       | `event.kind`                                    |
 | `reason`                                     | `event.reason`                                  |
 | `gatewayType`                                | `event.action`                                  |
@@ -134,6 +135,10 @@ formatter also attempts to identify and mask these.
 Note that `tenant.message` isn't subject to the same masking. We make use of this field to log information such as the
 JWT expiry time, which could otherwise be mistaken for an identifier. As such, we need to account for any masking when
 constructing its value.
+
+One exception to this is where `CUSTOMER_EMAILS_DISABLED` is enabled. Since the customer won't receive the verification
+email, we deliberately log the verification link so that it can be made use of when testing. Note that this link
+contains the email address being verified.
 
 ## Error logging
 

@@ -304,7 +304,7 @@ describe('errorLoggingPlugin', () => {
       ).toBe('Defra ID token is not valid for the provided SBI')
     })
 
-    test('only redacts serialization errors, not client input that contains the same words', () => {
+    test('does not redact messages merely because they contain serialization error wording', () => {
       const message = 'Invalid date format: "cannot represent value: x" is not a valid date.'
       expect(redactMessage(new BadRequest(message))).toBe(message)
     })
