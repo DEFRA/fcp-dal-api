@@ -51,15 +51,15 @@ describe('accessLogPlugin', () => {
     expect(request).not.toHaveProperty('graphqlErrorCodes')
   })
 
-  test('records the type and name of a named query', async () => {
+  test('records the type of a query and the operations it calls, not the name the consumer gave it', async () => {
     // arrange / act
     const request = await run('query GetOk { ok }')
 
     // assert
-    expect(request.graphqlOperation).toEqual({ type: 'query', name: 'GetOk' })
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
   })
 
-  test('records the type of a mutation', async () => {
+  test('records the type and operations of a mutation', async () => {
     // arrange
     const server = new ApolloServer({
       typeDefs: `${typeDefs} type Mutation { doIt: String }`,
@@ -75,30 +75,103 @@ describe('accessLogPlugin', () => {
     )
 
     // assert
-    expect(request.graphqlOperation).toEqual({ type: 'mutation', name: 'DoIt' })
+    expect(request.graphqlOperation).toEqual({ type: 'mutation', operations: 'doIt' })
   })
 
-  test('records the type without a name for an anonymous operation', async () => {
+  test('records the operations of an anonymous operation', async () => {
     // arrange / act
     const request = await run('{ ok }')
 
     // assert
-    expect(request.graphqlOperation).toEqual({ type: 'query', name: undefined })
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
   })
 
-  test('picks the operation named by operationName when the document has several', async () => {
+  test('records each operation called, in the order written', async () => {
+    // arrange / act
+    const request = await run('{ ok missing }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok, missing' })
+  })
+
+  test('records the schema name of an aliased operation, not the alias', async () => {
+    // arrange / act
+    const request = await run('{ renamed: ok }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
+  })
+
+  test('records an operation called more than once only once', async () => {
+    // arrange / act
+    const request = await run('{ first: ok second: ok }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
+  })
+
+  test('records the operations inside a fragment spread', async () => {
+    // arrange / act
+    const request = await run('query Q { ...Root } fragment Root on Query { ok missing }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok, missing' })
+  })
+
+  test('records the operations inside a fragment spread only once, when it is spread twice', async () => {
+    // arrange / act
+    const request = await run('query Q { ...Root ...Root } fragment Root on Query { ok }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
+  })
+
+  test('records the operations inside an inline fragment', async () => {
+    // arrange / act
+    const request = await run('{ ... on Query { ok } }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
+  })
+
+  test('leaves __typename out of the operations', async () => {
+    // arrange / act
+    const request = await run('{ __typename ok }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'ok' })
+  })
+
+  test('records the type without operations, when the operation calls none', async () => {
+    // arrange / act
+    const request = await run('{ __typename }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query' })
+  })
+
+  test('never records the arguments of an operation, which can hold a value the caller sent', async () => {
+    // arrange / act
+    const request = await run('{ echo(sbi: 812345678) }')
+
+    // assert
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'echo' })
+    expect(JSON.stringify(request)).not.toContain('812345678')
+  })
+
+  test('records the operations of the operation selected by operationName, when the document has several', async () => {
     // arrange
     const server = new ApolloServer({ typeDefs, resolvers, plugins: [accessLogPlugin()] })
     const request = {}
 
     // act
     await server.executeOperation(
-      { query: 'query First { ok } query Second { ok }', operationName: 'Second' },
+      { query: 'query First { ok } query Second { missing }', operationName: 'Second' },
       { contextValue: { request } }
     )
 
     // assert
-    expect(request.graphqlOperation).toEqual({ type: 'query', name: 'Second' })
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'missing' })
   })
 
   test('records both the operation and the error codes when a resolver fails', async () => {
@@ -106,7 +179,7 @@ describe('accessLogPlugin', () => {
     const request = await run('query GetMissing { missing }')
 
     // assert
-    expect(request.graphqlOperation).toEqual({ type: 'query', name: 'GetMissing' })
+    expect(request.graphqlOperation).toEqual({ type: 'query', operations: 'missing' })
     expect(request.graphqlErrorCodes).toEqual(['NOT FOUND'])
   })
 

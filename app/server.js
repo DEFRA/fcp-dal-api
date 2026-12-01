@@ -82,14 +82,17 @@ const buildAccessLogTenant = (request) => {
   return Object.keys(tenant).length ? { tenant } : {}
 }
 
-// Logs which graphql operation was run (its type and name) and, when the request had errors, their
-// codes: a graphql request can fail and still answer with a 200, so the status code alone does not
-// show that it went wrong. These values are left on the request by the accessLogPlugin. The
-// operation is missing when the query failed to parse or validate.
+// Logs which graphql operation was run (its type and the operations of this API it called, e.g.
+// 'business, customer') and, when the request had errors, their codes: a graphql request can fail
+// and still answer with a 200, so the status code alone does not show that it went wrong. These
+// values are left on the request by the accessLogPlugin. The operation is missing when the query
+// failed to parse or validate.
 const buildAccessLogGraphql = (request) => {
   const graphql = {
     ...(request.graphqlOperation?.type && { operationType: request.graphqlOperation.type }),
-    ...(request.graphqlOperation?.name && { operationName: request.graphqlOperation.name }),
+    ...(request.graphqlOperation?.operations && {
+      operations: request.graphqlOperation.operations
+    }),
     ...(request.graphqlErrorCodes?.length && { reason: request.graphqlErrorCodes })
   }
   return Object.keys(graphql).length ? { graphql } : {}
