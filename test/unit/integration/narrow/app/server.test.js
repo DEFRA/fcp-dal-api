@@ -159,7 +159,7 @@ describe('Server config and startup', () => {
     test('response event logs the graphql operation and error codes, when the request had errors', async () => {
       // arrange
       server.ext('onRequest', (request, h) => {
-        request.graphqlOperation = { type: 'mutation', name: 'CreateBusiness' }
+        request.graphqlOperation = { type: 'mutation', operations: 'createBusiness' }
         request.graphqlErrorCodes = ['NOT FOUND', 'FORBIDDEN']
         return h.continue
       })
@@ -173,7 +173,7 @@ describe('Server config and startup', () => {
         expect.objectContaining({
           graphql: {
             operationType: 'mutation',
-            operationName: 'CreateBusiness',
+            operations: 'createBusiness',
             reason: ['NOT FOUND', 'FORBIDDEN']
           }
         })
@@ -183,7 +183,7 @@ describe('Server config and startup', () => {
     test('response event logs the graphql operation without a reason, when the request had no errors', async () => {
       // arrange
       server.ext('onRequest', (request, h) => {
-        request.graphqlOperation = { type: 'query', name: 'GetBusiness' }
+        request.graphqlOperation = { type: 'query', operations: 'business, customer' }
         return h.continue
       })
 
@@ -194,11 +194,11 @@ describe('Server config and startup', () => {
       const [, loggedPayload] = mockLogger.logger.info.mock.calls[0]
       expect(loggedPayload.graphql).toEqual({
         operationType: 'query',
-        operationName: 'GetBusiness'
+        operations: 'business, customer'
       })
     })
 
-    test('response event logs the graphql operation type without a name, for an anonymous operation', async () => {
+    test('response event logs the graphql operation type without operations, when it calls none', async () => {
       // arrange
       server.ext('onRequest', (request, h) => {
         request.graphqlOperation = { type: 'query' }
