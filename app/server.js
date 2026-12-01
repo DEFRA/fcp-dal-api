@@ -62,23 +62,19 @@ server.ext({
   }
 })
 
-// tenant.id identifies the calling service, tenant.message identifies the service account (from
-// the service-account header) and/or the domain of the email header the request was made on behalf
-// of. Only the domain of the email is logged, as the full address identifies an end user.
-const getEmailDomain = (email) => {
-  const atIndex = email?.lastIndexOf('@') ?? -1
-  return atIndex === -1 ? undefined : email.slice(atIndex + 1) || undefined
-}
-
+// Record which end-user authentication headers were supplied without logging their values.
 const buildAccessLogTenant = (request) => {
-  const emailDomain = getEmailDomain(request.headers?.email)
-  const serviceAccount = request.headers?.['service-account']
+  const hasEmail = Boolean(request.headers?.email)
+  const hasServiceAccount = Boolean(request.headers?.['service-account'])
+  const hasExternalAuth = Boolean(request.headers?.['x-forwarded-authorization'])
+
   const tenant = {
     ...(request.requestingService && { id: request.requestingService }),
-    ...((emailDomain || serviceAccount) && {
-      message: JSON.stringify({ emailDomain, serviceAccount })
+    ...((hasEmail || hasServiceAccount || hasExternalAuth) && {
+      message: JSON.stringify({ hasEmail, hasServiceAccount, hasExternalAuth })
     })
   }
+
   return Object.keys(tenant).length ? { tenant } : {}
 }
 

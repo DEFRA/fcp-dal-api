@@ -18,6 +18,14 @@ const logLevels = {
   trace: 4
 }
 
+/**
+ * Application logger using the CDP logging schema.
+ *
+ * Supported metadata is defined by {@link import('./winstonFormatters.js').LogMetadata}.
+ *
+ * All application log output is processed by the CDP formatter. Sensitive information must not be
+ * included in free-text messages.
+ */
 export const logger = createLogger({
   level: config.get('logLevel'),
   transports: transportTypes,

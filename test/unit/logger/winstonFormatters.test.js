@@ -31,6 +31,8 @@ const fixture = {
     method: 'POST',
     body: { searchFieldType: 'SBI', primarySearchPhrase: '890000001', offset: 0, limit: 1 },
     headers: {
+      'Accept-Language': 'en-GB',
+      'accept-encoding': 'gzip',
       'content-type': 'application/json',
       Authorization: 'Bearer token',
       email: 'probably.should@redacted.be',
@@ -93,10 +95,8 @@ describe('winstonFormatters', () => {
             id: 'power-apps-req-id',
             method: 'POST',
             headers: {
-              'content-type': 'application/json',
-              Authorization: 'Bearer token',
-              email: 'probably.should@redacted.be',
-              'x-cdp-request-id': '00000000-0000-0000-0000-000000000000'
+              'accept-language': 'en-GB',
+              'accept-encoding': 'gzip'
             }
           },
           response: {
@@ -132,10 +132,8 @@ describe('winstonFormatters', () => {
           id: 'power-apps-req-id',
           method: 'POST',
           headers: {
-            'content-type': 'application/json',
-            Authorization: 'Bearer token',
-            email: 'probably.should@redacted.be',
-            'x-cdp-request-id': '00000000-0000-0000-0000-000000000000'
+            'accept-language': 'en-GB',
+            'accept-encoding': 'gzip'
           }
         }
       },
@@ -199,6 +197,68 @@ describe('winstonFormatters', () => {
         response: { body: 'something' }
       })
       expect(result.http.response).not.toHaveProperty('status_code')
+    })
+  })
+
+  describe('request header filtering', () => {
+    it.each(['error', 'warn', 'info', 'debug', 'trace'])(
+      'only logs permitted headers at %s level',
+      (level) => {
+        const result = cdpSchemaTranslator().transform({
+          level,
+          request: {
+            headers: {
+              'Accept-Language': 'en-GB',
+              'ACCEPT-ENCODING': 'gzip',
+              'Cache-Control': 'no-cache',
+              Expires: '0',
+              Authorization: 'Bearer access-token',
+              'Proxy-Authorization': 'Basic credentials',
+              'X-Forwarded-Authorization': 'defra-id-token',
+              Cookie: 'session=secret',
+              'Set-Cookie': 'session=secret',
+              email: 'user@example.com',
+              'service-account': 'service-account-name',
+              'X-API-Key': 'api-key',
+              referer: 'https://example.com/?token=secret',
+              'x-unknown-header': 'sensitive-value'
+            }
+          }
+        })
+
+        expect(result.http.request.headers).toEqual({
+          'accept-language': 'en-GB',
+          'accept-encoding': 'gzip',
+          'cache-control': 'no-cache',
+          expires: '0'
+        })
+      }
+    )
+
+    it('does not modify the original request headers', () => {
+      const headers = {
+        'Accept-Language': 'en-GB',
+        Authorization: 'Bearer token'
+      }
+
+      cdpSchemaTranslator().transform({ request: { headers } })
+
+      expect(headers).toEqual({
+        'Accept-Language': 'en-GB',
+        Authorization: 'Bearer token'
+      })
+    })
+
+    it('excludes all headers when none are permitted', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          headers: {
+            authorization: 'Bearer token'
+          }
+        }
+      })
+
+      expect(result.http.request.headers).toEqual({})
     })
   })
 
@@ -379,6 +439,24 @@ describe('winstonFormatters', () => {
       expect(JSON.parse(result.url.query)).toEqual({
         business: { sbi: '*****6789' },
         businesses: [{ sbi: '*****4321' }, { sbi: '*****1111' }]
+      })
+    })
+
+    it('does not allow primitive array values to bypass the body allow-list', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          body: {
+            passwords: ['sensitive-value'],
+            tokens: ['sensitive-token'],
+            businesses: [{ sbi: '823456789', password: 'secret' }]
+          }
+        }
+      })
+
+      expect(JSON.parse(result.url.query)).toEqual({
+        passwords: [],
+        tokens: [],
+        businesses: [{ sbi: '*****6789' }]
       })
     })
   })

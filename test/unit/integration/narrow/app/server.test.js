@@ -245,7 +245,7 @@ describe('Server config and startup', () => {
       expect(loggedPayload).not.toHaveProperty('tenant')
     })
 
-    test('response event logs only the domain of the email header in tenant.message', async () => {
+    test('response event logs the presence of the email header without its value', async () => {
       await server.inject({
         method: 'GET',
         url: '/non-health',
@@ -255,24 +255,38 @@ describe('Server config and startup', () => {
       expect(mockLogger.logger.info).toHaveBeenCalledWith(
         'FCP - Access log',
         expect.objectContaining({
-          tenant: { message: JSON.stringify({ emailDomain: 'defra.gov.uk' }) }
+          tenant: {
+            message: JSON.stringify({
+              hasEmail: true,
+              hasServiceAccount: false,
+              hasExternalAuth: false
+            })
+          }
         })
       )
-      const [, loggedPayload] = mockLogger.logger.info.mock.calls[0]
-      expect(loggedPayload.tenant.message).not.toContain('user@')
     })
 
     test.each(['user', 'user@'])(
-      'response event omits tenant when the email header (%s) has no domain',
+      'response event logs the presence of a malformed email header without its value',
       async (email) => {
         await server.inject({ method: 'GET', url: '/non-health', headers: { email } })
 
-        const [, loggedPayload] = mockLogger.logger.info.mock.calls[0]
-        expect(loggedPayload).not.toHaveProperty('tenant')
+        expect(mockLogger.logger.info).toHaveBeenCalledWith(
+          'FCP - Access log',
+          expect.objectContaining({
+            tenant: {
+              message: JSON.stringify({
+                hasEmail: true,
+                hasServiceAccount: false,
+                hasExternalAuth: false
+              })
+            }
+          })
+        )
       }
     )
 
-    test('response event logs both the email domain and service-account header in tenant.message', async () => {
+    test('response event logs the presence of both email and service-account headers', async () => {
       await server.inject({
         method: 'GET',
         url: '/non-health',
@@ -287,15 +301,16 @@ describe('Server config and startup', () => {
         expect.objectContaining({
           tenant: {
             message: JSON.stringify({
-              emailDomain: 'defra.gov.uk',
-              serviceAccount: 'robot-account.dal@defra.gov.uk'
+              hasEmail: true,
+              hasServiceAccount: true,
+              hasExternalAuth: false
             })
           }
         })
       )
     })
 
-    test('response event logs the service-account header in tenant.message, alongside tenant.id', async () => {
+    test('response event logs the presence of the service-account header alongside tenant.id', async () => {
       server.ext('onRequest', (request, h) => {
         request.requestingService = 'Grants'
         return h.continue
@@ -312,7 +327,32 @@ describe('Server config and startup', () => {
         expect.objectContaining({
           tenant: {
             id: 'Grants',
-            message: JSON.stringify({ serviceAccount: 'robot-account.dal@defra.gov.uk' })
+            message: JSON.stringify({
+              hasEmail: false,
+              hasServiceAccount: true,
+              hasExternalAuth: false
+            })
+          }
+        })
+      )
+    })
+
+    test('response event logs the presence of the forwarded authorisation header', async () => {
+      await server.inject({
+        method: 'GET',
+        url: '/non-health',
+        headers: { 'x-forwarded-authorization': 'Bearer sensitive-token' }
+      })
+
+      expect(mockLogger.logger.info).toHaveBeenCalledWith(
+        'FCP - Access log',
+        expect.objectContaining({
+          tenant: {
+            message: JSON.stringify({
+              hasEmail: false,
+              hasServiceAccount: false,
+              hasExternalAuth: true
+            })
           }
         })
       )

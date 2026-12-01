@@ -48,11 +48,19 @@ const REDACTED = '[REDACTED]'
 // message that echoes their input (e.g. validateDateInput's).
 const SERIALIZE_ERROR = /^((?:\w+|Enum "\w+") cannot represent [^:]*value): .*$/s
 
+// Date validation errors can echo sensitive user-supplied values.
+const INVALID_DATE_FORMAT =
+  /^(Invalid date format: ").*(" is not a valid date\. Date should be supplied in ISO 8601 format, e\.g\. 2020-01-01)$/s
+const INVALID_PAST_DATE = /^(Invalid date: ").*(" must be in the past\.)$/s
+
 /**
- * Remove the value from a leaf serialization error message so it is safe to log.
+ * Remove potentially sensitive values from recognised error messages.
  */
 export function redactMessage(error) {
-  return (error.message ?? '').replace(SERIALIZE_ERROR, `$1: ${REDACTED}`)
+  return (error.message ?? '')
+    .replace(SERIALIZE_ERROR, `$1: ${REDACTED}`)
+    .replace(INVALID_DATE_FORMAT, `$1${REDACTED}$2`)
+    .replace(INVALID_PAST_DATE, `$1${REDACTED}$2`)
 }
 
 /**

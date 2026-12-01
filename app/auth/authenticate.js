@@ -78,6 +78,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       code: DAL_REQUEST_AUTHENTICATION_001
     })
 
+    const entity = identifyService(verified.appid ?? verified.azp, verified.groups)
     logger.info('#DAL Request authentication - JWT verified', {
       type: 'http',
       code: DAL_REQUEST_AUTHENTICATION_001,
@@ -86,38 +87,32 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       request: { remoteAddress: request?.info?.remoteAddress },
       tenant: {
         message: JSON.stringify({
-          appid: verified.appid,
-          aud: verified.aud,
-          oid: verified.oid,
-          sub: verified.sub,
-          tid: verified.tid,
-          groups: verified.groups,
-          roles: verified.roles,
-          azp: verified.azp,
-          iat: verified.iat,
-          exp: verified.exp,
-          ver: verified.ver
+          serviceName: entity.serviceName,
+          iat: Number.isFinite(verified.iat) ? verified.iat : undefined,
+          exp: Number.isFinite(verified.exp) ? verified.exp : undefined
         })
       }
     })
 
     return {
       authenticated: true,
-      ...identifyService(verified.appid ?? verified.azp, verified.groups)
+      ...entity
     }
   } catch (error) {
+    // Log the JOSE error code rather than potentially sensitive exception details.
+    const errorDetails = { name: error instanceof errors.JOSEError ? error.code : 'Error' }
     const tokenExpired = error instanceof errors.JWTExpired
 
     if (tokenExpired) {
       logger.warn('#DAL - request authentication - token expired', {
-        error,
+        error: errorDetails,
         code: DAL_REQUEST_AUTHENTICATION_001,
         traceId: request?.traceId,
         request: { remoteAddress: request?.info?.remoteAddress }
       })
     } else {
       logger.error('#DAL - request authentication - Error verifying jwt', {
-        error,
+        error: errorDetails,
         code: DAL_REQUEST_AUTHENTICATION_001,
         traceId: request?.traceId,
         request: { remoteAddress: request?.info?.remoteAddress }

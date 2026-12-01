@@ -6,9 +6,13 @@ import { config } from '../../../app/config.js'
 import { Forbidden, Unauthorized } from '../../../app/errors/graphql.js'
 
 const info = vi.fn()
+const warn = vi.fn()
+const error = vi.fn()
+
 vi.doMock('../../../app/logger/logger.js', () => ({
-  logger: { info, debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
+  logger: { info, debug: vi.fn(), warn, error }
 }))
+
 const {
   authDirectiveTransformer,
   checkAuthEntity,
@@ -105,7 +109,7 @@ describe('authenticate', () => {
       })
 
       describe('with a valid token', () => {
-        test('should return resolved auth details, and log payload details', async () => {
+        test('should return resolved auth details and log only permitted claims', async () => {
           mockPublicKeyFunc.mockResolvedValue(publicKey)
           const auth = await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)
 
@@ -117,6 +121,8 @@ describe('authenticate', () => {
           })
           expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
           expect(info).toHaveBeenCalledTimes(1)
+
+          const { iat, exp } = jwt.decode(token)
           expect(info.mock.calls[0]).toEqual([
             '#DAL Request authentication - JWT verified',
             {
@@ -126,13 +132,11 @@ describe('authenticate', () => {
               requestTimeMs: expect.any(Number),
               request: requestInfo,
               tenant: {
-                message: expect.stringMatching(
-                  new RegExp(
-                    `{"appid":"${config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')}","aud":"api://appid","oid":"oid",` +
-                      `"sub":"sub","tid":"tid","groups":\\["${config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')}"\\],"roles":\\["role-id"\\],"azp":"azp-id",` +
-                      '"iat":[0-9]+,"exp":[0-9]+,"ver":"1\\.0"}'
-                  )
-                )
+                message: JSON.stringify({
+                  serviceName: 'single-front-door',
+                  iat,
+                  exp
+                })
               }
             }
           ])
@@ -241,6 +245,12 @@ describe('authenticate', () => {
           }
         )
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: { name: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
       })
 
       test('returns unauthorised auth details if the token has expired', async () => {
@@ -260,6 +270,12 @@ describe('authenticate', () => {
         })
 
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(warn).toHaveBeenCalledWith('#DAL - request authentication - token expired', {
+          error: { name: 'ERR_JWT_EXPIRED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
       })
 
       test('returns invalid token auth details for an expired token with an invalid signature', async () => {
@@ -282,7 +298,11 @@ describe('authenticate', () => {
       })
 
       test('returns invalid token auth details when the signing key cannot be retrieved', async () => {
-        mockPublicKeyFunc.mockRejectedValue(new Error('Signing key not found'))
+        mockPublicKeyFunc.mockRejectedValue(
+          new Error('Signing key not found for sensitive-token', {
+            cause: new Error('Sensitive authentication credentials')
+          })
+        )
 
         expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
           authenticated: false,
@@ -292,6 +312,12 @@ describe('authenticate', () => {
         })
 
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: { name: 'Error' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
       })
     })
   })

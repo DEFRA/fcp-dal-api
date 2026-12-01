@@ -229,6 +229,37 @@ describe('errorLoggingPlugin', () => {
     })
 
     test.each([
+      [
+        'Invalid date format: "sensitive-value" is not a valid date. ' +
+          'Date should be supplied in ISO 8601 format, e.g. 2020-01-01',
+        'Invalid date format: "[REDACTED]" is not a valid date. ' +
+          'Date should be supplied in ISO 8601 format, e.g. 2020-01-01'
+      ],
+      [
+        'Invalid date: "2099-12-31" must be in the past.',
+        'Invalid date: "[REDACTED]" must be in the past.'
+      ]
+    ])('redacts supplied date values from resolver error logs', async (message, expected) => {
+      const thrown = new BadRequest(message)
+
+      await encounter([resolverError(thrown, ['customer'])], { requestLogger })
+
+      expect(requestLogger.warn).toHaveBeenCalledWith(
+        '#DAL - GraphQL error at customer (BAD REQUEST)',
+        {
+          code: 'DAL_GRAPHQL_ERROR_001',
+          error: {
+            name: 'BAD REQUEST',
+            message: expected,
+            stack: undefined
+          }
+        }
+      )
+
+      expect(thrown.message).toBe(message)
+    })
+
+    test.each([
       ['Int', 'count', 'Int cannot represent non-integer value: [REDACTED]'],
       ['String', 'name', 'String cannot represent value: [REDACTED]'],
       ['Status', 'status', 'Enum "Status" cannot represent value: [REDACTED]']
