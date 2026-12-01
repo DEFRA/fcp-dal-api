@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { config } from '../../../../../app/config.js'
 
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const { privateKey: wrongPrivateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 
 // only the key lookup is mocked - the JWT itself is verified for real
 vi.doMock('../../../../../app/data-sources/JWKS.js', () => ({
@@ -34,9 +35,29 @@ const signToken = (claims, options = {}) =>
 
 const authorisedToken = signToken({ appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') })
 const noDalAccessToken = signToken({ appid: 'not-a-dal-consumer', groups: ['not-a-dal-group'] })
+const noGroupsToken = signToken({ appid: 'not-a-dal-consumer' })
 const expiredToken = signToken(
   { appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') },
   { expiresIn: '-1m' }
+)
+const invalidSignatureToken = jwt.sign(
+  { appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') },
+  wrongPrivateKey,
+  {
+    algorithm: 'RS256',
+    expiresIn: '1h',
+    keyid: 'test-key-id'
+  }
+)
+
+const invalidSignatureExpiredToken = jwt.sign(
+  { appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') },
+  wrongPrivateKey,
+  {
+    algorithm: 'RS256',
+    expiresIn: '-1m',
+    keyid: 'test-key-id'
+  }
 )
 
 // a real root field, so it is never allowed anonymously (unlike `{ __typename }`)
@@ -48,13 +69,15 @@ const mixedPayload = {
   query: '{ __schema { queryType { name } } business(sbi: "823456789") { sbi } }'
 }
 
-const unauthorizedError = expect.objectContaining({
-  message: 'Authorization failed, a valid authorization token is required',
-  extensions: expect.objectContaining({ code: 'UNAUTHORIZED' })
-})
+const unauthorizedError = (message) =>
+  expect.objectContaining({
+    message,
+    extensions: { code: 'UNAUTHORIZED' }
+  })
+
 const forbiddenError = expect.objectContaining({
   message: 'Authorization failed, requester is not an authorised DAL consumer',
-  extensions: expect.objectContaining({ code: 'FORBIDDEN' })
+  extensions: { code: 'FORBIDDEN' }
 })
 
 // the single audit event published for the request, with its status and error codes
@@ -120,23 +143,55 @@ describe('GraphQL endpoint authorisation', () => {
       useConfig('graphqlDashboardEnabled', false)
 
       test.each([
-        ['no Authorization header', 'a valid', validPayload, undefined],
-        ['no Authorization header', 'an invalid', invalidPayload, undefined],
-        ['no Authorization header', 'an introspection', introspectionPayload, undefined],
-        ['an expired token', 'a valid', validPayload, expiredToken],
-        ['a malformed token', 'an invalid', invalidPayload, 'not-a-jwt']
-      ])('responds 401 to a request with %s and %s payload', async (_a, _b, payload, token) => {
-        const response = await post(payload, token)
+        ['no Authorization header', 'a valid', validPayload, undefined, 'Access token required'],
+        [
+          'no Authorization header',
+          'an invalid',
+          invalidPayload,
+          undefined,
+          'Access token required'
+        ],
+        [
+          'no Authorization header',
+          'an introspection',
+          introspectionPayload,
+          undefined,
+          'Access token required'
+        ],
+        ['an expired token', 'a valid', validPayload, expiredToken, 'Access token has expired'],
+        ['a malformed token', 'an invalid', invalidPayload, 'not-a-jwt', 'Invalid access token'],
+        [
+          'an invalid signature',
+          'a valid',
+          validPayload,
+          invalidSignatureToken,
+          'Invalid access token'
+        ],
+        [
+          'an expired token with an invalid signature',
+          'a valid',
+          validPayload,
+          invalidSignatureExpiredToken,
+          'Invalid access token'
+        ]
+      ])(
+        'responds 401 to a request with %s and %s payload',
+        async (_a, _b, payload, token, message) => {
+          const response = await post(payload, token)
 
-        expect(response.statusCode).toBe(401)
-        expect(JSON.parse(response.payload).data).toBeUndefined()
-        expect(JSON.parse(response.payload).errors).toEqual([unauthorizedError])
-        expect(publishedAudit()).toEqual({
-          status: 'failure',
-          errorCodes: ['UNAUTHORIZED'],
-          ip: '127.0.0.1'
-        })
-      })
+          expect(response.statusCode).toBe(401)
+          expect(response.headers['www-authenticate']).toBe(
+            token ? 'Bearer error="invalid_token"' : 'Bearer'
+          )
+          expect(JSON.parse(response.payload).data).toBeUndefined()
+          expect(JSON.parse(response.payload).errors).toEqual([unauthorizedError(message)])
+          expect(publishedAudit()).toEqual({
+            status: 'failure',
+            errorCodes: ['UNAUTHORIZED'],
+            ip: '127.0.0.1'
+          })
+        }
+      )
 
       test('audits the client IP from x-forwarded-for on a rejected request', async () => {
         const response = await post(validPayload, undefined, {
@@ -144,6 +199,7 @@ describe('GraphQL endpoint authorisation', () => {
         })
 
         expect(response.statusCode).toBe(401)
+        expect(response.headers['www-authenticate']).toBe('Bearer')
         expect(publishedAudit()).toEqual({
           status: 'failure',
           errorCodes: ['UNAUTHORIZED'],
@@ -161,6 +217,7 @@ describe('GraphQL endpoint authorisation', () => {
           const response = await post(payload, noDalAccessToken)
 
           expect(response.statusCode).toBe(403)
+          expect(response.headers['www-authenticate']).toBeUndefined()
           expect(JSON.parse(response.payload).data).toBeUndefined()
           expect(JSON.parse(response.payload).errors).toEqual([forbiddenError])
           expect(publishedAudit()).toEqual({
@@ -170,6 +227,20 @@ describe('GraphQL endpoint authorisation', () => {
           })
         }
       )
+
+      test('responds 403 to a token without DAL access and without groups', async () => {
+        const response = await post(validPayload, noGroupsToken)
+
+        expect(response.statusCode).toBe(403)
+        expect(response.headers['www-authenticate']).toBeUndefined()
+        expect(JSON.parse(response.payload).data).toBeUndefined()
+        expect(JSON.parse(response.payload).errors).toEqual([forbiddenError])
+        expect(publishedAudit()).toEqual({
+          status: 'failure',
+          errorCodes: ['FORBIDDEN'],
+          ip: '127.0.0.1'
+        })
+      })
     })
 
     describe('when the dashboard is enabled', () => {
@@ -182,6 +253,7 @@ describe('GraphQL endpoint authorisation', () => {
         const response = await post(introspectionPayload, token)
 
         expect(response.statusCode).toBe(200)
+        expect(response.headers['www-authenticate']).toBeUndefined()
         expect(JSON.parse(response.payload).errors).toBeUndefined()
         expect(JSON.parse(response.payload).data.__schema.queryType.name).toBe('Query')
       })
@@ -190,24 +262,37 @@ describe('GraphQL endpoint authorisation', () => {
         const response = await post(typenamePayload)
 
         expect(response.statusCode).toBe(200)
+        expect(response.headers['www-authenticate']).toBeUndefined()
         expect(JSON.parse(response.payload)).toEqual({ data: { __typename: 'Query' } })
       })
 
       test.each([
-        ['a real field', validPayload],
-        ['a real field alongside introspection', mixedPayload]
-      ])('responds 401 to a query for %s with no Authorization header', async (_name, payload) => {
-        const response = await post(payload)
+        ['a real field without a token', validPayload, undefined, 'Access token required'],
+        ['mixed fields without a token', mixedPayload, undefined, 'Access token required'],
+        ['an expired token', validPayload, expiredToken, 'Access token has expired'],
+        ['an invalid signature', validPayload, invalidSignatureToken, 'Invalid access token'],
+        [
+          'an expired token with an invalid signature',
+          validPayload,
+          invalidSignatureExpiredToken,
+          'Invalid access token'
+        ]
+      ])('responds 401 to a request with %s', async (_name, payload, token, message) => {
+        const response = await post(payload, token)
 
         expect(response.statusCode).toBe(401)
+        expect(response.headers['www-authenticate']).toBe(
+          token ? 'Bearer error="invalid_token"' : 'Bearer'
+        )
         expect(JSON.parse(response.payload).data).toBeUndefined()
-        expect(JSON.parse(response.payload).errors).toEqual([unauthorizedError])
+        expect(JSON.parse(response.payload).errors).toEqual([unauthorizedError(message)])
       })
 
       test('responds 403 to a query for a real field with a token without DAL access', async () => {
         const response = await post(validPayload, noDalAccessToken)
 
         expect(response.statusCode).toBe(403)
+        expect(response.headers['www-authenticate']).toBeUndefined()
         expect(JSON.parse(response.payload).errors).toEqual([forbiddenError])
       })
 
@@ -218,6 +303,7 @@ describe('GraphQL endpoint authorisation', () => {
         const response = await post(invalidPayload, token)
 
         expect(response.statusCode).toBe(400)
+        expect(response.headers['www-authenticate']).toBeUndefined()
         expect(JSON.parse(response.payload).data).toBeUndefined()
         expect(JSON.parse(response.payload).errors).toEqual([
           expect.objectContaining({
@@ -231,6 +317,7 @@ describe('GraphQL endpoint authorisation', () => {
       const response = await post(typenamePayload, authorisedToken)
 
       expect(response.statusCode).toBe(200)
+      expect(response.headers['www-authenticate']).toBeUndefined()
       expect(JSON.parse(response.payload)).toEqual({ data: { __typename: 'Query' } })
       expect(publishedAudit()).toEqual({ status: 'success', errorCodes: [], ip: '127.0.0.1' })
     })
@@ -239,6 +326,7 @@ describe('GraphQL endpoint authorisation', () => {
       const response = await post(invalidPayload, authorisedToken)
 
       expect(response.statusCode).toBe(400)
+      expect(response.headers['www-authenticate']).toBeUndefined()
       expect(JSON.parse(response.payload).errors).toEqual([
         expect.objectContaining({
           extensions: expect.objectContaining({ code: 'GRAPHQL_PARSE_FAILED' })
@@ -254,6 +342,7 @@ describe('GraphQL endpoint authorisation', () => {
       const response = await post(typenamePayload)
 
       expect(response.statusCode).toBe(200)
+      expect(response.headers['www-authenticate']).toBeUndefined()
       expect(JSON.parse(response.payload)).toEqual({ data: { __typename: 'Query' } })
     })
   })

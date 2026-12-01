@@ -76,6 +76,7 @@ describe('authenticate', () => {
       test('should return default auth details', async () => {
         expect(await getAuthorisedEntity({})).toEqual({
           authenticated: false,
+          failureReason: 'missing-token',
           entityId: 'auth-disabled-no-entityId',
           serviceName: 'unknown-unauthorised-service'
         })
@@ -97,6 +98,7 @@ describe('authenticate', () => {
 
         expect(await getAuthorisedEntity({})).toEqual({
           authenticated: false,
+          failureReason: 'missing-token',
           entityId: 'no-entityId--no-auth-provided',
           serviceName: 'unknown-unauthorised-service'
         })
@@ -143,7 +145,9 @@ describe('authenticate', () => {
 
         expect(
           await getAuthorisedEntity(
-            mockRequest(createConsumerToken({ azp: entityId })),
+            mockRequest(
+              createConsumerToken({ appid: undefined, groups: undefined, azp: entityId })
+            ),
             mockJWKSDataSource
           )
         ).toEqual({
@@ -219,6 +223,7 @@ describe('authenticate', () => {
       test('returns unauthorised auth details if token cannot be decoded', async () => {
         expect(await getAuthorisedEntity(mockRequest('WRONG'), mockJWKSDataSource)).toEqual({
           authenticated: false,
+          failureReason: 'invalid-token',
           entityId: 'no-entityId--token-verification-failed',
           serviceName: 'unknown-unauthorised-service'
         })
@@ -230,6 +235,7 @@ describe('authenticate', () => {
         expect(await getAuthorisedEntity(mockRequest(tokenDiffSecret), mockJWKSDataSource)).toEqual(
           {
             authenticated: false,
+            failureReason: 'invalid-token',
             entityId: 'no-entityId--token-verification-failed',
             serviceName: 'unknown-unauthorised-service'
           }
@@ -237,17 +243,54 @@ describe('authenticate', () => {
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
       })
 
-      test('returns unauthorised auth details if verification fails with token expiry', async () => {
-        const error = new Error('TokenExpiredError')
-        error.name = 'TokenExpiredError'
-        mockPublicKeyFunc.mockImplementation(() => {
-          throw error
+      test('returns unauthorised auth details if the token has expired', async () => {
+        const expiredToken = jwt.sign(tokenPayload, privateKey, {
+          algorithm: 'RS256',
+          expiresIn: -60,
+          keyid: 'mock-key-id-123'
         })
-        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+
+        mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+        expect(await getAuthorisedEntity(mockRequest(expiredToken), mockJWKSDataSource)).toEqual({
           authenticated: false,
+          failureReason: 'expired-token',
           entityId: 'no-entityId--token-verification-failed',
           serviceName: 'unknown-unauthorised-service'
         })
+
+        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+      })
+
+      test('returns invalid token auth details for an expired token with an invalid signature', async () => {
+        const expiredToken = jwt.sign(tokenPayload, wrongPrivateKey, {
+          algorithm: 'RS256',
+          expiresIn: -60,
+          keyid: 'mock-key-id-123'
+        })
+
+        mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+        expect(await getAuthorisedEntity(mockRequest(expiredToken), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+      })
+
+      test('returns invalid token auth details when the signing key cannot be retrieved', async () => {
+        mockPublicKeyFunc.mockRejectedValue(new Error('Signing key not found'))
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
       })
     })
@@ -285,27 +328,50 @@ describe('authenticate', () => {
         expect(() => requireAuthorisedEntity(authorised)).not.toThrow()
       })
 
-      it('throws Unauthorized (401) when no valid token was supplied', () => {
-        expect(() => requireAuthorisedEntity(unauthenticated)).toThrow(Unauthorized)
-        expect(() => requireAuthorisedEntity(unauthenticated)).toThrow(
+      it.each([
+        ['missing-token', 'Access token required'],
+        ['invalid-token', 'Invalid access token'],
+        ['expired-token', 'Access token has expired']
+      ])('throws Unauthorized (401) for %s', (failureReason, message) => {
+        const auth = { ...unauthenticated, failureReason }
+
+        expect(() => requireAuthorisedEntity(auth)).toThrow(Unauthorized)
+        expect(() => requireAuthorisedEntity(auth)).toThrow(
           expect.objectContaining({
+            message,
             extensions: expect.objectContaining({
               code: 'UNAUTHORIZED',
-              http: { status: 401 }
+              http: expect.objectContaining({ status: 401 })
             })
           })
         )
       })
 
-      it('throws Unauthorized when no auth details are available', () => {
-        expect(() => requireAuthorisedEntity(undefined)).toThrow(Unauthorized)
+      it.each([
+        ['absent', undefined],
+        ['unclassified', unauthenticated]
+      ])('throws a generic Unauthorized error for %s auth details', (_description, auth) => {
+        expect(() => requireAuthorisedEntity(auth)).toThrow(Unauthorized)
+        expect(() => requireAuthorisedEntity(auth)).toThrow(
+          expect.objectContaining({
+            message: 'Authorization failed, a valid authorization token is required',
+            extensions: expect.objectContaining({
+              code: 'UNAUTHORIZED',
+              http: expect.objectContaining({ status: 401 })
+            })
+          })
+        )
       })
 
       it('throws Forbidden (403) when the token is valid but not for an authorised entity', () => {
         expect(() => requireAuthorisedEntity(unrecognised)).toThrow(Forbidden)
         expect(() => requireAuthorisedEntity(unrecognised)).toThrow(
           expect.objectContaining({
-            extensions: expect.objectContaining({ code: 'FORBIDDEN', http: { status: 403 } })
+            message: 'Authorization failed, requester is not an authorised DAL consumer',
+            extensions: expect.objectContaining({
+              code: 'FORBIDDEN',
+              http: { status: 403 }
+            })
           })
         )
       })
@@ -490,6 +556,33 @@ describe('authenticate', () => {
           'Authorization failed, requester is not able to access this part of the schema'
         )
         expect(result.data.gatedQueryFieldDefault).toBeNull()
+      })
+
+      it('returns permitted fields alongside errors for forbidden fields', async () => {
+        const result = await run('open gatedQueryFieldDefault', {
+          auth: {
+            authName: 'unknown-unauthorised-service',
+            serviceName: 'unknown-unauthorised-service'
+          },
+          authContext: {}
+        })
+
+        expect(result.data).toEqual({
+          open: 'e',
+          gatedQueryFieldDefault: null
+        })
+
+        expect(result.errors).toEqual([
+          expect.objectContaining({
+            message:
+              'Authorization failed, requester is not able to access this part of the schema',
+            path: ['gatedQueryFieldDefault'],
+            extensions: {
+              code: 'UNAUTHORIZED',
+              http: { status: 401 }
+            }
+          })
+        ])
       })
 
       it('allows a non-service-account caller with the required entity ID', async () => {
