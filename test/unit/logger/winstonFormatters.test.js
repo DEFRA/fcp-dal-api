@@ -449,7 +449,7 @@ describe('winstonFormatters', () => {
     })
 
     describe('graphql access log', () => {
-      it('maps the error codes, operation name and type onto event reason, reference and action', () => {
+      it('maps the error codes, operations and type onto event reason, reference and action', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -457,7 +457,7 @@ describe('winstonFormatters', () => {
           request: { path: '/graphql' },
           graphql: {
             operationType: 'mutation',
-            operationName: 'CreateBusiness',
+            operations: 'createBusiness, addCustomerToBusiness',
             reason: ['NOT FOUND', 'FORBIDDEN']
           }
         })
@@ -466,7 +466,7 @@ describe('winstonFormatters', () => {
         expect(result.event).toEqual(
           expect.objectContaining({
             reason: ['NOT FOUND', 'FORBIDDEN'],
-            reference: 'CreateBusiness',
+            reference: 'createBusiness, addCustomerToBusiness',
             action: 'mutation'
           })
         )
@@ -485,7 +485,7 @@ describe('winstonFormatters', () => {
         expect(result.event.action).toBe('query')
       })
 
-      it('falls back to the URL path for event.reference, for an anonymous operation', () => {
+      it('falls back to the URL path for event.reference, when the operation calls no operations', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -522,7 +522,7 @@ describe('winstonFormatters', () => {
         const result = cdpSchemaTranslator().transform({
           level: 'info',
           message: 'test',
-          graphql: { operationType: 'query', operationName: 'GetBusiness' }
+          graphql: { operationType: 'query', operations: 'business' }
         })
 
         // assert

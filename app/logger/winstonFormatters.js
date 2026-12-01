@@ -224,7 +224,7 @@ export const cdpSchemaTranslator = format((info) => {
       duration: requestTimeMs,
       outcome: httpDetails.http?.response?.status_code,
       reason: graphql?.reason,
-      reference: graphql?.operationName ?? parsedUrl?.url?.path,
+      reference: graphql?.operations ?? parsedUrl?.url?.path,
       action: graphql?.operationType ?? (info?.gatewayType && `gateway=${info.gatewayType}`)
     }),
     ...(tenant && { tenant }),
