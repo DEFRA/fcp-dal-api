@@ -8,6 +8,8 @@ import { getSearchOffsetAndLimit } from '../../utils/pagination.js'
 import { RuralPayments, SELF_SERVICE_PORTAL_MODULE } from './RuralPayments.js'
 import { SENSITIVE_PATH_SEGMENTS } from '../BaseRESTDataSource.js'
 
+const EMAIL_PATH_SEGMENT_INDEX = -2
+
 // Maps DAL customer search field types to the values KITS expects.
 const KITS_CUSTOMER_SEARCH_FIELD = {
   CRN: 'CUSTOMER_REFERENCE'
@@ -34,7 +36,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
 
   async validateEmail(email) {
     const response = await this.get(`person/${encodeURIComponent(email)}/validateEmail`, {
-      [SENSITIVE_PATH_SEGMENTS]: [-2]
+      [SENSITIVE_PATH_SEGMENTS]: [EMAIL_PATH_SEGMENT_INDEX]
     })
     return response._data
   }
@@ -54,7 +56,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    */
   async confirmEmail(personId, email) {
     const response = await this.get(`person/${personId}/${encodeURIComponent(email)}/confirm`, {
-      [SENSITIVE_PATH_SEGMENTS]: [-2]
+      [SENSITIVE_PATH_SEGMENTS]: [EMAIL_PATH_SEGMENT_INDEX]
     })
     return response._data
   }
