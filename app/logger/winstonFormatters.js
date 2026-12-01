@@ -9,6 +9,8 @@ import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
  *   permitted headers are logged.
  * @property {string|URL} [url] Request URL, with sensitive identifiers masked.
  * @property {string} [path] Request path, with sensitive identifiers masked.
+ * @property {number[]} [sensitivePathSegments] Negative path segment indices (relative to the end
+ *   of the path) identifying values to mask in their entirety.
  * @property {unknown} [body] Request body, filtered before logging.
  */
 
@@ -218,13 +220,23 @@ const isPIIToken = (token) => {
   return EMAIL_REGEX.test(decoded) || NUMBER_REGEX.test(decoded)
 }
 
-const maskUrlPII = (urlStr) => {
+const maskUrlPII = (urlStr, sensitivePathSegments = []) => {
   const origin = urlStr.match(ORIGIN_REGEX)?.[0] ?? ''
-  const maskedRest = urlStr
-    .slice(origin.length)
+  const rest = urlStr.slice(origin.length)
+  const path = rest.split(/[?#]/, 1)[0]
+  const segments = path.split('/')
+
+  const maskedPath = segments
+    .map((segment, index) =>
+      sensitivePathSegments.includes(index - segments.length) ? '****' : segment
+    )
+    .join('/')
+
+  const maskedRest = (maskedPath + rest.slice(path.length))
     .split(URL_DELIMITERS_REGEX)
     .map((token) => (isPIIToken(token) ? maskAllButLastFour(token) : token))
     .join('')
+
   return `${origin}${maskedRest}`
 }
 
@@ -249,17 +261,17 @@ const parseBodyForLogging = (body) => {
  *
  * @param {LogRequest} request
  */
-const buildUrl = ({ body, path, url }) => {
+const buildUrl = ({ body, path, url, sensitivePathSegments }) => {
   const result = {}
 
   if (url && path) {
     // Simplest case, both fields supplied, no interpretation needed
-    result.full = maskUrlPII(url.toString())
-    result.path = maskUrlPII(path.toString())
+    result.full = maskUrlPII(url.toString(), sensitivePathSegments)
+    result.path = maskUrlPII(path.toString(), sensitivePathSegments)
   } else {
     const pathToUse = url || path
     if (pathToUse) {
-      const pathStr = maskUrlPII(pathToUse.toString())
+      const pathStr = maskUrlPII(pathToUse.toString(), sensitivePathSegments)
       if (pathStr.startsWith('http')) {
         result.full = pathStr
         result.path = new URL(pathStr).pathname

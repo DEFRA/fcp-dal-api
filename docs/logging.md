@@ -140,6 +140,12 @@ One exception to this is where `CUSTOMER_EMAILS_DISABLED` is enabled. Since the 
 email, we deliberately log the verification link so that it can be made use of when testing. Note that this link
 contains the email address being verified.
 
+Where we know that a particular segment of a URL contains sensitive information, we shouldn't rely solely on the format
+of the value to determine whether it needs to be masked. A data source can specify which segments are sensitive by
+making use of `SENSITIVE_PATH_SEGMENTS` when constructing the request. The indices are relative to the end of the path
+(e.g. `-2` refers to the penultimate segment). These values are masked in their entirety when logging the request,
+without altering the URL used to communicate with the upstream service.
+
 ## Error logging
 
 Whilst we want to retain as much useful diagnostic information as possible in our error messages and stack traces, we

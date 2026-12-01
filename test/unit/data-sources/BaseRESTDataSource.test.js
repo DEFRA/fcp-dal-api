@@ -1,5 +1,6 @@
 import StatusCodes from 'http-status-codes'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters.js'
 
 // Mock the logger
 const mockLogger = {
@@ -12,7 +13,9 @@ const mockLogger = {
 const mockSendMetric = { sendMetric: vi.fn() }
 vi.doMock('../../../app/logger/sendMetric.js', () => mockSendMetric)
 
-const { BaseRESTDataSource } = await import('../../../app/data-sources/BaseRESTDataSource.js')
+const { BaseRESTDataSource, SENSITIVE_PATH_SEGMENTS } = await import(
+  '../../../app/data-sources/BaseRESTDataSource.js'
+)
 
 describe('BaseRESTDataSource', () => {
   let dataSource
@@ -33,6 +36,72 @@ describe('BaseRESTDataSource', () => {
       expect(() => dataSource.addAuthentication(mockRequest)).not.toThrow()
       expect(mockRequest.headers).toEqual({})
     })
+  })
+
+  describe('sensitive URL path segments', () => {
+    const path = 'person/sensitive-value/validateEmail'
+    const url = `https://api.example.com/${path}`
+    const maskedPath = '/person/****/validateEmail'
+    const maskedUrl = `https://api.example.com${maskedPath}`
+
+    beforeEach(() => {
+      dataSource.baseURL = 'https://api.example.com/'
+    })
+
+    test.each([200, 503])(
+      'masks sensitive URL segments in request and response logs for status %s',
+      async (status) => {
+        const fetchSpy = vi.spyOn(dataSource.httpCache, 'fetch').mockResolvedValue({
+          response: new Response(JSON.stringify({ data: 'test' }), {
+            status,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        })
+
+        const result = dataSource.get(path, {
+          [SENSITIVE_PATH_SEGMENTS]: [-2]
+        })
+
+        if (status === 200) {
+          await expect(result).resolves.toEqual({ data: 'test' })
+        } else {
+          await expect(result).rejects.toThrow()
+        }
+
+        expect(fetchSpy.mock.calls[0][0].toString()).toBe(url)
+
+        const expectedLogs = [
+          [mockLogger.debug, '#datasource - Test DataSource - request'],
+          ...(status === 200
+            ? [
+                [mockLogger.info, '#datasource - Test DataSource - response'],
+                [mockLogger.debug, '#datasource - Test DataSource - response detail']
+              ]
+            : [[mockLogger.error, '#datasource - Test DataSource - request error']])
+        ]
+
+        for (const [log, message] of expectedLogs) {
+          expect(log).toHaveBeenCalledWith(
+            message,
+            expect.objectContaining({
+              request: expect.objectContaining({
+                url,
+                sensitivePathSegments: [-2]
+              })
+            })
+          )
+
+          const [, metadata] = log.mock.calls.find(([loggedMessage]) => loggedMessage === message)
+          const formatted = cdpSchemaTranslator().transform({ message, ...metadata })
+
+          expect(formatted.url).toEqual({
+            full: maskedUrl,
+            path: maskedPath
+          })
+          expect(formatted.event.reference).toBe(maskedPath)
+        }
+      }
+    )
   })
 
   describe('trace', () => {

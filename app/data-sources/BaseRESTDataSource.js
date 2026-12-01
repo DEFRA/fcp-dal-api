@@ -4,6 +4,9 @@ import StatusCodes from 'http-status-codes'
 import { HttpError } from '../errors/graphql.js'
 import { sendMetric } from '../logger/sendMetric.js'
 
+// Identifies URL path segments that must be masked when logging a request.
+export const SENSITIVE_PATH_SEGMENTS = Symbol('sensitivePathSegments')
+
 export class BaseRESTDataSource extends RESTDataSource {
   constructor(config, { name, code, gatewayType }) {
     super(config)
@@ -68,7 +71,11 @@ export class BaseRESTDataSource extends RESTDataSource {
     await this.addAuthentication(request)
 
     this.logger.debug(`#datasource - ${this.name} - request`, {
-      request: { ...request, url: `${this.baseURL}${path}` },
+      request: {
+        ...request,
+        url: `${this.baseURL}${path}`,
+        sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
+      },
       code: this.code
     })
   }
@@ -100,7 +107,11 @@ export class BaseRESTDataSource extends RESTDataSource {
         error: this.prepareErrorForLogging(error),
         gatewayType: this.gatewayType,
         requestTimeMs,
-        request: { ...request, url: url.toString() },
+        request: {
+          ...request,
+          url: url.toString(),
+          sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
+        },
         response: { ...error?.extensions?.response },
         code: this.code
       })
@@ -128,13 +139,18 @@ export class BaseRESTDataSource extends RESTDataSource {
         id: request.id,
         method: request.method.toUpperCase(),
         headers: request.headers,
-        url: url.toString()
+        url: url.toString(),
+        sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
       },
       response
     })
 
     this.logger.debug(`#datasource - ${this.name} - response detail`, {
-      request: { ...request, url: url.toString() },
+      request: {
+        ...request,
+        url: url.toString(),
+        sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
+      },
       response: {
         ...response,
         body: result.parsedBody

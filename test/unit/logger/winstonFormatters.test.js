@@ -766,6 +766,82 @@ describe('winstonFormatters', () => {
       })
     })
 
+    it.each(['abc', 'someone%40example', 'someone%40example.com', 'someone%2Fexample'])(
+      'fully masks an explicitly identified sensitive path segment: %s',
+      (value) => {
+        const result = cdpSchemaTranslator().transform({
+          request: {
+            url: `https://api.example.com/person/${value}/validateEmail`,
+            sensitivePathSegments: [-2]
+          }
+        })
+
+        expect(result.url).toEqual({
+          full: 'https://api.example.com/person/****/validateEmail',
+          path: '/person/****/validateEmail'
+        })
+        expect(result.event.reference).toBe('/person/****/validateEmail')
+      }
+    )
+
+    it('masks explicitly identified segments alongside other personal identifiers', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          url: 'https://api.example.com/person/5565448/abc/confirm',
+          sensitivePathSegments: [-2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: 'https://api.example.com/person/***5448/****/confirm',
+        path: '/person/***5448/****/confirm'
+      })
+    })
+
+    it('masks multiple sensitive segments without changing unrelated URL components', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          url: 'https://api.example.com/v1/first-secret/second-secret/action?sort=name#section',
+          sensitivePathSegments: [-3, -2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: 'https://api.example.com/v1/****/****/action?sort=name#section',
+        path: '/v1/****/****/action'
+      })
+    })
+
+    it('masks sensitive segments when both url and path are supplied', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          url: 'https://api.example.com/person/abc/validateEmail',
+          path: '/person/abc/validateEmail',
+          sensitivePathSegments: [-2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: 'https://api.example.com/person/****/validateEmail',
+        path: '/person/****/validateEmail'
+      })
+      expect(result.event.reference).toBe('/person/****/validateEmail')
+    })
+
+    it('masks explicitly identified segments in a path-only URL', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          path: '/person/abc/validateEmail',
+          sensitivePathSegments: [-2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: '/person/****/validateEmail',
+        path: '/person/****/validateEmail'
+      })
+    })
+
     it('masks numeric and email query string values', () => {
       const result = cdpSchemaTranslator().transform({
         request: {

@@ -141,6 +141,29 @@ describe('authenticate', () => {
             }
           ])
         })
+
+        test('omits timestamp claims from the log when they are absent from the token', async () => {
+          const token = jwt.sign(tokenPayload, privateKey, {
+            algorithm: 'RS256',
+            keyid: 'mock-key-id-123',
+            noTimestamp: true
+          })
+          mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+          const auth = await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)
+
+          expect(auth).toEqual({
+            authenticated: true,
+            entityId: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId'),
+            authName: 'SINGLE_FRONT_DOOR',
+            serviceName: 'single-front-door'
+          })
+
+          expect(info).toHaveBeenCalledTimes(1)
+          expect(info.mock.calls[0][1].tenant).toEqual({
+            message: JSON.stringify({ serviceName: 'single-front-door' })
+          })
+        })
       })
 
       test('matches the azp claim when the appid is not available (i.e. a v2 token)', async () => {
