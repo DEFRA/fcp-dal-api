@@ -13,9 +13,8 @@ const mockLogger = {
 const mockSendMetric = { sendMetric: vi.fn() }
 vi.doMock('../../../app/logger/sendMetric.js', () => mockSendMetric)
 
-const { BaseRESTDataSource, SENSITIVE_PATH_SEGMENTS } = await import(
-  '../../../app/data-sources/BaseRESTDataSource.js'
-)
+const { BaseRESTDataSource, SENSITIVE_PATH_SEGMENTS } =
+  await import('../../../app/data-sources/BaseRESTDataSource.js')
 
 describe('BaseRESTDataSource', () => {
   let dataSource

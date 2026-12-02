@@ -88,8 +88,13 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       tenant: {
         message: JSON.stringify({
           serviceName: entity.serviceName,
+          appid: verified.appid,
+          aud: verified.aud,
+          tid: verified.tid,
+          azp: verified.azp,
           iat: Number.isFinite(verified.iat) ? verified.iat : undefined,
-          exp: Number.isFinite(verified.exp) ? verified.exp : undefined
+          exp: Number.isFinite(verified.exp) ? verified.exp : undefined,
+          ver: verified.ver
         })
       }
     })
@@ -100,7 +105,13 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     }
   } catch (error) {
     // Log the JOSE error code rather than potentially sensitive exception details.
-    const errorDetails = { name: error instanceof errors.JOSEError ? error.code : 'Error' }
+    // Retain useful JOSE diagnostics without logging potentially sensitive exception details.
+    const errorDetails = {
+      name: error instanceof errors.JOSEError ? error.code : 'Error',
+      ...(error instanceof errors.JWTClaimValidationFailed && {
+        message: `JWT claim validation failed: ${error.claim} (${error.reason})`
+      })
+    }
     const tokenExpired = error instanceof errors.JWTExpired
 
     if (tokenExpired) {

@@ -183,7 +183,12 @@ describe('defraIdContext', () => {
           code: 'DAL_REQUEST_AUTHENTICATION_DEFRA_ID_001',
           traceId: 'trace-id',
           tenant: {
-            message: JSON.stringify({ iat, exp })
+            message: JSON.stringify({
+              serviceId: 'service-id',
+              correlationId: 'correlation-id',
+              iat,
+              exp
+            })
           }
         }
       ])
@@ -246,9 +251,11 @@ describe('defraIdContext', () => {
       ).rejects.toThrow(Unauthorized)
     })
 
-    test('does not log malformed timestamp claims', async () => {
+    test('does not log malformed diagnostic claims', async () => {
       const token = jwt.sign(
         JSON.stringify({
+          serviceId: { email: 'user@example.com' },
+          correlationId: ['sensitive-value'],
           iat: 'sensitive-value',
           exp: 'sensitive-value'
         }),

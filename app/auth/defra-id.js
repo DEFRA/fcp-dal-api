@@ -85,6 +85,9 @@ export const defraIdContext = async (authContext, { traceId, jwksDataSource = de
     traceId,
     tenant: {
       message: JSON.stringify({
+        serviceId: typeof tokenPayload.serviceId === 'string' ? tokenPayload.serviceId : undefined,
+        correlationId:
+          typeof tokenPayload.correlationId === 'string' ? tokenPayload.correlationId : undefined,
         iat: Number.isFinite(tokenPayload.iat) ? tokenPayload.iat : undefined,
         exp: Number.isFinite(tokenPayload.exp) ? tokenPayload.exp : undefined
       })

@@ -305,7 +305,7 @@ export const config = convict({
     customerEmailsDisabled: {
       doc:
         'Whether emails to customers are disabled (they are not actually sent upstream). When ' +
-        'true, the email verification link is logged instead, so it can be found in the logs.',
+        'true, the email verification link is logged with sensitive values masked.',
       format: Boolean,
       default: false,
       env: 'CUSTOMER_EMAILS_DISABLED'

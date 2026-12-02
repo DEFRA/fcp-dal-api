@@ -5,8 +5,8 @@ import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
  * @typedef {object} LogRequest
  * @property {string} [id] Request identifier.
  * @property {string} [method] HTTP method.
- * @property {Record<string, string|string[]|undefined>} [headers] HTTP headers. Only explicitly
- *   permitted headers are logged.
+ * @property {Record<string, string|string[]|undefined>|Pick<Headers, 'entries'>} [headers] HTTP
+ *   headers. Only explicitly permitted headers are logged.
  * @property {string|URL} [url] Request URL, with sensitive identifiers masked.
  * @property {string} [path] Request path, with sensitive identifiers masked.
  * @property {number[]} [sensitivePathSegments] Negative path segment indices (relative to the end
@@ -39,7 +39,9 @@ import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
  * Additional properties are discarded. Do not include credentials, tokens, session identifiers or
  * unnecessary personal information in free-text fields.
  *
- * @typedef {object} LogMetadata
+ * The optional '@timestamp' property is mapped to event.created.
+ *
+ * @typedef {object} LogMetadataFields
  * @property {string} [code] DAL diagnostic code.
  * @property {string} [traceId] Request correlation identifier.
  * @property {string} [type] Event kind.
@@ -50,18 +52,24 @@ import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
  * @property {LogResponse} [response] HTTP response details.
  * @property {LogError} [error] Error details.
  * @property {LogTenant} [tenant] Consumer and authentication diagnostics.
+ *
+ * @typedef {LogMetadataFields & {'@timestamp'?: string|number}} LogMetadata
  */
 
 // Only permit CDP-supported headers needed for diagnostics, in accordance with OWASP guidance:
 // https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude
-const ALLOWED_HEADERS = new Set(['accept-language', 'accept-encoding', 'cache-control', 'expires'])
+const ALLOWED_HEADERS = new Set(['accept-language', 'accept-encoding', 'cache-control'])
 
-const pickHeadersForLogging = (headers) =>
-  Object.fromEntries(
-    Object.entries(headers)
+const pickHeadersForLogging = (headers) => {
+  const entries =
+    typeof headers.entries === 'function' ? [...headers.entries()] : Object.entries(headers)
+
+  return Object.fromEntries(
+    entries
       .map(([name, value]) => [name.toLowerCase(), value])
       .filter(([name]) => ALLOWED_HEADERS.has(name))
   )
+}
 
 /**
  * @param {LogRequest} request
@@ -316,7 +324,12 @@ export const cdpSchemaTranslator = format((info) => {
       reference: graphql?.operations ?? parsedUrl?.url?.path,
       action: graphql?.operationType ?? (info?.gatewayType && `gateway=${info.gatewayType}`)
     }),
-    ...(tenant && { tenant }),
+    ...(tenant && {
+      tenant: {
+        ...(tenant.id !== undefined && { id: tenant.id }),
+        ...(tenant.message !== undefined && { message: tenant.message })
+      }
+    }),
     ...parsedUrl
   }
 })

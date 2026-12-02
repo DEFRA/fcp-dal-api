@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters'
+import { Headers as UndiciHeaders } from 'undici'
 
 const params = new URLSearchParams([
   ['p1', 'v1'],
@@ -229,8 +230,7 @@ describe('winstonFormatters', () => {
         expect(result.http.request.headers).toEqual({
           'accept-language': 'en-GB',
           'accept-encoding': 'gzip',
-          'cache-control': 'no-cache',
-          expires: '0'
+          'cache-control': 'no-cache'
         })
       }
     )
@@ -248,6 +248,34 @@ describe('winstonFormatters', () => {
         Authorization: 'Bearer token'
       })
     })
+
+    it.each([Headers, UndiciHeaders])(
+      'filters permitted headers from a %s instance without modifying it',
+      (HeadersClass) => {
+        const headers = new HeadersClass({
+          'Accept-Language': 'en-GB',
+          'Accept-Encoding': 'gzip',
+          'Cache-Control': 'no-cache',
+          Expires: '0',
+          Authorization: 'Bearer sensitive-token',
+          Cookie: 'session=secret'
+        })
+
+        const originalHeaders = Object.fromEntries(headers.entries())
+
+        const result = cdpSchemaTranslator().transform({
+          request: { headers }
+        })
+
+        expect(result.http.request.headers).toEqual({
+          'accept-language': 'en-GB',
+          'accept-encoding': 'gzip',
+          'cache-control': 'no-cache'
+        })
+
+        expect(Object.fromEntries(headers.entries())).toEqual(originalHeaders)
+      }
+    )
 
     it('excludes all headers when none are permitted', () => {
       const result = cdpSchemaTranslator().transform({
@@ -486,6 +514,33 @@ describe('winstonFormatters', () => {
       const result = cdpSchemaTranslator().transform({ message: 'decoded', tenant: { message } })
 
       expect(result.tenant.message).toBe(message)
+    })
+  })
+
+  describe('tenant filtering', () => {
+    it.each([
+      { id: 'tenant-id', message: 'some tenant info' },
+      { id: 'tenant-id' },
+      { message: 'some tenant info' },
+      { id: '', message: '' },
+      {}
+    ])('only logs supported tenant properties: %j', (expected) => {
+      const tenant = {
+        ...expected,
+        email: 'user@example.com',
+        token: 'sensitive-token',
+        sessionId: 'sensitive-session'
+      }
+
+      const result = cdpSchemaTranslator().transform({ tenant })
+
+      expect(result.tenant).toStrictEqual(expected)
+      expect(tenant).toEqual({
+        ...expected,
+        email: 'user@example.com',
+        token: 'sensitive-token',
+        sessionId: 'sensitive-session'
+      })
     })
   })
 

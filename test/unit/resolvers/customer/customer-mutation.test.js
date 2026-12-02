@@ -800,7 +800,7 @@ describe('Customer Mutations', () => {
         vi.restoreAllMocks()
       })
 
-      test('logs the email verification link on the request logger when customer emails are disabled', async () => {
+      test('logs the redacted email verification link when customer emails are disabled', async () => {
         // arrange
         mockConfig({
           'ruralPayments.customerEmailsDisabled': true,
@@ -815,11 +815,8 @@ describe('Customer Mutations', () => {
           { dataSources: mockDataSources, defraIdContext, requestLogger }
         )
 
-        // assert
         expect(requestLogger.info).toHaveBeenCalledWith(
-          expect.stringContaining(
-            'https://rural-payments.example.com/validate-email/test%2Buser%40example.com/digitalContactPartyId'
-          )
+          '#resolver - sendConfirmEmailAddressEmail - Email verification link: https://rural-payments.example.com/validate-email/****/****'
         )
       })
 

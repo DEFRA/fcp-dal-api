@@ -2,6 +2,7 @@ import { ApolloServer } from '@apollo/server'
 import { GraphQLError } from 'graphql'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { BadRequest, HttpError, Unauthorized } from '../../../../app/errors/graphql.js'
+import { validateDateInput, validatePastDateInput } from '../../../../app/utils/date.js'
 
 const loggerMock = { error: vi.fn(), warn: vi.fn() }
 
@@ -230,34 +231,45 @@ describe('errorLoggingPlugin', () => {
 
     test.each([
       [
-        'Invalid date format: "sensitive-value" is not a valid date. ' +
-          'Date should be supplied in ISO 8601 format, e.g. 2020-01-01',
+        validateDateInput,
+        'sensitive-value',
         'Invalid date format: "[REDACTED]" is not a valid date. ' +
           'Date should be supplied in ISO 8601 format, e.g. 2020-01-01'
       ],
-      [
-        'Invalid date: "2099-12-31" must be in the past.',
-        'Invalid date: "[REDACTED]" must be in the past.'
-      ]
-    ])('redacts supplied date values from resolver error logs', async (message, expected) => {
-      const thrown = new BadRequest(message)
-
-      await encounter([resolverError(thrown, ['customer'])], { requestLogger })
-
-      expect(requestLogger.warn).toHaveBeenCalledWith(
-        '#DAL - GraphQL error at customer (BAD REQUEST)',
-        {
-          code: 'DAL_GRAPHQL_ERROR_001',
-          error: {
-            name: 'BAD REQUEST',
-            message: expected,
-            stack: undefined
-          }
+      [validatePastDateInput, '2099-12-31', 'Invalid date: "[REDACTED]" must be in the past.']
+    ])(
+      'redacts supplied date values from resolver error logs',
+      async (validate, value, expected) => {
+        let thrown
+        try {
+          validate(value)
+        } catch (error) {
+          thrown = error
         }
-      )
 
-      expect(thrown.message).toBe(message)
-    })
+        expect(thrown).toBeInstanceOf(BadRequest)
+
+        const message = thrown.message
+        expect(message).toContain(value)
+
+        await encounter([resolverError(thrown, ['customer'])], { requestLogger })
+
+        expect(requestLogger.warn).toHaveBeenCalledWith(
+          '#DAL - GraphQL error at customer (BAD REQUEST)',
+          {
+            code: 'DAL_GRAPHQL_ERROR_001',
+            error: {
+              name: 'BAD REQUEST',
+              message: expected,
+              stack: undefined
+            }
+          }
+        )
+
+        // Assert that the original message hasn't been altered
+        expect(thrown.message).toBe(message)
+      }
+    )
 
     test.each([
       ['Int', 'count', 'Int cannot represent non-integer value: [REDACTED]'],

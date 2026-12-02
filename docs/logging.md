@@ -46,7 +46,9 @@ Some of these values are derived from others. For example, where we provide a UR
 derive the path from the URL. `event.duration` is expressed in nanoseconds, whereas `requestTimeMs` is supplied in
 milliseconds.
 
-See the `LogMetadata` type definition in `winstonFormatters.js` for the metadata that can be supplied to the logger.
+The metadata that can be supplied to the logger is defined by `LogMetadata` in `winstonFormatters.js`. We make use of
+this in the `DalLogger` type definition so that this information is also available to the developer at the point at
+which they make use of the logger.
 
 It's worth noting that we make use of some of these fields in queries on the Grafana dashboard (e.g. `event.reference`).
 As such, changes to the formatter may also require changes to the dashboard.
@@ -58,13 +60,12 @@ Of the HTTP headers supported by CDP, we've chosen to allow the following:
 - `accept-language`
 - `accept-encoding`
 - `cache-control`
-- `expires`
 
 CDP also supports `referer`, however the URL contained within it could contain sensitive information.
 
 Rather than attempting to account for all of the headers that could contain sensitive information, we maintain an
-allow-list (`ALLOWED_HEADERS`). This applies irrespective of the case in which the header names are supplied and to both
-incoming and outgoing requests.
+allow-list (`ALLOWED_HEADERS`). This applies irrespective of the case in which the header names are supplied, whether
+they're supplied as an object or an instance of `Headers`, and to both incoming and outgoing requests.
 
 Should we find a need to log an additional header, we should first establish what information it could contain. The fact
 that a header is supported by CDP doesn't necessarily mean we should be logging it.
@@ -112,8 +113,14 @@ With regards to JWTs, whilst some of the claims are useful for diagnosing authen
 don't need to know their values.
 
 For both consumer access tokens and Defra ID tokens, we log the `iat` and `exp` claims where they're present and
-numeric. In the case of consumer access tokens, we also log the service name that we've resolved from the token rather
-than the claims used to identify it.
+numeric.
+
+In the case of consumer access tokens, we also log the service name that we've resolved from the token, along with the
+`appid`, `azp`, `aud`, `tid` and `ver` claims where present. These are useful for diagnosing authentication issues,
+particularly where we're unable to identify the consuming service.
+
+For Defra ID tokens, we also log the `serviceId` and `correlationId` claims where they're present and supplied as
+strings.
 
 When logging information regarding the end-user authentication headers (`email`, `service-account` and
 `x-forwarded-authorization`), we only need to know which of these were supplied, not their values.
@@ -132,13 +139,13 @@ be included in a log message, error message or stack trace.
 Where identifiers or email addresses form part of a URL (e.g. an email address in the path of an upstream request), the
 formatter also attempts to identify and mask these.
 
-Note that `tenant.message` isn't subject to the same masking. We make use of this field to log information such as the
-JWT expiry time, which could otherwise be mistaken for an identifier. As such, we need to account for any masking when
-constructing its value.
+Whilst the formatter only permits the `id` and `message` properties of `tenant` to be logged, the value of
+`tenant.message` isn't subject to the same masking. We make use of this field to log information such as the JWT expiry
+time, which could otherwise be mistaken for an identifier. As such, we need to account for any masking when constructing
+its value.
 
-One exception to this is where `CUSTOMER_EMAILS_DISABLED` is enabled. Since the customer won't receive the verification
-email, we deliberately log the verification link so that it can be made use of when testing. Note that this link
-contains the email address being verified.
+Where `CUSTOMER_EMAILS_DISABLED` is enabled, we log the email verification URL with both the email address and digital
+contact party ID masked.
 
 Where we know that a particular segment of a URL contains sensitive information, we shouldn't rely solely on the format
 of the value to determine whether it needs to be masked. A data source can specify which segments are sensitive by
@@ -154,6 +161,10 @@ need to be mindful of where the information originates from.
 Take for example an error thrown by `validateDateInput()`. Whilst it's useful to the consumer to know which value was
 deemed invalid, we don't necessarily need that value in our logs. In this instance we redact the value when logging the
 error rather than changing the error returned to the consumer.
+
+In the case of consumer access token verification failures, rather than logging the exception itself, we log the error
+code provided by JOSE where available. Where the failure relates to the validation of a particular claim, we also log
+which claim failed validation and why, without logging the value of the claim itself.
 
 The filtering and masking performed by the formatter should be considered a safety net. We can't reasonably expect it to
 identify every piece of sensitive information that could be supplied to it.

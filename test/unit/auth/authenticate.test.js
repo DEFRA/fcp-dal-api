@@ -134,8 +134,13 @@ describe('authenticate', () => {
               tenant: {
                 message: JSON.stringify({
                   serviceName: 'single-front-door',
+                  appid: tokenPayload.appid,
+                  aud: tokenPayload.aud,
+                  tid: tokenPayload.tid,
+                  azp: tokenPayload.azp,
                   iat,
-                  exp
+                  exp,
+                  ver: tokenPayload.ver
                 })
               }
             }
@@ -161,7 +166,14 @@ describe('authenticate', () => {
 
           expect(info).toHaveBeenCalledTimes(1)
           expect(info.mock.calls[0][1].tenant).toEqual({
-            message: JSON.stringify({ serviceName: 'single-front-door' })
+            message: JSON.stringify({
+              serviceName: 'single-front-door',
+              appid: tokenPayload.appid,
+              aud: tokenPayload.aud,
+              tid: tokenPayload.tid,
+              azp: tokenPayload.azp,
+              ver: tokenPayload.ver
+            })
           })
         })
       })
@@ -173,7 +185,12 @@ describe('authenticate', () => {
         expect(
           await getAuthorisedEntity(
             mockRequest(
-              createConsumerToken({ appid: undefined, groups: undefined, azp: entityId })
+              createConsumerToken({
+                appid: undefined,
+                groups: undefined,
+                azp: entityId,
+                ver: '2.0'
+              })
             ),
             mockJWKSDataSource
           )
@@ -182,6 +199,16 @@ describe('authenticate', () => {
           entityId: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId'),
           authName: 'SINGLE_FRONT_DOOR',
           serviceName: 'single-front-door'
+        })
+        expect(info).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
+          serviceName: 'single-front-door',
+          aud: tokenPayload.aud,
+          tid: tokenPayload.tid,
+          azp: entityId,
+          iat: expect.any(Number),
+          exp: expect.any(Number),
+          ver: '2.0'
         })
       })
 
@@ -245,6 +272,17 @@ describe('authenticate', () => {
           entityId: 'no-entityId--no-approved-app-or-groups',
           serviceName: 'unknown-unauthorised-service'
         })
+        expect(info).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
+          serviceName: 'unknown-unauthorised-service',
+          appid: 'unknown-app',
+          aud: tokenPayload.aud,
+          tid: tokenPayload.tid,
+          azp: 'unknown-azp',
+          iat: expect.any(Number),
+          exp: expect.any(Number),
+          ver: tokenPayload.ver
+        })
       })
 
       test('returns unauthorised auth details if token cannot be decoded', async () => {
@@ -270,6 +308,39 @@ describe('authenticate', () => {
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
         expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
           error: { name: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test.each([
+        ['exp', 'sensitive-value', 'invalid'],
+        ['nbf', Math.floor(Date.now() / 1000) + 3600, 'check_failed']
+      ])('logs the claim and reason when validation of %s fails', async (claim, value, reason) => {
+        const invalidToken = jwt.sign(
+          JSON.stringify({ ...tokenPayload, [claim]: value }),
+          privateKey,
+          {
+            algorithm: 'RS256',
+            keyid: 'mock-key-id-123'
+          }
+        )
+
+        mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+        expect(await getAuthorisedEntity(mockRequest(invalidToken), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: {
+            name: 'ERR_JWT_CLAIM_VALIDATION_FAILED',
+            message: `JWT claim validation failed: ${claim} (${reason})`
+          },
           code: 'DAL_REQUEST_AUTHENTICATION_001',
           traceId: 'trace-id',
           request: requestInfo

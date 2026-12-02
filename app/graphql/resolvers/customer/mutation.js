@@ -132,7 +132,7 @@ async function sendConfirmEmailAddressEmailResolver(
   if (config.get('ruralPayments.customerEmailsDisabled')) {
     const portalUrl = config.get('ruralPayments.portalUrl')
     requestLogger.info(
-      `#resolver - sendConfirmEmailAddressEmail - Email verification link: ${portalUrl}/validate-email/${encodeURIComponent(emailToConfirm)}/${digitalContactPartyId}`
+      `#resolver - sendConfirmEmailAddressEmail - Email verification link: ${portalUrl}/validate-email/****/****`
     )
   }
 
