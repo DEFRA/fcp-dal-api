@@ -478,7 +478,7 @@ describe('business', () => {
   test('create a business - sends empty vat upstream', async () => {
     let createBody
     v1.on('request', (req, _, body) => {
-      if (req.path === '/organisation/create/personId') {
+      if (new URL(req.url).pathname.endsWith('/organisation/create/personId')) {
         createBody = JSON.parse(body)
       }
     })
