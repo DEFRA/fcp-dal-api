@@ -1,0 +1,42 @@
+# Runs the DAL with CDP-like resource limits (0.5 vCPU, 1GB memory) against the local
+# upstream mock on :3001, exposed on host port 3010 so it can run alongside `npm start`.
+# Requires Docker Compose v2.24.4+ (for the `!override` tag).
+#
+#   docker compose -p fcp-dal-api-limits -f compose.yml -f compose.limits.yml up --build mongodb fcp-dal-api
+#
+# Use a separate project name (-p) so it doesn't replace the containers of the default `docker compose up` stack.
+services:
+  upstream-mock:
+    # not used (the DAL calls the mock on :3001 instead), and its host port 3100 would clash with the default stack's
+    # mock if `up` were run without naming services
+    profiles: ['unused']
+  mongodb:
+    ports: !override
+      - '27018:27017' # avoid clashing with the default stack's mongodb on 27017
+  fcp-dal-api:
+    # a separate tag, so the production-stage build doesn't replace the development image
+    # that compose.yml (and a plain `docker compose up`) uses
+    image: defradigital/fcp-dal-api:limits
+    build:
+      context: .
+      target: production # the development stage runs nodemon, which adds its own overhead
+    ports: !override
+      - '3010:3000'
+    cpus: 0.5
+    mem_limit: 1g
+    memswap_limit: 1g # no swap: exceeding 1GB OOM-kills the container, as on CDP
+    environment:
+      KITS_INTERNAL_GATEWAY_URL: http://host.docker.internal:3001/extapi/
+      KITS_EXTERNAL_GATEWAY_URL: http://host.docker.internal:3001/extapi/
+      HITACHI_BASE_URL: http://host.docker.internal:3001/api/
+    depends_on: !override
+      mongodb:
+        condition: service_healthy
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+networks:
+  cdp-tenant:
+    # compose.yml fixes this network's name, which -p doesn't change: give this project its own network so it doesn't
+    # share (or try to remove) the default stack's, and `mongodb` can't resolve to the default stack's database
+    name: fcp-dal-api-limits
