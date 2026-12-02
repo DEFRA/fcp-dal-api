@@ -1,6 +1,6 @@
 import { NotFound } from '../../../errors/graphql.js'
 import { RURALPAYMENTS_API_NOT_FOUND_001 } from '../../../logger/codes.js'
-import { logger } from '../../../logger/logger.js'
+import { maskAllButLastFour } from '../../../logger/utils.js'
 import { transformBusinessPayments } from '../../../transformers/hitachi/payments.js'
 import {
   transformAgreements,
@@ -12,7 +12,7 @@ import {
   transformOrganisationToBusiness
 } from '../../../transformers/rural-payments/business.js'
 import { validateDateInput } from '../../../utils/date.js'
-import { getRuralPaymentsBusinessDataSource } from './common.js'
+import { getRuralPaymentsBusinessDataSource, retrieveFrnBySbi } from './common.js'
 
 export const Business = {
   async info({ organisationId, sbi, info: businessInfo }, __, { dataSources, auditTrail }, info) {
@@ -50,7 +50,12 @@ export const Business = {
     return transformOrganisationCustomers(customers, sbi)
   },
 
-  async customer({ organisationId, sbi }, { crn }, { dataSources, auditTrail }, info) {
+  async customer(
+    { organisationId, sbi },
+    { crn },
+    { dataSources, auditTrail, requestLogger },
+    info
+  ) {
     auditTrail?.recordEntity(info, { entity: 'person-list', action: 'read', entityid: sbi })
     auditTrail?.recordAccount(info, 'crn', crn)
     const customers =
@@ -61,12 +66,12 @@ export const Business = {
     const customer = customers.find(({ customerReference }) => customerReference === crn)
 
     if (!customer) {
-      logger.warn('Could not find customer in business', {
-        crn,
-        organisationId,
-        sbi,
-        code: RURALPAYMENTS_API_NOT_FOUND_001
-      })
+      // the sbi and the full crn are sensitive, so the business is named by its organisation id
+      // and the customer by the last four digits of the crn
+      requestLogger.warn(
+        `Could not find customer in business (organisation ID: ${organisationId}, CRN: ${maskAllButLastFour(crn)})`,
+        { organisationId, code: RURALPAYMENTS_API_NOT_FOUND_001 }
+      )
       throw new NotFound('Customer not found')
     }
     auditTrail?.recordAccount(info, 'personId', customer.id)
@@ -115,12 +120,10 @@ export const Business = {
     return functions.map((name) => ({ name, permitted: authorisedFunctions?.[name] ?? false }))
   },
 
-  async bankAccounts({ organisationId }, __, { dataSources, auditTrail }, info) {
+  async bankAccounts({ sbi }, __, { dataSources, auditTrail, defraIdContext }, info) {
     let frn
     try {
-      const organisation =
-        await dataSources.ruralPaymentsBusiness.getOrganisationById(organisationId)
-      frn = organisation.businessReference
+      frn = await retrieveFrnBySbi(sbi, { dataSources, defraIdContext })
     } finally {
       if (frn) {
         auditTrail?.recordAccount(info, 'frn', frn)
@@ -128,31 +131,28 @@ export const Business = {
       auditTrail?.recordEntity(info, { entity: 'bank-account', action: 'read', entityid: frn })
     }
 
-    if (!frn) {
-      throw new NotFound('FRN not found for business')
-    }
     const response = await dataSources.ruralPaymentsBusiness.getExistingBankAccounts(frn)
     return response?.accounts ?? []
   },
 
-  async payments({ sbi }, { fromDate, toDate, userIP }, { dataSources, auditTrail }, info) {
+  async payments(
+    { sbi },
+    { fromDate, toDate, userIP },
+    { dataSources, auditTrail, defraIdContext },
+    info
+  ) {
     // the Date scalar is passed through as a string, so convert it before use
     fromDate = fromDate && validateDateInput(fromDate)
     toDate = toDate && validateDateInput(toDate)
 
     let frn
     try {
-      const organisation = await dataSources.ruralPaymentsBusiness.getOrganisationBySBI(sbi)
-      frn = organisation.businessReference
+      frn = await retrieveFrnBySbi(sbi, { dataSources, defraIdContext })
     } finally {
       if (frn) {
         auditTrail?.recordAccount(info, 'frn', frn)
       }
       auditTrail?.recordEntity(info, { entity: 'payment-list', action: 'read', entityid: frn })
-    }
-
-    if (!frn) {
-      throw new NotFound('FRN not found for business')
     }
 
     const payments = await dataSources.hitachiPayments.getSupplierPayments({

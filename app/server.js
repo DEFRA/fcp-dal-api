@@ -82,6 +82,24 @@ const buildAccessLogTenant = (request) => {
   return Object.keys(tenant).length ? { tenant } : {}
 }
 
+// Logs which graphql operation was run (its type and the operations of this API it called, e.g.
+// 'business, customer') and, when the request had errors, their codes: a graphql request can fail
+// and still answer with a 200, so the status code alone does not show that it went wrong. These
+// values are left on the request by the accessLogPlugin. The operation is missing when the query
+// failed to parse or validate.
+const buildAccessLogGraphql = (request) => {
+  const graphql = {
+    ...(request.graphqlOperation?.type && { operationType: request.graphqlOperation.type }),
+    ...(request.graphqlOperation?.operations && {
+      operations: request.graphqlOperation.operations
+    }),
+    ...(request.graphqlErrorCodes?.length && {
+      reason: `graphql errors: ${request.graphqlErrorCodes.join(', ')}`
+    })
+  }
+  return Object.keys(graphql).length ? { graphql } : {}
+}
+
 server.events.on('response', function (request) {
   // @hapi/hapi leaves request.info.responded at its initial value of 0 when the
   // response is never fully written (e.g. the client disconnects mid-response).
@@ -115,6 +133,7 @@ server.events.on('response', function (request) {
       response: {
         statusCode: request.response.statusCode
       },
+      ...buildAccessLogGraphql(request),
       ...buildAccessLogTenant(request)
     })
   }
