@@ -4,9 +4,10 @@ const mocks = vi.hoisted(() => {
   const mockSchemaModule = { createSchema: vi.fn() }
   const mockApolloPluginDisabled = vi.fn()
   const mockApolloPluginLandingPage = vi.fn()
+  const mockAnonymousIntrospectionPlugin = vi.fn()
   const mockAuditPlugin = vi.fn()
   const mockErrorLoggingPlugin = vi.fn()
-  const mockErrorCodesPlugin = vi.fn()
+  const mockAccessLogPlugin = vi.fn()
   const mockMappedDefraIdApolloPlugin = vi.fn(() => 'mockMappedDefraIdApolloPlugin')
 
   return {
@@ -15,9 +16,10 @@ const mocks = vi.hoisted(() => {
     mockSchemaModule,
     mockApolloPluginDisabled,
     mockApolloPluginLandingPage,
+    mockAnonymousIntrospectionPlugin,
     mockAuditPlugin,
     mockErrorLoggingPlugin,
-    mockErrorCodesPlugin,
+    mockAccessLogPlugin,
     mockApolloModule: { ApolloServer: mockApolloServer },
     mockApolloPluginDisabledModule: {
       ApolloServerPluginLandingPageDisabled: mockApolloPluginDisabled
@@ -32,14 +34,17 @@ vi.mock('@apollo/server', () => mocks.mockApolloModule)
 vi.mock('../../../app/graphql/schema.js', () => mocks.mockSchemaModule)
 vi.mock('@apollo/server/plugin/disabled', () => mocks.mockApolloPluginDisabledModule)
 vi.mock('@apollo/server/plugin/landingPage/default', () => mocks.mockApolloPluginLandingPageModule)
+vi.mock('../../../app/graphql/plugins/anonymous-introspection.js', () => ({
+  anonymousIntrospectionPlugin: mocks.mockAnonymousIntrospectionPlugin
+}))
 vi.mock('../../../app/graphql/plugins/audit.js', () => ({
   auditPlugin: mocks.mockAuditPlugin
 }))
 vi.mock('../../../app/graphql/plugins/error-logging.js', () => ({
   errorLoggingPlugin: mocks.mockErrorLoggingPlugin
 }))
-vi.mock('../../../app/graphql/plugins/error-codes.js', () => ({
-  errorCodesPlugin: mocks.mockErrorCodesPlugin
+vi.mock('../../../app/graphql/plugins/access-log.js', () => ({
+  accessLogPlugin: mocks.mockAccessLogPlugin
 }))
 vi.mock('../../../app/auth/mapped-defra-id.js', () => ({
   mappedDefraIdApolloPlugin: mocks.mockMappedDefraIdApolloPlugin
@@ -74,9 +79,10 @@ describe('GraphQL Dashboard test with mocks', () => {
       schema: 'mockCreateSchemaRV',
       plugins: [
         mocks.mockApolloPluginDisabled(),
+        mocks.mockAnonymousIntrospectionPlugin(),
         mocks.mockAuditPlugin(),
         mocks.mockErrorLoggingPlugin(),
-        mocks.mockErrorCodesPlugin()
+        mocks.mockAccessLogPlugin()
       ],
       introspection: false,
       formatError: expect.any(Function)
@@ -105,9 +111,10 @@ describe('GraphQL Dashboard test with mocks', () => {
       schema: 'mockCreateSchemaRV',
       plugins: [
         mocks.mockApolloPluginLandingPage(),
+        mocks.mockAnonymousIntrospectionPlugin(),
         mocks.mockAuditPlugin(),
         mocks.mockErrorLoggingPlugin(),
-        mocks.mockErrorCodesPlugin()
+        mocks.mockAccessLogPlugin()
       ],
       introspection: true,
       formatError: expect.any(Function)
