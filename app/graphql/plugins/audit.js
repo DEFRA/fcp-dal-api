@@ -8,6 +8,52 @@ const APPLICATION = 'Data Access Layer'
 const COMPONENT = 'fcp-dal-api'
 const ENVIRONMENT_NAME = config.get('cdp.env') ? `cdp-${config.get('cdp.env')}` : 'local'
 
+// schema-discovery meta fields. __typename is left out on purpose: it only names a type and is
+// commonly used as a cheap ping, so it keeps the generic audit event
+const INTROSPECTION_FIELDS = new Set(['__schema', '__type'])
+const INTROSPECTION_ROOT_FIELD = 'Introspection metadata'
+const INTROSPECTION_ENTITY = { entity: 'graphql-introspection', action: 'read', entityid: '' }
+
+// requests rejected while the GraphQL context was built (see publishContextFailureAudit)
+const REJECTED_ROOT_FIELD = 'Request rejected'
+const REJECTED_ENTITY = { entity: 'audit', action: 'created', entityid: REJECTED_ROOT_FIELD }
+
+// response keys (alias, else field name) of the operation's root fields, following fragments.
+// undefined when there is no operation, e.g. the query failed to parse or validate
+function rootFieldsOf({ operation, document }) {
+  if (!operation) {
+    return undefined
+  }
+  const fragments = new Map(
+    (document?.definitions ?? [])
+      .filter((definition) => definition.kind === 'FragmentDefinition')
+      .map((definition) => [definition.name.value, definition])
+  )
+  const fields = []
+  const visitedFragments = new Set()
+  const collect = (selectionSet) => {
+    for (const selection of selectionSet?.selections ?? []) {
+      if (selection.kind === 'Field') {
+        fields.push({
+          name: selection.name.value,
+          key: selection.alias?.value ?? selection.name.value
+        })
+      } else if (selection.kind === 'InlineFragment') {
+        collect(selection.selectionSet)
+      } else {
+        // the only selection kind left is FragmentSpread
+        const name = selection.name.value
+        if (!visitedFragments.has(name)) {
+          visitedFragments.add(name)
+          collect(fragments.get(name)?.selectionSet)
+        }
+      }
+    }
+  }
+  collect(operation.selectionSet)
+  return fields
+}
+
 // Using the http request headers, work out the identifier for the end user
 function endUser(contextValue) {
   const authContext = contextValue.authContext
@@ -28,7 +74,7 @@ function endUser(contextValue) {
 // identified in the resolver layer are added to the audit event.  If no entities are discovered
 // then a top-level 'Audit' event is generated.  The request payload (GraphQL query and variables)
 // is included in audit.details.requestBody so it's captured even without individual entity detail.
-function buildEvent({ contextValue, rootSelection, errors }) {
+function buildEvent({ contextValue, rootSelection, errors, fallbackEntities }) {
   // For each error, extract the message, path and status code
   const mappedErrors = (errors ?? []).map((error) => ({
     message: error.message,
@@ -38,7 +84,7 @@ function buildEvent({ contextValue, rootSelection, errors }) {
 
   const recorded = contextValue?.auditTrail?.getForRoot(rootSelection)
 
-  let entities = recorded?.entities
+  let entities = recorded?.entities ?? fallbackEntities
   if (!entities) {
     // A root element has been processed, but no auditable entities have been found.  This may be
     // a genuine gap in auditing, make sure the request itself is audited
@@ -74,6 +120,63 @@ function buildEvent({ contextValue, rootSelection, errors }) {
   }
 }
 
+// Publishes one event, logging (rather than throwing) a failure, so a publish error never affects
+// the response
+async function publishSafely(publish, event, requestLogger) {
+  try {
+    await publish(event, requestLogger)
+  } catch (error) {
+    requestLogger.error('#DAL - audit event publish failed', {
+      error,
+      code: DAL_AUDIT_EVENT_001
+    })
+  }
+}
+
+/**
+ * Publishes one failure audit event for a request whose GraphQL context could not be built, e.g.
+ * the authorised-consumer gate rejected it (401/403) or its end-user headers or Defra ID token were
+ * invalid.
+ *
+ * The event's `rootField` and entity id are both `Request rejected`, on the generic
+ * `audit`/`created` entity; `status` is `failure` and `errorDetails` says why. Never throws, so a
+ * build or publish failure can't replace the original error.
+ *
+ * @param {object} options
+ * @param {*} options.request the incoming HTTP request
+ * @param {*} [options.auth] the result of `getAuthorisedEntity`, if authentication got that far
+ * @param {*} [options.authContext] the end-user auth context, if it was built
+ * @param {Error} options.error the error the context failed with
+ * @param {*} options.requestLogger the per-request logger
+ * @param {Function} [options.publish] the publisher, for tests
+ */
+export async function publishContextFailureAudit({
+  request,
+  auth,
+  authContext,
+  error,
+  requestLogger,
+  publish = snsPublish
+}) {
+  let event
+  try {
+    event = buildEvent({
+      contextValue: { request, auth, authContext: authContext ?? {}, requestLogger },
+      rootSelection: REJECTED_ROOT_FIELD,
+      errors: [error],
+      fallbackEntities: [REJECTED_ENTITY]
+    })
+  } catch (buildError) {
+    requestLogger.error('#DAL - audit event build failed', {
+      error: buildError,
+      code: DAL_AUDIT_EVENT_001
+    })
+    return
+  }
+
+  await publishSafely(publish, event, requestLogger)
+}
+
 /**
  * Emits one audit event per root selection touched by the query, from whatever
  * contextValue.auditTrail (see app/audit/audit-trail.js) recorded against it - resolvers record
@@ -95,26 +198,41 @@ export function auditPlugin({ publish = snsPublish } = {}) {
 
           const requestLogger = contextValue.requestLogger
 
-          const publishOne = async (event) => {
-            try {
-              await publish(event, requestLogger)
-            } catch (error) {
-              requestLogger.error('#DAL - audit event publish failed', {
-                error,
-                code: DAL_AUDIT_EVENT_001
-              })
-            }
-          }
-
           try {
             const rootKeys = contextValue.auditTrail.rootKeys()
+            const rootFields = rootFieldsOf(requestContext)
+            const introspectionKeys = (rootFields ?? [])
+              .filter((field) => INTROSPECTION_FIELDS.has(field.name))
+              .map((field) => field.key)
+            const onlyIntrospection =
+              introspectionKeys.length > 0 && introspectionKeys.length === rootFields.length
+            const publishFallback = rootKeys.length === 0 && !onlyIntrospection
+            const isIntrospectionError = (error) => introspectionKeys.includes(error.path?.[0])
 
-            if (rootKeys.length === 0) {
-              // Nothing recorded a root selection at all (e.g. a parse/validation error, or a pure
-              // introspection query) - the rootKeys loop below has nothing to iterate, so publish a
-              // single audit/created event for the request itself instead.
-              const event = buildEvent({ contextValue, errors })
-              await publishOne(event)
+            if (publishFallback) {
+              // Nothing recorded a root selection at all (e.g. a parse/validation error) - the
+              // rootKeys loop below has nothing to iterate, so publish a single audit/created event
+              // for the request itself instead.
+              const event = buildEvent({
+                contextValue,
+                errors: errors?.filter((error) => !isIntrospectionError(error))
+              })
+              await publishSafely(publish, event, requestLogger)
+            }
+
+            if (introspectionKeys.length > 0) {
+              // introspection resolvers record nothing, so they get their own event alongside any
+              // recorded roots in the same request. errors with no path (e.g. a missing variable)
+              // belong to the whole request, so they land here when there is no fallback event
+              const event = buildEvent({
+                contextValue,
+                rootSelection: INTROSPECTION_ROOT_FIELD,
+                errors: errors?.filter(
+                  (error) => isIntrospectionError(error) || (!publishFallback && !error.path)
+                ),
+                fallbackEntities: [INTROSPECTION_ENTITY]
+              })
+              await publishSafely(publish, event, requestLogger)
             }
 
             await Promise.all(
@@ -125,7 +243,7 @@ export function auditPlugin({ publish = snsPublish } = {}) {
                   rootSelection: rootKey,
                   errors: errorsForRoot
                 })
-                return publishOne(event)
+                return publishSafely(publish, event, requestLogger)
               })
             )
           } catch (error) {

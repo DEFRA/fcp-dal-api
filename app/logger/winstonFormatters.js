@@ -1,5 +1,5 @@
 import { format } from 'winston'
-import { maskAllButLastFour } from './utils.js'
+import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
 
 const buildRequestDetails = ({ id, method, headers }) => ({
   ...(id && { id }),
@@ -28,12 +28,15 @@ const buildHttpDetails = (request, response, requestTimeMs) => {
   return { http }
 }
 
+// Error messages and stack traces can come from anywhere (e.g. a MongoDB duplicate key error
+// quotes the document _id, which is an SBI in the businesses collection), so SBI/CRN-like numbers
+// in them are masked
 const buildError = ({ name, message, stack }, code) =>
   (name || message || stack) && {
     error: {
       ...(name && { type: name }),
-      ...(message && { message }),
-      ...(stack && { stack_trace: stack }),
+      ...(message && { message: maskReferenceNumbers(message) }),
+      ...(stack && { stack_trace: maskReferenceNumbers(stack) }),
       ...(code && { code })
     }
   }
@@ -43,7 +46,7 @@ const buildEvent = (details) => {
     return {}
   }
 
-  const { kind, category, type, created, duration, outcome, reference, action } = details
+  const { kind, category, type, created, duration, outcome, reason, reference, action } = details
   return {
     event: {
       ...(kind && { kind }),
@@ -52,15 +55,19 @@ const buildEvent = (details) => {
       ...(created && { created }), // Time the event was created in the system.
       ...(duration && { duration: duration * 1000000 }), // Total time of the event in nanoseconds.
       ...(outcome && { outcome: `status code: ${outcome}` }), // Outcome of the event.
-      ...(reference && { reference }), // A reference ID or URL tied to the event.
-      ...(action && { action: `gateway=${action}` })
+      // GraphQL error codes
+      ...(reason && { reason }),
+      // GraphQL type (query, mutation...) or gateway type (rural-payments, kits, etc.)
+      ...(action && { action }),
+      // GraphQL API operation name or URL path (e.g. /businesses/823456789)
+      ...(reference && { reference })
     }
   }
 }
 
-// crn/customerReferenceNumber is used as a login username, so we don't want to log the full number
-// for security reasons.
-const MASKED_KEYS = new Set(['crn', 'customerReferenceNumber'])
+// Request body keys that are logged, but only as their last four characters: a crn/
+// customerReferenceNumber is used as a login username, and SBIs and ids (e.g. an orgId) are PII.
+const MASKED_KEYS = new Set(['crn', 'customerReferenceNumber', 'sbi', 'id'])
 
 const pick = (obj, key, searchPhraseSafe, searchPhraseMasked, picked) => {
   const value = pickKeysForLogging(obj[key])
@@ -82,13 +89,12 @@ const ALLOWED_KEYS = new Set(['crn', 'customerReferenceNumber', 'id', 'sbi', 'se
 // sibling searchFieldType is one of the values below, which aren't personally identifying on
 // their own.
 const SEARCH_PHRASE_SAFE_FIELD_TYPES = new Set([
-  'SBI',
   'VENDOR_NUMBER',
   'TRADER_NUMBER',
   'PERSONAL_IDENTIFIER'
 ])
 
-const SEARCH_PHRASE_MASKED_FIELD_TYPES = new Set(['CUSTOMER_REFERENCE'])
+const SEARCH_PHRASE_MASKED_FIELD_TYPES = new Set(['CUSTOMER_REFERENCE', 'SBI'])
 
 const pickKeysForLogging = (obj) => {
   if (obj == null) {
@@ -197,14 +203,16 @@ const buildUrl = ({ body, path, url }) => {
 }
 
 export const cdpSchemaTranslator = format((info) => {
-  const { error, code, request, response, requestTimeMs, tenant, traceId } = info
+  const { error, code, request, response, requestTimeMs, tenant, traceId, graphql } = info
 
   const parsedUrl = buildUrl(request || {})
   const httpDetails = buildHttpDetails(request, response, requestTimeMs)
 
   return {
     level: info.level,
-    message: info.message,
+    // Safety net for an SBI/CRN put into a message unmasked. tenant.message is not masked here: it
+    // is JSON built from chosen fields (masked where it is built), and holds 10 digit epoch times
+    message: maskReferenceNumbers(info.message),
     ...(traceId && { 'span.id': traceId, 'trace.id': traceId }),
     ...buildError(error || {}, code),
     ...httpDetails,
@@ -215,10 +223,9 @@ export const cdpSchemaTranslator = format((info) => {
       created: info['@timestamp'],
       duration: requestTimeMs,
       outcome: httpDetails.http?.response?.status_code,
-      // The URL path is mapped onto the event reference field, which is used in Grafana dashboard
-      // queries
-      reference: parsedUrl?.url?.path,
-      action: info?.gatewayType
+      reason: graphql?.reason,
+      reference: graphql?.operations ?? parsedUrl?.url?.path,
+      action: graphql?.operationType ?? (info?.gatewayType && `gateway=${info.gatewayType}`)
     }),
     ...(tenant && { tenant }),
     ...parsedUrl

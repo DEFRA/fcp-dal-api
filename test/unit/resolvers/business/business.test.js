@@ -217,7 +217,8 @@ const dataSources = {
   },
   mongoBusiness: {
     getOrgIdBySbi: vi.fn(),
-    upsertOrgIdBySbi: vi.fn()
+    upsertMappingBySbi: vi.fn(),
+    getFrnBySbi: vi.fn()
   },
   serviceAccount: {
     ruralPaymentsBusiness: null
@@ -378,9 +379,48 @@ describe('Business', () => {
   })
 
   it('handle customer not found', async () => {
+    // arrange
+    const requestLogger = { warn: vi.fn() }
+
+    // act / assert
     await expect(() =>
-      Business.customer(mockBusiness, { crn: 'not-found' }, { dataSources })
+      Business.customer(mockBusiness, { crn: 'not-found' }, { dataSources, requestLogger })
     ).rejects.toEqual(new NotFound('Customer not found'))
+  })
+
+  it('logs which business and customer could not be matched, on the request logger', async () => {
+    // arrange
+    const requestLogger = { warn: vi.fn() }
+
+    // act
+    await Business.customer(
+      mockBusiness,
+      { crn: '9123456789' },
+      { dataSources, requestLogger }
+    ).catch(() => {})
+
+    // assert
+    expect(requestLogger.warn).toHaveBeenCalledWith(
+      'Could not find customer in business (organisation ID: mockId, CRN: ******6789)',
+      expect.objectContaining({ code: 'RURALPAYMENTS_API_NOT_FOUND_001' })
+    )
+  })
+
+  it('does not log the sbi or the full crn when the customer is not found', async () => {
+    // arrange
+    const requestLogger = { warn: vi.fn() }
+
+    // act
+    await Business.customer(
+      mockBusiness,
+      { crn: '9123456789' },
+      { dataSources, requestLogger }
+    ).catch(() => {})
+
+    // assert
+    const logged = JSON.stringify(requestLogger.warn.mock.calls)
+    expect(logged).not.toContain('mockSbi')
+    expect(logged).not.toContain('9123456789')
   })
 
   it('countyParishHoldings', async () => {
@@ -765,6 +805,7 @@ describe('Business', () => {
 
     it('bankAccounts records the FRN as an account and a bank-account entity', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
+      dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValueOnce('mockId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValueOnce({
         businessReference: 'mockFrn'
       })
@@ -784,6 +825,7 @@ describe('Business', () => {
 
     it('bankAccounts still records the attempted bank-account entity when the FRN cannot be found', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
+      dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValueOnce('mockId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValueOnce({
         businessReference: null
       })
@@ -795,12 +837,13 @@ describe('Business', () => {
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
         entity: 'bank-account',
         action: 'read',
-        entityid: null
+        entityid: undefined
       })
     })
 
     it('bankAccounts still records an attempted bank-account entity when the organisation lookup itself fails', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
+      dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValueOnce('mockId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockRejectedValueOnce(
         new Error('upstream failure')
       )
