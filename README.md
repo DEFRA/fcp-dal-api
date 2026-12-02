@@ -406,6 +406,61 @@ To run the DAL API backed by the KITS API mock, run:
 docker compose up
 ```
 
+### Running with CDP-like resource limits
+
+[compose.limits.yml](compose.limits.yml) is an override that runs the DAL with roughly the resources it gets on CDP, so
+you can see how a change affects memory and CPU (e.g. large land geometry responses) before deploying:
+
+- 0.5 vCPU and 1GB memory, with no swap: going over 1GB gets the container killed, as on CDP
+- built from the `production` Dockerfile stage, so nodemon's overhead isn't counted
+- exposed on host port **3010** (MongoDB on **27018**), under its own compose project, network and image tag, so it can
+  run alongside `npm start` or the default `docker compose up` stack without replacing or sharing anything with either
+- upstreams (KITS internal/external and Hitachi) point at the upstream services mock on host port **3001**, with the
+  same 29 second timeouts as CDP, so a response that is too slow under the CPU limit fails here as it would there
+
+Requires Docker Compose v2.24.4 or later (check with `docker compose version`).
+
+1. Start the [upstream services mock](https://github.com/DEFRA/fcp-dal-upstream-services-mock) on port 3001, e.g.
+   `PORT=3001 npm start` from that repo, or:
+
+   ```bash
+   docker run -e PORT=3001 -p 3001:3001 defradigital/fcp-dal-upstream-services-mock
+   ```
+
+2. Start MongoDB and the limited DAL:
+
+   ```bash
+   docker compose -p fcp-dal-api-limits -f compose.yml -f compose.limits.yml up --build mongodb fcp-dal-api
+   ```
+
+   Keep the `-p fcp-dal-api-limits`: without it, this replaces the default stack's `fcp-dal-api` container.
+
+3. Send requests to `http://localhost:3010/graphql` and watch memory and CPU use:
+
+   ```bash
+   docker stats
+   ```
+
+   Running out of memory shows up in one of two ways, so check for both:
+
+   - **Node runs out of heap** (the more likely): Node sizes its heap below the 1GB container limit, so it usually
+     crashes first, logging `JavaScript heap out of memory` and exiting with code 134. `OOMKilled` is `false`.
+   - **The container goes over 1GB** (e.g. memory outside the JavaScript heap, such as buffers): Docker kills it, it
+     exits with code 137, and `OOMKilled` is `true`.
+
+   ```bash
+   docker inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}}' fcp-dal-api-limits-fcp-dal-api-1
+   ```
+
+4. Stop it with:
+
+   ```bash
+   docker compose -p fcp-dal-api-limits -f compose.yml -f compose.limits.yml down
+   ```
+
+`NODE_ENV` stays `development`: in `production` the DAL publishes metrics to a CloudWatch agent, which doesn't exist
+locally, so the startup check would fail.
+
 ## Licence
 
 THIS INFORMATION IS LICENSED UNDER THE CONDITIONS OF THE OPEN GOVERNMENT LICENCE found at:
