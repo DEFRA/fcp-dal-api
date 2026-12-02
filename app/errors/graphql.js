@@ -6,7 +6,7 @@ export class Unauthorized extends GraphQLError {
     super(message, options)
 
     this.extensions.code = StatusCodes.getStatusText(StatusCodes.UNAUTHORIZED).toUpperCase()
-    this.extensions.http = { status: StatusCodes.UNAUTHORIZED }
+    this.extensions.http = { ...options?.extensions?.http, status: StatusCodes.UNAUTHORIZED }
   }
 }
 
