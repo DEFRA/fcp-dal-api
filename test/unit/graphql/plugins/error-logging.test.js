@@ -9,9 +9,8 @@ vi.doMock('../../../../app/logger/logger.js', () => ({
   logger: loggerMock
 }))
 
-const { errorLoggingPlugin, logGraphQLError, redactMessage } = await import(
-  '../../../../app/graphql/plugins/error-logging.js'
-)
+const { errorLoggingPlugin, logGraphQLError, redactMessage } =
+  await import('../../../../app/graphql/plugins/error-logging.js')
 
 // Mirrors how graphql-js wraps an error thrown in a resolver: the thrown error becomes
 // originalError, its extensions are copied across and the resolver path is attached

@@ -24,9 +24,8 @@ vi.doMock('../../../../app/audit/sns-publisher.js', () => ({
 const configMockPath = { 'cdp.env': 'dev' }
 configGetMock.mockImplementation((path) => configMockPath[path])
 
-const { auditPlugin, publishContextFailureAudit } = await import(
-  '../../../../app/graphql/plugins/audit.js'
-)
+const { auditPlugin, publishContextFailureAudit } =
+  await import('../../../../app/graphql/plugins/audit.js')
 
 const fakeAuditTrail = (byRoot = {}) => ({
   rootKeys: vi.fn(() => Object.keys(byRoot)),
@@ -632,9 +631,8 @@ describe('auditPlugin', () => {
       // fallback branch is to reset the module registry and re-import with the mock changed first.
       configGetMock.mockReturnValue(null)
       vi.resetModules()
-      const { auditPlugin: freshAuditPlugin } = await import(
-        '../../../../app/graphql/plugins/audit.js'
-      )
+      const { auditPlugin: freshAuditPlugin } =
+        await import('../../../../app/graphql/plugins/audit.js')
 
       const publish = vi.fn()
       const plugin = freshAuditPlugin({ publish })
