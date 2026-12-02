@@ -103,6 +103,47 @@ describe('BaseRESTDataSource', () => {
     )
   })
 
+  describe('invalid JSON responses', () => {
+    test('does not log sensitive values from JSON parsing errors', async () => {
+      const sensitiveValue = 'a@b.test'
+
+      dataSource.baseURL = 'https://api.example.com/'
+
+      vi.spyOn(dataSource.httpCache, 'fetch').mockResolvedValue({
+        response: new Response(sensitiveValue, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      })
+
+      const thrown = await dataSource.get('test').catch((error) => error)
+
+      expect(thrown).toBeInstanceOf(SyntaxError)
+      expect(thrown.message).toContain(sensitiveValue)
+
+      const [message, metadata] = mockLogger.error.mock.calls[0]
+
+      expect(metadata.error).toEqual({
+        name: 'SyntaxError',
+        message: 'Invalid JSON response from upstream service',
+        stack: thrown.stack.replace(
+          `SyntaxError: ${thrown.message}`,
+          'SyntaxError: Invalid JSON response from upstream service'
+        )
+      })
+
+      const formatted = cdpSchemaTranslator().transform({ message, ...metadata })
+
+      expect(formatted.error.type).toBe('SyntaxError')
+      expect(formatted.error.message).toBe('Invalid JSON response from upstream service')
+      expect(formatted.error.stack_trace).toContain('\n    at ')
+      expect(JSON.stringify(formatted)).not.toContain(sensitiveValue)
+
+      expect(thrown.message).toContain(sensitiveValue)
+      expect(thrown.stack).toContain(sensitiveValue)
+    })
+  })
+
   describe('trace', () => {
     const url = new URL('https://api.example.com/test')
     const request = { id: '123', method: 'get', headers: {} }
@@ -323,6 +364,48 @@ describe('BaseRESTDataSource', () => {
       expect(mockResponse.text).toHaveBeenCalled()
       expect(result).toBe(mockTextData)
     })
+
+    test('does not redact non-syntax errors when reading JSON responses', async () => {
+      const error = new TypeError('Failed to read response body')
+      const response = {
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: vi.fn().mockRejectedValue(error)
+      }
+
+      await expect(dataSource.parseBody(response)).rejects.toBe(error)
+
+      expect(dataSource.prepareErrorForLogging(error)).toEqual({
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      })
+    })
+
+    test.each([undefined, 'Non-standard stack containing sensitive-value'])(
+      'omits the stack when it cannot be safely redacted: %s',
+      async (stack) => {
+        const error = new SyntaxError('sensitive-value')
+        error.stack = stack
+
+        const response = {
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: vi.fn().mockRejectedValue(error)
+        }
+
+        await expect(dataSource.parseBody(response)).rejects.toBe(error)
+
+        expect(dataSource.prepareErrorForLogging(error)).toEqual({
+          name: 'SyntaxError',
+          message: 'Invalid JSON response from upstream service',
+          stack: undefined
+        })
+
+        expect(error.message).toBe('sensitive-value')
+        expect(error.stack).toBe(stack)
+      }
+    )
   })
 
   describe('prepareErrorForLogging', () => {

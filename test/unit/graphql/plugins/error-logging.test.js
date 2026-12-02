@@ -13,6 +13,8 @@ vi.doMock('../../../../app/logger/logger.js', () => ({
 const { errorLoggingPlugin, logGraphQLError, redactMessage } =
   await import('../../../../app/graphql/plugins/error-logging.js')
 
+const { BaseRESTDataSource } = await import('../../../../app/data-sources/BaseRESTDataSource.js')
+
 // Mirrors how graphql-js wraps an error thrown in a resolver: the thrown error becomes
 // originalError, its extensions are copied across and the resolver path is attached
 const resolverError = (thrown, path) =>
@@ -93,6 +95,40 @@ describe('errorLoggingPlugin', () => {
         stack: thrown.stack
       }
     })
+  })
+
+  test('redacts upstream JSON parsing errors whilst retaining stack frames', async () => {
+    const sensitiveValue = 'a@b.test'
+    const dataSource = new BaseRESTDataSource(
+      {},
+      { name: 'Test DataSource', code: 'TEST_001', gatewayType: 'test-gateway' }
+    )
+    const response = new Response(sensitiveValue, {
+      headers: { 'Content-Type': 'application/json' }
+    })
+
+    const thrown = await dataSource.parseBody(response).catch((error) => error)
+
+    expect(thrown).toBeInstanceOf(SyntaxError)
+    expect(thrown.message).toContain(sensitiveValue)
+
+    await encounter([resolverError(thrown, ['customer'])], { requestLogger })
+
+    expect(requestLogger.error).toHaveBeenCalledWith('#DAL - GraphQL error at customer', {
+      code: 'DAL_GRAPHQL_ERROR_001',
+      error: {
+        name: 'GraphQLError',
+        message: 'Invalid JSON response from upstream service',
+        stack: thrown.stack.replace(
+          `SyntaxError: ${thrown.message}`,
+          'SyntaxError: Invalid JSON response from upstream service'
+        )
+      }
+    })
+
+    expect(JSON.stringify(requestLogger.error.mock.calls)).not.toContain(sensitiveValue)
+    expect(thrown.message).toContain(sensitiveValue)
+    expect(thrown.stack).toContain(sensitiveValue)
   })
 
   test('treats validation failures without an http status as client errors, logging only the code', async () => {

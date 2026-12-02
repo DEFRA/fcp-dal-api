@@ -1,6 +1,7 @@
 import { StatusCodes } from 'http-status-codes'
 import { DAL_GRAPHQL_ERROR_001 } from '../../logger/codes.js'
 import { logger } from '../../logger/logger.js'
+import { getUpstreamJsonErrorDetails } from '../../logger/utils.js'
 
 // Apollo error codes that are the client's fault even though they don't carry an explicit http
 // status
@@ -64,6 +65,26 @@ export function redactMessage(error) {
 }
 
 /**
+ * Determines which error message and stack trace can safely be logged.
+ */
+function getErrorMessageAndStack(error, code, path, clientError) {
+  const upstreamJsonError = getUpstreamJsonErrorDetails(error.originalError ?? error)
+  const errorMessage = isRequestError(code, path)
+    ? undefined
+    : (upstreamJsonError?.message ?? redactMessage(error))
+
+  // Where the message has been redacted, the original stack may also contain the
+  // sensitive value. Upstream JSON parsing errors have their stack redacted separately.
+  const redacted = errorMessage !== undefined && errorMessage !== error.message
+  const originalStack = upstreamJsonError
+    ? upstreamJsonError.stack
+    : (error.originalError?.stack ?? error.stack)
+  const stack = clientError || (redacted && !upstreamJsonError) ? undefined : originalStack
+
+  return { errorMessage, stack }
+}
+
+/**
  * Logs one line per GraphQL error, so it is possible to see why a request failed (e.g. returned a
  * 400) without needing debug level response logging.
  *
@@ -72,8 +93,8 @@ export function redactMessage(error) {
  * request variables. Parse, validation and variable coercion errors log only their code, as their
  * messages echo the client's input; values in other messages are redacted. A stack
  * trace is only included for server errors, where it is useful for diagnosis; client errors are
- * expected and their stack is just noise. It is also left out when the message was redacted, as
- * the stack repeats the message.
+ * expected and their stack is just noise. Where the message has been redacted, the stack is omitted
+ * unless it can also be safely redacted.
  */
 export function logGraphQLError(log, error) {
   const code = error.extensions?.code
@@ -81,12 +102,7 @@ export function logGraphQLError(log, error) {
   const clientError = isClientError(status, code)
   const path = error.path?.join('.')
 
-  const errorMessage = isRequestError(code, path) ? undefined : redactMessage(error)
-  // A redacted message means the stack's first line ('<name>: <message>') holds the value too. The
-  // stack of these errors only points into graphql-js's serializer, so it is dropped rather than
-  // redacted
-  const redacted = errorMessage !== undefined && errorMessage !== error.message
-  const stack = clientError || redacted ? undefined : (error.originalError?.stack ?? error.stack)
+  const { errorMessage, stack } = getErrorMessageAndStack(error, code, path, clientError)
 
   let message = '#DAL - GraphQL error'
   if (path) {

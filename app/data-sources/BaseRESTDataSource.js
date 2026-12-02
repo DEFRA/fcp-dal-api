@@ -3,6 +3,7 @@ import { Unit } from 'aws-embedded-metrics'
 import StatusCodes from 'http-status-codes'
 import { HttpError } from '../errors/graphql.js'
 import { sendMetric } from '../logger/sendMetric.js'
+import { getUpstreamJsonErrorDetails, recordUpstreamJsonError } from '../logger/utils.js'
 
 // Identifies URL path segments that must be masked when logging a request.
 export const SENSITIVE_PATH_SEGMENTS = Symbol('sensitivePathSegments')
@@ -30,6 +31,11 @@ export class BaseRESTDataSource extends RESTDataSource {
    */
   prepareErrorForLogging(error) {
     if (error) {
+      const upstreamJsonError = getUpstreamJsonErrorDetails(error)
+      if (upstreamJsonError) {
+        return upstreamJsonError
+      }
+
       let { name, message, stack, cause } = error
       let latestCause = cause
 
@@ -183,7 +189,13 @@ export class BaseRESTDataSource extends RESTDataSource {
       contentType &&
       (contentType.startsWith('application/json') || contentType.endsWith('+json'))
     ) {
-      return response.json()
+      return response.json().catch((error) => {
+        if (error instanceof SyntaxError) {
+          recordUpstreamJsonError(error)
+        }
+
+        throw error
+      })
     } else {
       return response.text()
     }

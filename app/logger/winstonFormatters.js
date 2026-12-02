@@ -34,6 +34,13 @@ import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
  */
 
 /**
+ * @typedef {object} LogGraphql
+ * @property {string} [operationType] GraphQL operation type.
+ * @property {string} [operations] Comma-separated names of the root schema fields.
+ * @property {string} [reason] GraphQL error codes associated with the request.
+ */
+
+/**
  * Metadata supported by the DAL's CDP logging formatter.
  *
  * Additional properties are discarded. Do not include credentials, tokens, session identifiers or
@@ -45,7 +52,7 @@ import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
  * @property {string} [code] DAL diagnostic code.
  * @property {string} [traceId] Request correlation identifier.
  * @property {string} [type] Event kind.
- * @property {string} [reason] Event reason.
+ * @property {LogGraphql} [graphql] GraphQL operation and error diagnostics.
  * @property {string} [gatewayType] Upstream gateway type.
  * @property {number|null} [requestTimeMs] Request duration in milliseconds.
  * @property {LogRequest} [request] HTTP request details.

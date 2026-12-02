@@ -26,7 +26,9 @@ populated by the formatter.
 | `traceId`                                    | `trace.id`, `span.id`                           |
 | `@timestamp`                                 | `event.created`                                 |
 | `type`                                       | `event.kind`                                    |
-| `reason`                                     | `event.reason`                                  |
+| `graphql.reason`                             | `event.reason`                                  |
+| `graphql.operations`                         | `event.reference`                               |
+| `graphql.operationType`                      | `event.action`                                  |
 | `gatewayType`                                | `event.action`                                  |
 | `requestTimeMs`                              | `http.response.response_time`, `event.duration` |
 | `request.id`                                 | `http.request.id`                               |
@@ -45,6 +47,11 @@ populated by the formatter.
 Some of these values are derived from others. For example, where we provide a URL but no path, the formatter attempts to
 derive the path from the URL. `event.duration` is expressed in nanoseconds, whereas `requestTimeMs` is supplied in
 milliseconds.
+
+Where GraphQL operation information is available, we make use of it when populating `event.reference` and `event.action`
+in preference to the request path and gateway type respectively. We log the names of the root fields as defined in the
+schema, rather than the names or aliases supplied by the consumer, and don't include the arguments supplied to those
+fields.
 
 The metadata that can be supplied to the logger is defined by `LogMetadata` in `winstonFormatters.js`. We make use of
 this in the `DalLogger` type definition so that this information is also available to the developer at the point at
@@ -165,6 +172,11 @@ error rather than changing the error returned to the consumer.
 In the case of consumer access token verification failures, rather than logging the exception itself, we log the error
 code provided by JOSE where available. Where the failure relates to the validation of a particular claim, we also log
 which claim failed validation and why, without logging the value of the claim itself.
+
+Where we're unable to parse a JSON response from an upstream service, the resulting exception can contain part of the
+response body in both its message and stack trace. We replace the message in both instances, retaining the stack frames
+where we're able to reliably separate them from the message. This applies to both the upstream request log and the
+subsequent GraphQL error log without modifying the original exception.
 
 The filtering and masking performed by the formatter should be considered a safety net. We can't reasonably expect it to
 identify every piece of sensitive information that could be supplied to it.

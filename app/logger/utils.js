@@ -73,3 +73,31 @@ export const sampleResponse = (response) => {
 
   return processItem(data)
 }
+
+/** @type {WeakMap<Error, import('./winstonFormatters.js').LogError>} */
+const upstreamJsonErrors = new WeakMap()
+
+/**
+ * Records safe logging details for an upstream JSON parsing error without modifying the original
+ * exception.
+ *
+ * @param {SyntaxError} error
+ */
+export const recordUpstreamJsonError = (error) => {
+  const message = 'Invalid JSON response from upstream service'
+  const prefix = `${error.name}: ${error.message}\n`
+
+  upstreamJsonErrors.set(error, {
+    name: error.name,
+    message,
+    stack: error.stack?.startsWith(prefix)
+      ? `${error.name}: ${message}\n${error.stack.slice(prefix.length)}`
+      : undefined
+  })
+}
+
+/**
+ * @param {Error} error
+ * @returns {import('./winstonFormatters.js').LogError|undefined}
+ */
+export const getUpstreamJsonErrorDetails = (error) => upstreamJsonErrors.get(error)

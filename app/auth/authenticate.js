@@ -104,7 +104,6 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       ...entity
     }
   } catch (error) {
-    // Log the JOSE error code rather than potentially sensitive exception details.
     // Retain useful JOSE diagnostics without logging potentially sensitive exception details.
     const errorDetails = {
       name: error instanceof errors.JOSEError ? error.code : 'Error',
