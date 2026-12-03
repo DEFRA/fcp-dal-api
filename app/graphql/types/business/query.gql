@@ -14,7 +14,7 @@ extend type Query {
     )
 
   """
-  Search for businesses by SBI, business name, or business postcode.
+  Search for businesses by SBI, business name, business postcode, vendor number, or trader number.
   """
   businessSearch(
     searchString: String!

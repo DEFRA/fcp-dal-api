@@ -16,6 +16,16 @@ enum BusinessSearchFieldType {
   A full business postcode, at least 5 characters; returns 0 or more results.
   """
   BUSINESS_POSTCODE
+
+  """
+  At least the first 6 characters of the vendor number; returns 0 or more results.
+  """
+  VENDOR_NUMBER
+
+  """
+  At least the first 6 characters of the trader number; returns 0 or more results.
+  """
+  TRADER_NUMBER
 }
 
 """
