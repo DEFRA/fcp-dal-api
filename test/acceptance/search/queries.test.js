@@ -159,7 +159,7 @@ describe('Business Search Queries', () => {
       ],
       pageInfo: {
         number: 0,
-        size: 100,
+        size: 1,
         totalPages: 1,
         totalElements: 1
       }
