@@ -7,6 +7,7 @@ import { Forbidden, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
 import { logger } from '../logger/logger.js'
 import { sendMetric } from '../logger/sendMetric.js'
+import { getErrorDetails } from '../logger/utils.js'
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
@@ -41,6 +42,26 @@ const identifyService = (appid, groups) => {
   }
 
   return { entityId: 'no-entityId--no-approved-app-or-groups', serviceName: unknownService }
+}
+
+/**
+ * Extracts authentication error diagnostics without exposing sensitive information that may be
+ * contained in JOSE exceptions.
+ *
+ * @param {unknown} error
+ * @returns {import('../logger/winstonFormatters.js').LogError}
+ */
+function getAuthenticationErrorDetails(error) {
+  if (error instanceof errors.JOSEError) {
+    return {
+      name: error.code,
+      ...(error instanceof errors.JWTClaimValidationFailed && {
+        message: `JWT claim validation failed: ${error.claim} (${error.reason})`
+      })
+    }
+  }
+
+  return error instanceof Error ? getErrorDetails(error) : { name: 'Error' }
 }
 
 /**
@@ -104,13 +125,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       ...entity
     }
   } catch (error) {
-    // Retain useful JOSE diagnostics without logging potentially sensitive exception details.
-    const errorDetails = {
-      name: error instanceof errors.JOSEError ? error.code : 'Error',
-      ...(error instanceof errors.JWTClaimValidationFailed && {
-        message: `JWT claim validation failed: ${error.claim} (${error.reason})`
-      })
-    }
+    const errorDetails = getAuthenticationErrorDetails(error)
     const tokenExpired = error instanceof errors.JWTExpired
 
     if (tokenExpired) {

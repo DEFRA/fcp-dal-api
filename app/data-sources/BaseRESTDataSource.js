@@ -3,7 +3,11 @@ import { Unit } from 'aws-embedded-metrics'
 import StatusCodes from 'http-status-codes'
 import { HttpError } from '../errors/graphql.js'
 import { sendMetric } from '../logger/sendMetric.js'
-import { getUpstreamJsonErrorDetails, recordUpstreamJsonError } from '../logger/utils.js'
+import {
+  getErrorDetails,
+  getUpstreamJsonErrorDetails,
+  recordUpstreamJsonError
+} from '../logger/utils.js'
 
 // Identifies URL path segments that must be masked when logging a request.
 export const SENSITIVE_PATH_SEGMENTS = Symbol('sensitivePathSegments')
@@ -31,27 +35,10 @@ export class BaseRESTDataSource extends RESTDataSource {
    */
   prepareErrorForLogging(error) {
     if (error) {
-      const upstreamJsonError = getUpstreamJsonErrorDetails(error)
-      if (upstreamJsonError) {
-        return upstreamJsonError
-      }
-
-      let { name, message, stack, cause } = error
-      let latestCause = cause
-
-      while (latestCause) {
-        message += ` | Caused by ${latestCause.constructor.name}: ${latestCause.message}`
-        latestCause = latestCause.cause
-      }
-
-      return {
-        message,
-        name,
-        stack
-      }
-    } else {
-      return { message: 'unknown/empty error while trying to fetch upstream data' }
+      return getUpstreamJsonErrorDetails(error) ?? getErrorDetails(error)
     }
+
+    return { message: 'unknown/empty error while trying to fetch upstream data' }
   }
 
   async throwIfResponseIsError(options) {

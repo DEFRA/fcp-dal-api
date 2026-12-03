@@ -171,7 +171,9 @@ error rather than changing the error returned to the consumer.
 
 In the case of consumer access token verification failures, rather than logging the exception itself, we log the error
 code provided by JOSE where available. Where the failure relates to the validation of a particular claim, we also log
-which claim failed validation and why, without logging the value of the claim itself.
+which claim failed validation and why, without logging the value of the claim itself. Where the exception isn't a JOSE
+error, we retain the original error message and stack trace, along with the messages from any underlying causes, as we
+do when logging errors from upstream requests.
 
 Where we're unable to parse a JSON response from an upstream service, the resulting exception can contain part of the
 response body in both its message and stack trace. We replace the message in both instances, retaining the stack frames

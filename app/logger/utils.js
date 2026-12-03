@@ -101,3 +101,23 @@ export const recordUpstreamJsonError = (error) => {
  * @returns {import('./winstonFormatters.js').LogError|undefined}
  */
 export const getUpstreamJsonErrorDetails = (error) => upstreamJsonErrors.get(error)
+
+/**
+ * Extracts error details for logging, including messages from the cause chain,
+ * without modifying the original exception.
+ *
+ * @param {Error} error
+ * @returns {import('./winstonFormatters.js').LogError}
+ */
+export const getErrorDetails = (error) => {
+  let { message } = error
+  const { name, stack, cause } = error
+  let latestCause = cause
+
+  while (latestCause) {
+    message += ` | Caused by ${latestCause.constructor.name}: ${latestCause.message}`
+    latestCause = latestCause.cause
+  }
+
+  return { name, message, stack }
+}

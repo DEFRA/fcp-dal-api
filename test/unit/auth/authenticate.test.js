@@ -391,12 +391,16 @@ describe('authenticate', () => {
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
       })
 
-      test('returns invalid token auth details when the signing key cannot be retrieved', async () => {
-        mockPublicKeyFunc.mockRejectedValue(
-          new Error('Signing key not found for sensitive-token', {
-            cause: new Error('Sensitive authentication credentials')
-          })
-        )
+      test.each([
+        new Error('Signing key could not be retrieved'),
+        new TypeError('fetch failed', {
+          cause: new Error('getaddrinfo ENOTFOUND example.test')
+        }),
+        new TypeError('fetch failed', {
+          cause: new Error('unable to verify the first certificate')
+        })
+      ])('retains diagnostics when signing key retrieval fails: %s', async (thrown) => {
+        mockPublicKeyFunc.mockRejectedValue(thrown)
 
         expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
           authenticated: false,
@@ -407,11 +411,87 @@ describe('authenticate', () => {
 
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
         expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: {
+            name: thrown.name,
+            message: thrown.cause
+              ? `${thrown.message} | Caused by Error: ${thrown.cause.message}`
+              : thrown.message,
+            stack: thrown.stack
+          },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test('retains diagnostics when JWT verification fails with a non-JOSE error', async () => {
+        mockPublicKeyFunc.mockResolvedValue('invalid-key')
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: {
+            name: 'TypeError',
+            message: expect.stringContaining('Key for the RS256 algorithm must be'),
+            stack: expect.stringContaining('TypeError: Key for the RS256 algorithm must be')
+          },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test('does not log arbitrary values thrown during authentication', async () => {
+        mockPublicKeyFunc.mockRejectedValue('sensitive-token')
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
           error: { name: 'Error' },
           code: 'DAL_REQUEST_AUTHENTICATION_001',
           traceId: 'trace-id',
           request: requestInfo
         })
+      })
+
+      test('does not log unrecognised JWT critical header parameters', async () => {
+        const sensitiveValue = 'user@example.test'
+        const token = jwt.sign(tokenPayload, privateKey, {
+          algorithm: 'RS256',
+          keyid: 'mock-key-id-123',
+          header: {
+            crit: [sensitiveValue],
+            [sensitiveValue]: true
+          }
+        })
+
+        mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: { name: 'ERR_JOSE_NOT_SUPPORTED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+
+        expect(JSON.stringify(error.mock.calls)).not.toContain(sensitiveValue)
       })
     })
   })
