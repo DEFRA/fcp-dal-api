@@ -20,5 +20,6 @@ extend type Query {
     searchString: String!
     searchType: BusinessSearchFieldType!
     pagination: Pagination
-  ): BusinessSearchResponse @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI])
+  ): BusinessSearchResponse
+    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
 }

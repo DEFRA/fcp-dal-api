@@ -1,5 +1,6 @@
 import nock from 'nock'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { mockDefraIdJwks, signDefraIdToken } from './helpers.js'
 import { config } from '../../app/config.js'
 import { makeTestQuery } from './makeTestQuery.js'
 
@@ -40,7 +41,16 @@ describe('Search queries', () => {
     nock.enableNetConnect()
   })
 
+  beforeEach(() => {
+    const originalConfig = { ...config }
+
+    vi.spyOn(config, 'get').mockImplementation((path) =>
+      path === 'auth.disabled' ? false : originalConfig.get(path)
+    )
+  })
+
   afterEach(() => {
+    vi.restoreAllMocks()
     nock.cleanAll()
   })
 
@@ -74,10 +84,13 @@ describe('Search queries', () => {
           _page: page
         })
 
-      const result = await makeTestQuery(businessSearchQuery, undefined, true, {
-        searchType,
-        searchString
-      })
+      const result = await makeTestQuery(
+        businessSearchQuery,
+        { email: 'test@defra.gov.uk' },
+        false,
+        { searchType, searchString },
+        [config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')]
+      )
 
       expect(result.errors).toBeUndefined()
       expect(result.data.businessSearch).toEqual({
@@ -113,5 +126,79 @@ describe('Search queries', () => {
       )
       expect(kits.isDone()).toBe(false)
     })
+
+    test('allows internal users to search for customers', async () => {
+      const kits = nock(config.get('kits.internal.gatewayUrl'))
+        .post('/person/search', {
+          searchFieldType: 'CUSTOMER_REFERENCE',
+          primarySearchPhrase: '9234567890',
+          offset: 0,
+          limit: 100
+        })
+        .reply(200, {
+          _data: [],
+          _page: {
+            number: 1,
+            size: 100,
+            totalPages: 0,
+            totalElements: 0
+          }
+        })
+
+      const result = await makeTestQuery(
+        customerSearchQuery,
+        { email: 'test@defra.gov.uk' },
+        false,
+        {
+          searchType: 'CRN',
+          searchString: '9234567890'
+        },
+        [config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')]
+      )
+
+      expect(result.errors).toBeUndefined()
+      expect(result.data.customerSearch.results).toEqual([])
+      expect(kits.isDone()).toBe(true)
+    })
+  })
+
+  describe.each([
+    ['businessSearch', businessSearchQuery, 'SBI', '823456789'],
+    ['customerSearch', customerSearchQuery, 'CRN', '9234567890']
+  ])('%s authorisation', (field, query, searchType, searchString) => {
+    test.each(['external user', 'service account', 'no end-user context'])(
+      'rejects a request with %s',
+      async (userType) => {
+        let headers = {}
+
+        if (userType === 'external user') {
+          mockDefraIdJwks()
+
+          headers = {
+            'x-forwarded-authorization': signDefraIdToken({
+              contactId: '9234567890'
+            })
+          }
+        } else if (userType === 'service account') {
+          headers = {
+            'service-account': 'robot-account.test@defra.gov.uk'
+          }
+        }
+
+        const result = await makeTestQuery(query, headers, false, { searchType, searchString }, [
+          config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')
+        ])
+
+        expect(result.data[field]).toBeNull()
+        expect(result.errors).toHaveLength(1)
+        expect(result.errors[0]).toMatchObject({
+          message: 'Authorization failed, this field is not available to this user type',
+          extensions: {
+            code: 'UNAUTHORIZED',
+            http: { status: 401 }
+          }
+        })
+      }
+    )
   })
 })

@@ -12,7 +12,8 @@ extend type Query {
     searchString: String!
     searchType: CustomerSearchFieldType!
     pagination: Pagination
-  ): CustomerSearchResponse @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI])
+  ): CustomerSearchResponse
+    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
 
   """
   Check whether an email address is already registered (i.e. already in use by another customer).
