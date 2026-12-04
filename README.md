@@ -169,6 +169,36 @@ And one to check for structurally similar types in the schema (useful for spotti
 npm run schema:type:similarity
 ```
 
+#### Verifying email addresses when customer emails are disabled
+
+In environments where emails aren't sent to customers, we need to construct the verification link ourselves.
+
+Rather than logging the verification link, we record the digital contact party ID as part of the audit event for the
+`sendConfirmEmailAddressEmail` mutation.
+
+To verify an email address:
+
+1. Request a verification email as normal.
+2. Locate the corresponding successful audit event, making use of the correlation ID or the customer's CRN.
+3. Retrieve the digital contact party ID from `audit.accounts.digitalContactPartyId`.
+4. Construct the verification link using the Rural Payments portal URL for the environment, the email address being
+   verified and the digital contact party ID.
+
+The format of the URL is:
+
+`{portalUrl}/validate-email/{encodedEmail}/{digitalContactPartyId}`
+
+Note that the email address needs to be URL encoded. For example, `test+user@example.com` becomes
+`test%2Buser%40example.com`.
+
+Where an email address was explicitly supplied to the mutation, it can be found in `audit.details.requestBody`.
+Otherwise, use the existing email address of the customer being tested.
+
+The resulting URL can then be used to verify the email address as though it had been received by email.
+
+Access to the audit records is required to retrieve the digital contact party ID. The verification link and its
+constituent values shouldn't be copied into the application logs.
+
 ### Production
 
 To mimic the application running in `production` mode locally run:
@@ -413,7 +443,8 @@ same branch (across this and the hotfix workflow) are queued rather than run in 
 create the same tag.
 
 > NOTE: this bypasses the usual release process and is intended for short-lived dev testing only, not for tracking real
-> releases. Re-dispatching without a new commit reuses the existing tag, and once a branch has been tagged avoid rebasing,
+> releases. Re-dispatching without a new commit reuses the existing tag, and once a branch has been tagged avoid
+> rebasing,
 > amending or force-pushing it, as this can orphan the tag and fail the next run with `422 Reference already exists`.
 
 ### Publish Hot Fix workflow
@@ -455,7 +486,8 @@ the [CDP hotfix builds guide](https://portal.cdp-int.defra.cloud/documentation/h
 5. Merge the hotfix branch back into `main` afterwards.
 
 > NOTE: the workflow file must exist on both `main` (for it to appear in the Actions tab) and the hotfix branch (it's
-> the branch's copy that runs). Once the first hotfix tag exists, treat the branch as append-only - rebasing, amending or
+> the branch's copy that runs). Once the first hotfix tag exists, treat the branch as append-only - rebasing, amending
+> or
 > force-pushing can orphan the tag and fail the next run with `422 Reference already exists`. Hotfix builds are for
 > emergencies; consider a feature flag first.
 

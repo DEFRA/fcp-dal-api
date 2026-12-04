@@ -175,7 +175,8 @@ describe('Rural Payments Customer', () => {
     expect(result).toEqual('Success')
     expect(httpPost).toHaveBeenCalledWith('verify-email/digitalContactPartyId', {
       body: 'test@test.test',
-      headers: { 'Content-Type': 'text/plain' }
+      headers: { 'Content-Type': 'text/plain' },
+      [SENSITIVE_PATH_SEGMENTS]: [-1]
     })
   })
 

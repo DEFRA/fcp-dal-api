@@ -69,7 +69,7 @@ async function updateCustomerResolver(_, { input }, { dataSources, auditTrail },
 async function sendConfirmEmailAddressEmailResolver(
   _,
   { input },
-  { dataSources, auditTrail, defraIdContext, requestLogger },
+  { dataSources, auditTrail, defraIdContext },
   info
 ) {
   if (!defraIdContext) {
@@ -116,6 +116,7 @@ async function sendConfirmEmailAddressEmailResolver(
     throw error
   }
   const { id: digitalContactPartyId } = digitalContact
+  auditTrail?.recordAccount(info, 'digitalContactPartyId', digitalContactPartyId)
 
   await dataSources.ruralPaymentsCustomer.saveEmailValidation({
     customerReference: crn,
@@ -128,13 +129,6 @@ async function sendConfirmEmailAddressEmailResolver(
     digitalContactPartyId,
     emailToConfirm
   )
-
-  if (config.get('ruralPayments.customerEmailsDisabled')) {
-    const portalUrl = config.get('ruralPayments.portalUrl')
-    requestLogger.info(
-      `#resolver - sendConfirmEmailAddressEmail - Email verification link: ${portalUrl}/validate-email/****/****`
-    )
-  }
 
   return {
     success: true

@@ -151,9 +151,6 @@ Whilst the formatter only permits the `id` and `message` properties of `tenant` 
 time, which could otherwise be mistaken for an identifier. As such, we need to account for any masking when constructing
 its value.
 
-Where `CUSTOMER_EMAILS_DISABLED` is enabled, we log the email verification URL with both the email address and digital
-contact party ID masked.
-
 Where we know that a particular segment of a URL contains sensitive information, we shouldn't rely solely on the format
 of the value to determine whether it needs to be masked. A data source can specify which segments are sensitive by
 making use of `SENSITIVE_PATH_SEGMENTS` when constructing the request. The indices are relative to the end of the path

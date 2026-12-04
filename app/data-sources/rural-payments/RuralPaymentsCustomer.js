@@ -9,6 +9,7 @@ import { RuralPayments, SELF_SERVICE_PORTAL_MODULE } from './RuralPayments.js'
 import { SENSITIVE_PATH_SEGMENTS } from '../BaseRESTDataSource.js'
 
 const EMAIL_PATH_SEGMENT_INDEX = -2
+const DIGITAL_CONTACT_PARTY_ID_PATH_SEGMENT_INDEX = -1
 
 // Maps DAL customer search field types to the values KITS expects.
 const KITS_CUSTOMER_SEARCH_FIELD = {
@@ -96,8 +97,10 @@ export class RuralPaymentsCustomer extends RuralPayments {
   async sendVerificationEmail(digitalContactPartyId, email) {
     const response = await this.post(`verify-email/${digitalContactPartyId}`, {
       body: email,
-      headers: { 'Content-Type': 'text/plain' }
+      headers: { 'Content-Type': 'text/plain' },
+      [SENSITIVE_PATH_SEGMENTS]: [DIGITAL_CONTACT_PARTY_ID_PATH_SEGMENT_INDEX]
     })
+
     return response._data
   }
 

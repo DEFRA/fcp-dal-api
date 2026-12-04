@@ -755,7 +755,7 @@ describe('Customer Mutations', () => {
       })
     })
 
-    test('records the personId/crn accounts and an entity for the audit trail', async () => {
+    test('records the customer and digital contact accounts and an entity for the audit trail', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       const info = {
         path: { key: 'sendConfirmEmailAddressEmail', typename: 'Mutation', prev: undefined }
@@ -770,6 +770,11 @@ describe('Customer Mutations', () => {
 
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', 'crn')
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'personId', 'currentId')
+      expect(auditTrail.recordAccount).toHaveBeenCalledWith(
+        info,
+        'digitalContactPartyId',
+        'digitalContactPartyId'
+      )
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
         entity: 'person',
         action: 'verification-email-sent',
@@ -783,61 +788,6 @@ describe('Customer Mutations', () => {
       ).rejects.toBeInstanceOf(Unauthorized)
 
       expect(mockDataSources.ruralPaymentsCustomer.getExternalPerson).not.toHaveBeenCalled()
-    })
-
-    describe('email verification link logging', () => {
-      const mockConfig = (values) =>
-        vi.spyOn(config, 'get').mockImplementation((path) => values[path])
-
-      beforeEach(() => {
-        mockDataSources.ruralPaymentsCustomer.getExternalPerson.mockResolvedValue({
-          ...mockPerson,
-          email: 'test+user@example.com'
-        })
-      })
-
-      afterEach(() => {
-        vi.restoreAllMocks()
-      })
-
-      test('logs the redacted email verification link when customer emails are disabled', async () => {
-        // arrange
-        mockConfig({
-          'ruralPayments.customerEmailsDisabled': true,
-          'ruralPayments.portalUrl': 'https://rural-payments.example.com'
-        })
-        const requestLogger = { info: vi.fn() }
-
-        // act
-        await Mutation.sendConfirmEmailAddressEmail(
-          null,
-          {},
-          { dataSources: mockDataSources, defraIdContext, requestLogger }
-        )
-
-        expect(requestLogger.info).toHaveBeenCalledWith(
-          '#resolver - sendConfirmEmailAddressEmail - Email verification link: https://rural-payments.example.com/validate-email/****/****'
-        )
-      })
-
-      test('does not log the email verification link when customer emails are enabled', async () => {
-        // arrange
-        mockConfig({
-          'ruralPayments.customerEmailsDisabled': false,
-          'ruralPayments.portalUrl': 'https://rural-payments.example.com'
-        })
-        const requestLogger = { info: vi.fn() }
-
-        // act
-        await Mutation.sendConfirmEmailAddressEmail(
-          null,
-          {},
-          { dataSources: mockDataSources, defraIdContext, requestLogger }
-        )
-
-        // assert
-        expect(requestLogger.info).not.toHaveBeenCalled()
-      })
     })
 
     test('does not throw when no audit trail is supplied', async () => {
