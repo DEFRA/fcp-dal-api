@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockGetPublicKey = vi.fn()
+const mockGetRemoteJwksSet = vi.fn()
+const mockReload = vi.fn()
+const mockJwks = vi.fn()
+
 const mockLogger = {
   logger: {
     error: vi.fn(),
@@ -13,100 +17,112 @@ vi.doMock('../../../../app/logger/logger.js', () => mockLogger)
 vi.doMock('../../../../app/data-sources/JWKS.js', () => ({
   JWKS: class {
     getPublicKey = mockGetPublicKey
+    getRemoteJwksSet = mockGetRemoteJwksSet
   }
 }))
 
 const { healthCheck } = await import('../../../../app/utils/health/jwks.js')
 
 describe('JWKS health check', () => {
-  const originalFetch = global.fetch
+  const originalAuthDisabled = config.get('auth.disabled')
 
   beforeEach(() => {
+    vi.resetAllMocks()
+
     mockGetPublicKey.mockResolvedValue('public-key')
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({
-        keys: [{ kid: 'mock-key-id-123' }]
-      })
+    mockReload.mockResolvedValue(undefined)
+    mockJwks.mockReturnValue({
+      keys: [
+        {
+          kid: 'mock-key-id-123',
+          kty: 'RSA',
+          use: 'sig'
+        }
+      ]
     })
+
+    mockGetRemoteJwksSet.mockResolvedValue({
+      reload: mockReload,
+      jwks: mockJwks
+    })
+
     config.set('auth.disabled', false)
   })
 
   afterEach(() => {
-    global.fetch = originalFetch
-    vi.restoreAllMocks()
+    config.set('auth.disabled', originalAuthDisabled)
   })
 
   it('should fetch JWKS keys and resolve a public key', async () => {
     await healthCheck()
 
-    expect(global.fetch).toHaveBeenCalledWith(config.get('oidc.jwksURI'), {
-      signal: expect.any(AbortSignal)
-    })
+    expect(mockGetRemoteJwksSet).toHaveBeenCalledOnce()
+    expect(mockReload).toHaveBeenCalledOnce()
     expect(mockGetPublicKey).toHaveBeenCalledWith('mock-key-id-123')
+
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
       'SUCCESS: Resolved first JWKS key for kid: mock-key-id-123'
     )
   })
 
-  it('should log and throw when JWKS request is unsuccessful, e.g. rate limiting', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 429,
-      text: vi.fn().mockResolvedValue('some upstream error')
-    })
+  it('should log and throw when OIDC discovery fails', async () => {
+    mockGetRemoteJwksSet.mockRejectedValueOnce(new Error('Discovery failed'))
 
-    await expect(healthCheck()).rejects.toThrow('Problem fetching JWKS keys, status: 429')
-    expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error fetching JWKS keys', {
-      code: expect.any(String),
-      res: expect.any(Object),
-      tenant: { message: 'some upstream error' }
-    })
-  })
+    await expect(healthCheck()).rejects.toThrow('Discovery failed')
 
-  it('should log and throw when no JWKS keys array is returned', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({})
-    })
-
-    await expect(healthCheck()).rejects.toThrow('Problem inspecting JWKS keys response')
-    expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error parsing JWKS keys', {
-      code: expect.any(String),
-      res: expect.any(Object)
-    })
-  })
-
-  it('should log and throw when no JWKS keys are returned', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({ keys: [] })
-    })
-
-    await expect(healthCheck()).rejects.toThrow('Missing JWKS keys')
+    expect(mockReload).not.toHaveBeenCalled()
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
     expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error checking JWKS keys', {
       error: expect.any(Error),
-      code: expect.any(String)
+      code: 'JWKS_FETCH_ERROR_001'
     })
+  })
+
+  it('should log and throw when JWKS retrieval fails', async () => {
+    mockReload.mockRejectedValueOnce(new Error('JWKS retrieval failed'))
+
+    await expect(healthCheck()).rejects.toThrow('JWKS retrieval failed')
+
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
+    expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error checking JWKS keys', {
+      error: expect.any(Error),
+      code: 'JWKS_FETCH_ERROR_001'
+    })
+  })
+
+  it.each([
+    undefined,
+    { keys: [] },
+    { keys: [{ kty: 'RSA' }] },
+    { keys: [{ kid: 'ec-key', kty: 'EC' }] },
+    { keys: [{ kid: 'encryption-key', kty: 'RSA', use: 'enc' }] },
+    { keys: [{ kid: 'unsupported-alg', kty: 'RSA', alg: 'RS512' }] }
+  ])('should log and throw when no suitable JWKS keys are returned: %j', async (jwks) => {
+    mockJwks.mockReturnValue(jwks)
+
+    await expect(healthCheck()).rejects.toThrow('Missing JWKS keys')
+
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
   })
 
   it('should log and throw when JWKS public key retrieval fails', async () => {
     mockGetPublicKey.mockRejectedValueOnce(new Error('Unable to resolve key'))
 
     await expect(healthCheck()).rejects.toThrow('Unable to resolve key')
+
     expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error checking JWKS keys', {
       error: expect.any(Error),
-      code: expect.any(String)
+      code: 'JWKS_FETCH_ERROR_001'
     })
   })
 
   it('should skip JWKS health check when auth is disabled', async () => {
     config.set('auth.disabled', true)
 
-    expect(global.fetch).not.toHaveBeenCalled()
-    expect(await healthCheck()).toBeUndefined()
+    await healthCheck()
+
+    expect(mockGetRemoteJwksSet).not.toHaveBeenCalled()
+    expect(mockReload).not.toHaveBeenCalled()
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
   })
 })
