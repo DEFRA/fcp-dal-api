@@ -178,6 +178,63 @@ describe('Business Search Queries', () => {
     expect(response.businessSearch.results).toEqual([])
     expect(response.businessSearch.pageInfo.totalElements).toEqual(0)
   })
+
+  it.each([
+    ['VENDOR_NUMBER', '123456'],
+    ['TRADER_NUMBER', '654321']
+  ])(
+    'should return businesses when searching by %s - internal',
+    async (searchType, searchString) => {
+      const client = new GraphQLClient(targetURL)
+      const response = await client.request(
+        businessSearchQuery,
+        { searchString, searchType },
+        { email: 'some-email' }
+      )
+
+      expect(response).not.toHaveProperty('errors')
+      expect(response.businessSearch.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            organisationId: '9100000',
+            sbi: '810000000'
+          }),
+          expect.objectContaining({
+            organisationId: '9200000',
+            sbi: '820000000'
+          })
+        ])
+      )
+      expect(response.businessSearch.pageInfo.totalElements).toBeGreaterThanOrEqual(2)
+    }
+  )
+
+  it.each([
+    ['VENDOR_NUMBER', '123456999999'],
+    ['TRADER_NUMBER', '654321999999']
+  ])('should return no results for an unknown %s', async (searchType, searchString) => {
+    const client = new GraphQLClient(targetURL)
+    const response = await client.request(
+      businessSearchQuery,
+      { searchString, searchType },
+      { email: 'some-email' }
+    )
+
+    expect(response).not.toHaveProperty('errors')
+    expect(response.businessSearch.results).toEqual([])
+    expect(response.businessSearch.pageInfo.totalElements).toEqual(0)
+  })
+
+  it.each([
+    ['VENDOR_NUMBER', '12345'],
+    ['TRADER_NUMBER', '65432']
+  ])('should reject a %s shorter than 6 characters', async (searchType, searchString) => {
+    const client = new GraphQLClient(targetURL)
+
+    await expect(
+      client.request(businessSearchQuery, { searchString, searchType }, { email: 'some-email' })
+    ).rejects.toThrow('Bad Request')
+  })
 })
 
 describe('Customer Search Queries', () => {

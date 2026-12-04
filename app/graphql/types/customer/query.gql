@@ -6,14 +6,14 @@ extend type Query {
     @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI, LAND_APP_TECH_SPIKES])
 
   """
-  Search for customers by CRN, personal identifier, customer name, customer postcode,
-  vendor number, or trader number.
+  Search for customers by CRN, personal identifier, customer name, or customer postcode.
   """
   customerSearch(
     searchString: String!
     searchType: CustomerSearchFieldType!
     pagination: Pagination
-  ): CustomerSearchResponse @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI])
+  ): CustomerSearchResponse
+    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
 
   """
   Check whether an email address is already registered (i.e. already in use by another customer).

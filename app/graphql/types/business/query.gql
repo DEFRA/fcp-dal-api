@@ -14,11 +14,12 @@ extend type Query {
     )
 
   """
-  Search for businesses by SBI, business name, or business postcode.
+  Search for businesses by SBI, business name, business postcode, vendor number, or trader number.
   """
   businessSearch(
     searchString: String!
     searchType: BusinessSearchFieldType!
     pagination: Pagination
-  ): BusinessSearchResponse @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI])
+  ): BusinessSearchResponse
+    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
 }
