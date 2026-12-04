@@ -67,7 +67,7 @@
   },
   "devDependencies": {
     "@graphql-eslint/eslint-plugin": "4.4.2",
-    "@graphql-inspector/cli": "7.0.1",
+    "@graphql-inspector/cli": "7.0.10",
     "@vitest/coverage-v8": "4.1.12",
     "dotenv": "17.2.3",
     "eslint": "8.57.1",
