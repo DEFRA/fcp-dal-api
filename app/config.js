@@ -1,82 +1,35 @@
 import convict from 'convict'
 import { parseDummyCrnToSbiMapping } from './auth/dummy-crn-to-sbi-mapping.js'
+import { normaliseUuid, validateUuid, parseAudiences } from './utils/config-validators.js'
 
 export const cdpEnvironments = ['dev', 'test', 'ext-test', 'perf-test', 'prod']
 const entityConfig = {
   ADMIN: {
-    entityId: {
-      doc: 'Entra app-reg or AD group ID for DAL Admins',
-      format: String,
-      default: null,
-      env: 'ADMIN_ENTITY_ID',
-      nullable: process.env.DISABLE_AUTH === 'true' // MUST be configured across all CDP envs
-    },
-    authName: 'ADMIN',
-    serviceName: 'admin'
+    serviceName: 'admin',
+    required: true
   },
   CONSOLIDATED_VIEW: {
-    entityId: {
-      doc: 'Entra app-reg or AD group ID for Consolidated View',
-      format: String,
-      default: null,
-      env: 'CONSOLIDATED_VIEW_ENTITY_ID',
-      nullable: process.env.DISABLE_AUTH === 'true' // MUST be configured across all CDP envs
-    },
-    authName: 'CONSOLIDATED_VIEW',
-    serviceName: 'consolidated-view'
+    serviceName: 'consolidated-view',
+    required: true
   },
   SINGLE_FRONT_DOOR: {
-    entityId: {
-      doc: 'Entra app-reg or AD group ID for SFD',
-      format: String,
-      default: null,
-      env: 'SINGLE_FRONT_DOOR_ENTITY_ID',
-      nullable: process.env.DISABLE_AUTH === 'true' // MUST be configured across all CDP envs
-    },
-    authName: 'SINGLE_FRONT_DOOR',
-    serviceName: 'single-front-door'
+    serviceName: 'single-front-door',
+    required: true
   },
   GRANTS_UI: {
-    entityId: {
-      doc: 'Entra app-reg or AD group ID for Future grants team',
-      format: String,
-      default: null,
-      env: 'GRANTS_UI_ENTITY_ID',
-      // NOTE: grants ui is only on test and prod
-      nullable:
-        process.env.DISABLE_AUTH === 'true' ||
-        process.env.ENVIRONMENT === 'perf-test' ||
-        process.env.ENVIRONMENT === 'ext-test'
-    },
-    authName: 'GRANTS_UI',
-    serviceName: 'sfi-reform' // NOTE: maintain previous value for log/metrics/dashboard carryover
+    serviceName: 'sfi-reform', // NOTE: maintain previous value for log/metrics/dashboard carryover
+    // NOTE: grants ui is only on test and prod
+    required: !['perf-test', 'ext-test'].includes(process.env.ENVIRONMENT)
   },
   LAND_GRANTS_API: {
-    entityId: {
-      doc: 'Entra app-reg or AD group ID for Land Grants API team',
-      format: String,
-      default: null,
-      env: 'LAND_GRANTS_API_ENTITY_ID',
-      // NOTE: the land grants api is currently only on test
-      nullable: process.env.DISABLE_AUTH === 'true' || process.env.ENVIRONMENT !== 'test'
-    },
-    authName: 'LAND_GRANTS_API',
-    serviceName: 'land-grants-api'
+    serviceName: 'land-grants-api',
+    // NOTE: the land grants api is currently only on test
+    required: process.env.ENVIRONMENT === 'test'
   },
   LAND_APP_TECH_SPIKES: {
-    entityId: {
-      doc: 'Entra app-reg or AD group ID for Land App Tech Spikes API team',
-      format: String,
-      default: null,
-      env: 'LAND_APP_TECH_SPIKES_ENTITY_ID',
-      // NOTE: no prod access for the tech spikes, and no need to perf-test
-      nullable:
-        process.env.DISABLE_AUTH === 'true' ||
-        process.env.ENVIRONMENT === 'perf-test' ||
-        process.env.ENVIRONMENT === 'prod'
-    },
-    authName: 'LAND_APP_TECH_SPIKES',
-    serviceName: 'land-app-tech-spikes-api'
+    serviceName: 'land-app-tech-spikes-api',
+    // NOTE: no prod access for the tech spikes, and no need to perf-test
+    required: !['perf-test', 'prod'].includes(process.env.ENVIRONMENT)
   }
 }
 
@@ -84,11 +37,31 @@ const authEntitySchema = Object.fromEntries(
   Object.entries(entityConfig).map(([key, entity]) => [
     key,
     {
-      entityId: entity.entityId,
+      entityId: {
+        doc: `Entra application or AD group ID for ${key}`,
+        format: validateUuid,
+        default: null,
+        nullable: process.env.DISABLE_AUTH === 'true' || !entity.required,
+        env: `${key}_ENTITY_ID`
+      },
+      adGroupId: {
+        doc: `Legacy AD group ID for ${key}`,
+        format: validateUuid,
+        default: null,
+        nullable: true,
+        env: `${key}_AD_GROUP_ID`
+      },
+      servicePrincipalId: {
+        doc: `Entra service principal Object ID for ${key}`,
+        format: validateUuid,
+        default: null,
+        nullable: true,
+        env: `${key}_SERVICE_PRINCIPAL_ID`
+      },
       authName: {
         doc: 'Name used by the @auth directive',
         format: String,
-        default: entity.authName
+        default: key
       },
       serviceName: {
         doc: 'Name used to identify the calling service in logs and metrics',
@@ -156,19 +129,26 @@ export const config = convict({
     env: 'SERVICE_VERSION'
   },
   oidc: {
-    jwksURI: {
-      doc: 'The URL used to validate the JWT for consumer app auth, should be entra OIDC endpoint',
-      format: String,
+    tenantId: {
+      doc: 'The trusted Entra tenant ID for consumer authentication',
+      format: validateUuid,
       default: null,
       nullable: process.env.DISABLE_AUTH === 'true',
-      env: 'OIDC_JWKS_URI'
+      env: 'OIDC_TENANT_ID'
+    },
+    audiences: {
+      doc: 'The permitted audiences for consumer access tokens, separated by commas',
+      format: parseAudiences,
+      default: null,
+      nullable: process.env.DISABLE_AUTH === 'true',
+      env: 'OIDC_AUDIENCES'
     },
     timeoutMs: {
-      doc: 'Timeout of OIDC request in milliseconds',
+      doc: 'Timeout for consumer OIDC discovery and JWKS requests in milliseconds',
       format: 'int',
       default: null,
       nullable: process.env.DISABLE_AUTH === 'true',
-      env: 'OIDC_JWKS_TIMEOUT_MS'
+      env: 'OIDC_TIMEOUT_MS'
     }
   },
   defraId: {
@@ -450,12 +430,36 @@ export const dummyCrnToSbiMapping = parseDummyCrnToSbiMapping(
   config.get('defraId.dummyCrnToSbiMapping')
 )
 
-// add authorised entities where configuration exists
+// Add authorised entities where configuration exists.
 export const authorisedEntities = Object.values(config.get('auth.entities')).reduce(
   (entities, entity) => {
-    if (entity.entityId) {
-      entities[entity.entityId] = entity
+    const { authName, serviceName } = entity
+    const entityId = normaliseUuid(entity.entityId)
+    const adGroupId = normaliseUuid(entity.adGroupId)
+    const servicePrincipalId = normaliseUuid(entity.servicePrincipalId)
+
+    if (!entityId) {
+      return entities
     }
+
+    if (Object.hasOwn(entities, entityId)) {
+      throw new Error(`Duplicate authorised entity ID configured for ${authName}`)
+    }
+
+    const authType = entityId === adGroupId ? 'group' : 'application'
+
+    if (authType === 'application' && !config.get('auth.disabled') && !servicePrincipalId) {
+      throw new Error(`${authName}_SERVICE_PRINCIPAL_ID must be configured`)
+    }
+
+    entities[entityId] = {
+      entityId,
+      authName,
+      serviceName,
+      authType,
+      servicePrincipalId: authType === 'application' ? servicePrincipalId : null
+    }
+
     return entities
   },
   {}

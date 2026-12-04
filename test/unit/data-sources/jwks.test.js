@@ -1,71 +1,314 @@
-import { jwtVerify } from 'jose'
+import { errors, jwtVerify } from 'jose'
 import jwt from 'jsonwebtoken'
 import nock from 'nock'
 import { generateKeyPairSync } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { config } from '../../../app/config.js'
-const { JWKS } = await import('../../../app/data-sources/JWKS.js')
+import { JWKS } from '../../../app/data-sources/JWKS.js'
 
 describe('getJwtPublicKey', () => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048
   })
 
+  const tenantId = config.get('oidc.tenantId')
+  const wellKnownUrl = new URL(
+    `https://login.microsoftonline.com/${tenantId}/.well-known/openid-configuration`
+  )
+  const issuer = `https://sts.windows.net/${tenantId}/`
+  const jwksUri = `${wellKnownUrl.origin}/common/discovery/keys`
+
+  const publicJwk = {
+    ...publicKey.export({ format: 'jwk' }),
+    kid: 'mock-key-id-123',
+    alg: 'RS256',
+    use: 'sig'
+  }
+
+  const mockDiscovery = (overrides = {}) =>
+    nock(wellKnownUrl.origin)
+      .get(wellKnownUrl.pathname)
+      .reply(200, {
+        issuer,
+        jwks_uri: jwksUri,
+        ...overrides
+      })
+
+  const mockKeys = (keys = [publicJwk]) =>
+    nock(wellKnownUrl.origin).get('/common/discovery/keys').reply(200, { keys })
+
   beforeAll(() => {
     nock.disableNetConnect()
   })
 
   beforeEach(() => {
-    nock(config.get('oidc.jwksURI'))
-      .get('/')
-      .reply(200, {
-        keys: [
-          {
-            kty: 'RSA',
-            kid: 'mock-key-id-123',
-            alg: 'RS256',
-            use: 'sig',
-            n: publicKey.export({ format: 'jwk' }).n,
-            e: publicKey.export({ format: 'jwk' }).e
-          }
-        ]
-      })
-    nock(config.get('oidc.jwksURI'))
-      .get('/')
-      .reply(200, {
-        keys: [
-          {
-            kty: 'RSA',
-            kid: 'mock-key-id-123',
-            alg: 'RS256',
-            use: 'sig',
-            n: publicKey.export({ format: 'jwk' }).n,
-            e: publicKey.export({ format: 'jwk' }).e
-          }
-        ]
-      })
+    new JWKS().clearJwksSet()
+  })
+
+  afterEach(() => {
+    nock.cleanAll()
   })
 
   afterAll(() => {
-    nock.cleanAll()
     nock.enableNetConnect()
   })
 
   it('should return the public key specified by Key ID and algorithm', async () => {
+    mockDiscovery()
+    mockKeys()
+
     const jwks = new JWKS()
     const mockTokenPayload = {
       iat: Math.floor(Date.now() / 1000)
     }
+
     const mockToken = jwt.sign(mockTokenPayload, privateKey, {
       algorithm: 'RS256'
     })
 
+    const signingKey = await jwks.getPublicKey(publicJwk.kid)
+
     expect(
-      (
-        await jwtVerify(mockToken, await jwks.getPublicKey('mock-key-id-123'), {
-          algorithms: ['RS256']
-        })
-      ).payload
+      (await jwtVerify(mockToken, signingKey, { algorithms: ['RS256'] })).payload
     ).toMatchObject(mockTokenPayload)
+  })
+
+  it('discovers signing keys using the canonical tenant ID', async () => {
+    const originalTenantId = config.get('oidc.tenantId')
+    const tenantId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+
+    try {
+      config.set('oidc.tenantId', tenantId.toUpperCase())
+
+      const discovery = nock('https://login.microsoftonline.com')
+        .get(`/${tenantId}/.well-known/openid-configuration`)
+        .reply(200, {
+          issuer: `https://sts.windows.net/${tenantId}/`,
+          jwks_uri: jwksUri
+        })
+
+      const keys = mockKeys([
+        {
+          ...publicJwk,
+          issuer: 'https://sts.windows.net/{tenantid}/'
+        }
+      ])
+
+      await expect(new JWKS().getPublicKey(publicJwk.kid)).resolves.toBeDefined()
+
+      expect(discovery.isDone()).toBe(true)
+      expect(keys.isDone()).toBe(true)
+    } finally {
+      config.set('oidc.tenantId', originalTenantId)
+      new JWKS().clearJwksSet()
+    }
+  })
+
+  it.each([
+    'https://unexpected-issuer.example.com',
+    'https://sts.windows.net/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/',
+    `https://login.microsoftonline.com/${tenantId}/v2.0`
+  ])('rejects discovery metadata for an unexpected issuer: %s', async (issuer) => {
+    const discovery = mockDiscovery({ issuer })
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(
+      'Unexpected issuer in OIDC well known configuration'
+    )
+
+    expect(discovery.isDone()).toBe(true)
+  })
+
+  it.each([null, '', 'invalid-tenant', 'common', 'organizations'])(
+    'rejects invalid tenant configuration before discovery: %s',
+    async (tenantId) => {
+      const originalTenantId = config.get('oidc.tenantId')
+
+      try {
+        config.set('oidc.tenantId', tenantId)
+
+        await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow('Must be a valid UUID')
+      } finally {
+        config.set('oidc.tenantId', originalTenantId)
+      }
+    }
+  )
+
+  it('rejects a JWKS URI from an unexpected origin', async () => {
+    mockDiscovery({
+      jwks_uri: 'https://unexpected-host.example.com/keys'
+    })
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(
+      'Unexpected Entra JWKS origin'
+    )
+  })
+
+  it('retrieves signing keys from the discovered JWKS endpoint', async () => {
+    const path = '/alternative/discovery/keys'
+    const discovery = mockDiscovery({
+      jwks_uri: `${wellKnownUrl.origin}${path}`
+    })
+
+    const keys = nock(wellKnownUrl.origin)
+      .get(path)
+      .reply(200, { keys: [publicJwk] })
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).resolves.toBeDefined()
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it('reuses the discovered signing key set across instances', async () => {
+    const discovery = mockDiscovery()
+    const keys = mockKeys()
+
+    await new JWKS().getPublicKey(publicJwk.kid)
+    await new JWKS().getPublicKey(publicJwk.kid)
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it('shares discovery between concurrent requests', async () => {
+    const discovery = mockDiscovery()
+    const keys = mockKeys()
+
+    await Promise.all([
+      new JWKS().getPublicKey(publicJwk.kid),
+      new JWKS().getPublicKey(publicJwk.kid)
+    ])
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it('retries discovery following a failed discovery request', async () => {
+    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(503)
+
+    const jwks = new JWKS()
+
+    await expect(jwks.getPublicKey(publicJwk.kid)).rejects.toThrow(
+      'Failed to fetch OIDC well known configuration, status: 503'
+    )
+
+    mockDiscovery()
+    mockKeys()
+
+    await expect(jwks.getPublicKey(publicJwk.kid)).resolves.toBeDefined()
+  })
+
+  it('retries signing key retrieval following a failed JWKS request', async () => {
+    const discovery = mockDiscovery()
+    const failedKeys = nock(wellKnownUrl.origin).get('/common/discovery/keys').reply(503)
+
+    const jwks = new JWKS()
+
+    await expect(jwks.getPublicKey(publicJwk.kid)).rejects.toThrow(errors.JOSEError)
+
+    expect(discovery.isDone()).toBe(true)
+    expect(failedKeys.isDone()).toBe(true)
+
+    const keys = mockKeys()
+
+    await expect(jwks.getPublicKey(publicJwk.kid)).resolves.toBeDefined()
+
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it.each([
+    {},
+    { keys: null },
+    { keys: 'invalid' },
+    { keys: {} },
+    { keys: [null] },
+    { keys: ['invalid'] },
+    { keys: [123] },
+    { keys: [[]] },
+    { keys: [publicJwk, null] }
+  ])('rejects a malformed JWKS response: %j', async (body) => {
+    const discovery = mockDiscovery()
+    const keys = nock(wellKnownUrl.origin).get('/common/discovery/keys').reply(200, body)
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(errors.JWKSInvalid)
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it('rejects a JWKS response containing invalid JSON', async () => {
+    const discovery = mockDiscovery()
+    const keys = nock(wellKnownUrl.origin)
+      .get('/common/discovery/keys')
+      .reply(200, 'invalid JSON', {
+        'Content-Type': 'application/json'
+      })
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(SyntaxError)
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it.each([
+    ['empty key set', []],
+    ['different key ID', [{ ...publicJwk, kid: 'different-key-id' }]]
+  ])('rejects a valid JWKS without a matching signing key: %s', async (_description, keySet) => {
+    const discovery = mockDiscovery()
+    const keys = mockKeys(keySet)
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(errors.JWKSNoMatchingKey)
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it.each([
+    {},
+    { cloud_instance_name: 'microsoftonline.com' },
+    { issuer },
+    { issuer: 'https://sts.windows.net/{tenantid}/' }
+  ])('accepts a trusted signing key with metadata %j', async (metadata) => {
+    mockDiscovery()
+    mockKeys([{ ...publicJwk, ...metadata }])
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).resolves.toBeDefined()
+  })
+
+  it.each([
+    { cloud_instance_name: 'microsoftonline.us' },
+    { issuer: 'https://sts.windows.net/untrusted-tenant/' }
+  ])('rejects a signing key with untrusted metadata %j', async (metadata) => {
+    mockDiscovery()
+    mockKeys([{ ...publicJwk, ...metadata }])
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(errors.JWKSNoMatchingKey)
+  })
+
+  it.each([
+    { cloud_instance_name: 'microsoftonline.us' },
+    { issuer: 'https://sts.windows.net/untrusted-tenant/' },
+    { issuer: null },
+    { issuer: 123 }
+  ])('excludes untrusted signing keys before key selection: %j', async (metadata) => {
+    const discovery = mockDiscovery()
+    const keys = mockKeys([{ ...publicJwk, ...metadata }, publicJwk])
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).resolves.toBeDefined()
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+  })
+
+  it('rejects multiple matching trusted signing keys', async () => {
+    const discovery = mockDiscovery()
+    const keys = mockKeys([publicJwk, publicJwk])
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow(
+      errors.JWKSMultipleMatchingKeys
+    )
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
   })
 })
