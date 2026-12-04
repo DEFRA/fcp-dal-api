@@ -1,12 +1,97 @@
 import { format } from 'winston'
 import { maskAllButLastFour, maskReferenceNumbers } from './utils.js'
 
+/**
+ * @typedef {object} LogRequest
+ * @property {string} [id] Request identifier.
+ * @property {string} [method] HTTP method.
+ * @property {Record<string, string|string[]|undefined>|Pick<Headers, 'entries'>} [headers] HTTP
+ *   headers. Only explicitly permitted headers are logged.
+ * @property {string|URL} [url] Request URL, with sensitive identifiers masked.
+ * @property {string} [path] Request path, with sensitive identifiers masked.
+ * @property {number[]} [sensitivePathSegments] Negative path segment indices (relative to the end
+ *   of the path) identifying values to mask in their entirety.
+ * @property {unknown} [body] Request body, filtered before logging.
+ */
+
+/**
+ * @typedef {object} LogResponse
+ * @property {number} [statusCode] HTTP response status code.
+ * @property {number} [status] Alternative HTTP response status code.
+ */
+
+/**
+ * @typedef {object} LogError
+ * @property {string} [name] Error type.
+ * @property {string} [message] Error message.
+ * @property {string} [stack] Error stack trace.
+ */
+
+/**
+ * @typedef {object} LogTenant
+ * @property {string} [id] Identifier of the consuming service.
+ * @property {string} [message] Diagnostic metadata excluding sensitive information.
+ */
+
+/**
+ * @typedef {object} LogGraphql
+ * @property {string} [operationType] GraphQL operation type.
+ * @property {string} [operations] Comma-separated names of the root schema fields.
+ * @property {string} [reason] GraphQL error codes associated with the request.
+ */
+
+/**
+ * Metadata supported by the DAL's CDP logging formatter.
+ *
+ * Additional properties are discarded. Do not include credentials, tokens, session identifiers or
+ * unnecessary personal information in free-text fields.
+ *
+ * The optional '@timestamp' property is mapped to event.created.
+ *
+ * @typedef {object} LogMetadataFields
+ * @property {string} [code] DAL diagnostic code.
+ * @property {string} [traceId] Request correlation identifier.
+ * @property {string} [type] Event kind.
+ * @property {LogGraphql} [graphql] GraphQL operation and error diagnostics.
+ * @property {string} [gatewayType] Upstream gateway type.
+ * @property {number|null} [requestTimeMs] Request duration in milliseconds.
+ * @property {LogRequest} [request] HTTP request details.
+ * @property {LogResponse} [response] HTTP response details.
+ * @property {LogError} [error] Error details.
+ * @property {LogTenant} [tenant] Consumer and authentication diagnostics.
+ *
+ * @typedef {LogMetadataFields & {'@timestamp'?: string|number}} LogMetadata
+ */
+
+// Only permit CDP-supported headers needed for diagnostics, in accordance with OWASP guidance:
+// https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude
+const ALLOWED_HEADERS = new Set(['accept-language', 'accept-encoding', 'cache-control'])
+
+const pickHeadersForLogging = (headers) => {
+  const entries =
+    typeof headers.entries === 'function' ? [...headers.entries()] : Object.entries(headers)
+
+  return Object.fromEntries(
+    entries
+      .map(([name, value]) => [name.toLowerCase(), value])
+      .filter(([name]) => ALLOWED_HEADERS.has(name))
+  )
+}
+
+/**
+ * @param {LogRequest} request
+ */
 const buildRequestDetails = ({ id, method, headers }) => ({
   ...(id && { id }),
   ...(method && { method }),
-  ...(headers && { headers })
+  ...(headers && { headers: pickHeadersForLogging(headers) })
 })
 
+/**
+ * @param {LogRequest} [request]
+ * @param {LogResponse} [response]
+ * @param {number|null} [requestTimeMs]
+ */
 const buildHttpDetails = (request, response, requestTimeMs) => {
   if (!request && !response && !requestTimeMs) {
     return {}
@@ -28,9 +113,13 @@ const buildHttpDetails = (request, response, requestTimeMs) => {
   return { http }
 }
 
-// Error messages and stack traces can come from anywhere (e.g. a MongoDB duplicate key error
-// quotes the document _id, which is an SBI in the businesses collection), so SBI/CRN-like numbers
-// in them are masked
+/**
+ * Error messages and stack traces can contain sensitive reference numbers, so these are masked
+ * before logging.
+ *
+ * @param {LogError} error
+ * @param {string} [code]
+ */
 const buildError = ({ name, message, stack }, code) =>
   (name || message || stack) && {
     error: {
@@ -108,7 +197,7 @@ const pickKeysForLogging = (obj) => {
   if (Array.isArray(obj)) {
     return obj
       .map(pickKeysForLogging)
-      .filter((v) => v && (typeof v !== 'object' || Object.keys(v).length > 0))
+      .filter((v) => v && typeof v === 'object' && Object.keys(v).length > 0)
   }
 
   const picked = {}
@@ -146,13 +235,23 @@ const isPIIToken = (token) => {
   return EMAIL_REGEX.test(decoded) || NUMBER_REGEX.test(decoded)
 }
 
-const maskUrlPII = (urlStr) => {
+const maskUrlPII = (urlStr, sensitivePathSegments = []) => {
   const origin = urlStr.match(ORIGIN_REGEX)?.[0] ?? ''
-  const maskedRest = urlStr
-    .slice(origin.length)
+  const rest = urlStr.slice(origin.length)
+  const path = rest.split(/[?#]/, 1)[0]
+  const segments = path.split('/')
+
+  const maskedPath = segments
+    .map((segment, index) =>
+      sensitivePathSegments.includes(index - segments.length) ? '****' : segment
+    )
+    .join('/')
+
+  const maskedRest = (maskedPath + rest.slice(path.length))
     .split(URL_DELIMITERS_REGEX)
     .map((token) => (isPIIToken(token) ? maskAllButLastFour(token) : token))
     .join('')
+
   return `${origin}${maskedRest}`
 }
 
@@ -172,17 +271,22 @@ const parseBodyForLogging = (body) => {
   }
 }
 
-const buildUrl = ({ body, path, url }) => {
+/**
+ * Builds URL metadata, masking personal identifiers and filtering request bodies.
+ *
+ * @param {LogRequest} request
+ */
+const buildUrl = ({ body, path, url, sensitivePathSegments }) => {
   const result = {}
 
   if (url && path) {
     // Simplest case, both fields supplied, no interpretation needed
-    result.full = maskUrlPII(url.toString())
-    result.path = maskUrlPII(path.toString())
+    result.full = maskUrlPII(url.toString(), sensitivePathSegments)
+    result.path = maskUrlPII(path.toString(), sensitivePathSegments)
   } else {
     const pathToUse = url || path
     if (pathToUse) {
-      const pathStr = maskUrlPII(pathToUse.toString())
+      const pathStr = maskUrlPII(pathToUse.toString(), sensitivePathSegments)
       if (pathStr.startsWith('http')) {
         result.full = pathStr
         result.path = new URL(pathStr).pathname
@@ -227,7 +331,12 @@ export const cdpSchemaTranslator = format((info) => {
       reference: graphql?.operations ?? parsedUrl?.url?.path,
       action: graphql?.operationType ?? (info?.gatewayType && `gateway=${info.gatewayType}`)
     }),
-    ...(tenant && { tenant }),
+    ...(tenant && {
+      tenant: {
+        ...(tenant.id !== undefined && { id: tenant.id }),
+        ...(tenant.message !== undefined && { message: tenant.message })
+      }
+    }),
     ...parsedUrl
   }
 })

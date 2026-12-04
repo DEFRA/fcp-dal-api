@@ -2,6 +2,7 @@ import { ApolloServer } from '@apollo/server'
 import { GraphQLError } from 'graphql'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { BadRequest, HttpError, Unauthorized } from '../../../../app/errors/graphql.js'
+import { validateDateInput, validatePastDateInput } from '../../../../app/utils/date.js'
 
 const loggerMock = { error: vi.fn(), warn: vi.fn() }
 
@@ -11,6 +12,8 @@ vi.doMock('../../../../app/logger/logger.js', () => ({
 
 const { errorLoggingPlugin, logGraphQLError, redactMessage } =
   await import('../../../../app/graphql/plugins/error-logging.js')
+
+const { BaseRESTDataSource } = await import('../../../../app/data-sources/BaseRESTDataSource.js')
 
 // Mirrors how graphql-js wraps an error thrown in a resolver: the thrown error becomes
 // originalError, its extensions are copied across and the resolver path is attached
@@ -92,6 +95,40 @@ describe('errorLoggingPlugin', () => {
         stack: thrown.stack
       }
     })
+  })
+
+  test('redacts upstream JSON parsing errors whilst retaining stack frames', async () => {
+    const sensitiveValue = 'a@b.test'
+    const dataSource = new BaseRESTDataSource(
+      {},
+      { name: 'Test DataSource', code: 'TEST_001', gatewayType: 'test-gateway' }
+    )
+    const response = new Response(sensitiveValue, {
+      headers: { 'Content-Type': 'application/json' }
+    })
+
+    const thrown = await dataSource.parseBody(response).catch((error) => error)
+
+    expect(thrown).toBeInstanceOf(SyntaxError)
+    expect(thrown.message).toContain(sensitiveValue)
+
+    await encounter([resolverError(thrown, ['customer'])], { requestLogger })
+
+    expect(requestLogger.error).toHaveBeenCalledWith('#DAL - GraphQL error at customer', {
+      code: 'DAL_GRAPHQL_ERROR_001',
+      error: {
+        name: 'GraphQLError',
+        message: 'Invalid JSON response from upstream service',
+        stack: thrown.stack.replace(
+          `SyntaxError: ${thrown.message}`,
+          'SyntaxError: Invalid JSON response from upstream service'
+        )
+      }
+    })
+
+    expect(JSON.stringify(requestLogger.error.mock.calls)).not.toContain(sensitiveValue)
+    expect(thrown.message).toContain(sensitiveValue)
+    expect(thrown.stack).toContain(sensitiveValue)
   })
 
   test('treats validation failures without an http status as client errors, logging only the code', async () => {
@@ -229,6 +266,48 @@ describe('errorLoggingPlugin', () => {
     })
 
     test.each([
+      [
+        validateDateInput,
+        'sensitive-value',
+        'Invalid date format: "[REDACTED]" is not a valid date. ' +
+          'Date should be supplied in ISO 8601 format, e.g. 2020-01-01'
+      ],
+      [validatePastDateInput, '2099-12-31', 'Invalid date: "[REDACTED]" must be in the past.']
+    ])(
+      'redacts supplied date values from resolver error logs',
+      async (validate, value, expected) => {
+        let thrown
+        try {
+          validate(value)
+        } catch (error) {
+          thrown = error
+        }
+
+        expect(thrown).toBeInstanceOf(BadRequest)
+
+        const message = thrown.message
+        expect(message).toContain(value)
+
+        await encounter([resolverError(thrown, ['customer'])], { requestLogger })
+
+        expect(requestLogger.warn).toHaveBeenCalledWith(
+          '#DAL - GraphQL error at customer (BAD REQUEST)',
+          {
+            code: 'DAL_GRAPHQL_ERROR_001',
+            error: {
+              name: 'BAD REQUEST',
+              message: expected,
+              stack: undefined
+            }
+          }
+        )
+
+        // Assert that the original message hasn't been altered
+        expect(thrown.message).toBe(message)
+      }
+    )
+
+    test.each([
       ['Int', 'count', 'Int cannot represent non-integer value: [REDACTED]'],
       ['String', 'name', 'String cannot represent value: [REDACTED]'],
       ['Status', 'status', 'Enum "Status" cannot represent value: [REDACTED]']
@@ -273,7 +352,7 @@ describe('errorLoggingPlugin', () => {
       ).toBe('Defra ID token is not valid for the provided SBI')
     })
 
-    test('only redacts serialization errors, not client input that contains the same words', () => {
+    test('does not redact messages merely because they contain serialization error wording', () => {
       const message = 'Invalid date format: "cannot represent value: x" is not a valid date.'
       expect(redactMessage(new BadRequest(message))).toBe(message)
     })

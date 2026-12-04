@@ -4,7 +4,8 @@ The Data Access Layer (DAL) for the Farming and Countryside Programme (FCP) - a 
 
 ## Consumers' TL;DR
 
-This README was created for project contributors; as a potential consumer of the DAL API, you probably only care about the following quick start steps:
+This README was created for project contributors; as a potential consumer of the DAL API, you probably only care about
+the following quick start steps:
 
 ```bash
 curl https://raw.githubusercontent.com/DEFRA/fcp-dal-api/refs/heads/main/compose.yml -o dal-api-compose.yml
@@ -13,10 +14,13 @@ docker compose -f dal-api-compose.yml up
 
 The graphQL explorer should now be available, head to http://localhost:3000/graphql in your browser, and have a play!
 
-> NOTE: the IDs of the available customers and businesses can be found in the [mock code](https://github.com/DEFRA/fcp-dal-upstream-services-mock/blob/main/src/factories/id-lookups.js), along with their corresponding CRN or SBI (respectively), as well as the relationships between entities.
+> NOTE: the IDs of the available customers and businesses can be found in
+> the [mock code](https://github.com/DEFRA/fcp-dal-upstream-services-mock/blob/main/src/factories/id-lookups.js), along
+> with their corresponding CRN or SBI (respectively), as well as the relationships between entities.
 
 > NOTE: The above is a simplified setup that is intended to aid consumer development.
-> For access to the live instances, [schema availability](#the-wip-directive) and [authorisation](#security) would need to be carefully considered.
+> For access to the live instances, [schema availability](#the-wip-directive) and [authorisation](#security) would need
+> to be carefully considered.
 
 More consumer focused documentation can be found on the project [Homepage...](https://defra.github.io/fcp-dal-api/)
 
@@ -24,11 +28,14 @@ More consumer focused documentation can be found on the project [Homepage...](ht
 
 - ### Node.js
 
-  The service is built in JavaScript code and requires the [Node.js](http://nodejs.org/) version specified in [`.nvmrc`](.nvmrc) (run `nvm use` to switch to it), and [npm](https://nodejs.org/) `v11` or later (older versions will likely work, but are unsupported).
+  The service is built in JavaScript code and requires the [Node.js](http://nodejs.org/) version specified in [
+  `.nvmrc`](.nvmrc) (run `nvm use` to switch to it), and [npm](https://nodejs.org/) `v11` or later (older versions will
+  likely work, but are unsupported).
 
 - ### Docker
 
-  A modern version of `docker` (with the `compose` extensions) will allow a local environment to be simply run. This will mimic the live services, and facilitate development and testing.
+  A modern version of `docker` (with the `compose` extensions) will allow a local environment to be simply run. This
+  will mimic the live services, and facilitate development and testing.
 
 ## Local development
 
@@ -54,7 +61,8 @@ ignore-scripts=true
 
 All required post install steps have been gathered into a `postinstall` script. This script contains calls to commands
 that would have been run by 3rd party library installers, if `ignore-scripts` had not been set. These commands in this
-file have been limited to those that are required for our build process. It would still be prudent to examine this script,
+file have been limited to those that are required for our build process. It would still be prudent to examine this
+script,
 prior to running to ensure that you understand what will be run (you will be prompted to confirm at each step). To run
 this script, execute the following:
 
@@ -77,7 +85,8 @@ has been released less than 7 days ago, then you will need to investigate the li
 
 - Look at the published release
 - Verify that it's safe
-- Run `npm install {your-dependency}@{version-number} --min-release-age=0` (including `--save-dev` if it's a dev only dependency)
+- Run `npm install {your-dependency}@{version-number} --min-release-age=0` (including `--save-dev` if it's a dev only
+  dependency)
 
 #### Setup environment file
 
@@ -135,13 +144,18 @@ npm test
 
 #### GraphQL schema coverage
 
-The acceptance test suite is checked against the GraphQL schema to ensure enough of the schema is actually exercised by tests. This runs as part of CI, but can also be run locally:
+The acceptance test suite is checked against the GraphQL schema to ensure enough of the schema is actually exercised by
+tests. This runs as part of CI, but can also be run locally:
 
 ```bash
 npm run test:acceptance:coverage
 ```
 
-This prints the schema to `schema.graphql`, runs [`graphql-inspector coverage`](https://the-guild.dev/graphql/inspector/docs/products/cli#coverage) against the acceptance tests, and fails (via `scripts/check-schema-coverage.js`) if type or field coverage falls below a threshold (default `80%` for both, override with the `SCHEMA_TYPE_COVERAGE_THRESHOLD` and `SCHEMA_FIELD_COVERAGE_THRESHOLD` env vars). Any uncovered types and fields are listed in the output.
+This prints the schema to `schema.graphql`, runs [
+`graphql-inspector coverage`](https://the-guild.dev/graphql/inspector/docs/products/cli#coverage) against the acceptance
+tests, and fails (via `scripts/check-schema-coverage.js`) if type or field coverage falls below a threshold (default
+`80%` for both, override with the `SCHEMA_TYPE_COVERAGE_THRESHOLD` and `SCHEMA_FIELD_COVERAGE_THRESHOLD` env vars). Any
+uncovered types and fields are listed in the output.
 
 There is also a helper script to print the current schema to `schema.graphql` on its own:
 
@@ -154,6 +168,36 @@ And one to check for structurally similar types in the schema (useful for spotti
 ```bash
 npm run schema:type:similarity
 ```
+
+#### Verifying email addresses when customer emails are disabled
+
+In environments where emails aren't sent to customers, we need to construct the verification link ourselves.
+
+Rather than logging the verification link, we record the digital contact party ID as part of the audit event for the
+`sendConfirmEmailAddressEmail` mutation.
+
+To verify an email address:
+
+1. Request a verification email as normal.
+2. Locate the corresponding successful audit event, making use of the correlation ID or the customer's CRN.
+3. Retrieve the digital contact party ID from `audit.accounts.digitalContactPartyId`.
+4. Construct the verification link using the Rural Payments portal URL for the environment, the email address being
+   verified and the digital contact party ID.
+
+The format of the URL is:
+
+`{portalUrl}/validate-email/{encodedEmail}/{digitalContactPartyId}`
+
+Note that the email address needs to be URL encoded. For example, `test+user@example.com` becomes
+`test%2Buser%40example.com`.
+
+Where an email address was explicitly supplied to the mutation, it can be found in `audit.details.requestBody`.
+Otherwise, use the existing email address of the customer being tested.
+
+The resulting URL can then be used to verify the email address as though it had been received by email.
+
+Access to the audit records is required to retrieve the digital contact party ID. The verification link and its
+constituent values shouldn't be copied into the application logs.
 
 ### Production
 
@@ -207,12 +251,15 @@ directive @wip on FIELD_DEFINITION
 
 Fields annotated with `@wip` behave differently depending on the environment:
 
-- In `dev` and `perf-test`, the fields are included in the schema but are marked as deprecated with the reason: `Work in progress — may change or be removed`.
+- In `dev` and `perf-test`, the fields are included in the schema but are marked as deprecated with the reason:
+  `Work in progress — may change or be removed`.
 - In all other environments (`test`, `ext-test`, `prod`), the fields are removed entirely from the schema.
 
-> **Note:** `dev` and `perf-test` are the environments backed by the upstream mock service (rather than a real KITS or Hitachi instance). The `@wip` directive is only active in these mock-backed environments.
+> **Note:** `dev` and `perf-test` are the environments backed by the upstream mock service (rather than a real KITS or
+> Hitachi instance). The `@wip` directive is only active in these mock-backed environments.
 
-This allows WIP functionality to be safely exercised in supported environments without exposing it to consumers elsewhere.
+This allows WIP functionality to be safely exercised in supported environments without exposing it to consumers
+elsewhere.
 
 Example usage:
 
@@ -229,7 +276,8 @@ type Customer {
 }
 ```
 
-In non-WIP environments, `Query.experimentalFeature` and `Customer.wipOnlyField` will not exist in the schema. In `dev` and `perf-test` they will be present (with the deprecation reason).
+In non-WIP environments, `Query.experimentalFeature` and `Customer.wipOnlyField` will not exist in the schema. In `dev`
+and `perf-test` they will be present (with the deprecation reason).
 
 ### Security
 
@@ -237,7 +285,8 @@ The platform provides features for handling authentication to APIs.
 However, access to the DAL is handled differently.
 Consumers must first get an access token, which must be supplied in the `Authorization` header as part of every request.
 
-Every request to `/graphql` is checked before the query is parsed. A request that fails the check gets no data and, except as described below, no
+Every request to `/graphql` is checked before the query is parsed. A request that fails the check gets no data and,
+except as described below, no
 schema access (including introspection):
 
 | Request                                                                        | Response             |
@@ -246,15 +295,20 @@ schema access (including introspection):
 | A valid token whose app registration (or groups) is not an authorised consumer | `403` `FORBIDDEN`    |
 | A valid token for an authorised consumer                                       | handled as normal    |
 
-The `@auth` directive still controls which authorised consumers can reach each field. The check is skipped when `DISABLE_AUTH=true` (only allowed in the `dev` environment).
+The `@auth` directive still controls which authorised consumers can reach each field. The check is skipped when
+`DISABLE_AUTH=true` (only allowed in the `dev` environment).
 
-Where the GraphQL dashboard is enabled (`GRAPHQL_DASHBOARD_ENABLED=true`, non-prod only), unauthorised callers can still introspect the schema, so Apollo Sandbox and
-schema tooling work without a token. Only queries whose root fields are all `__schema`, `__type` or `__typename` are allowed; any other query gets the `401`/`403` above.
-In those environments, an unauthorised request whose query is malformed or doesn't match the schema gets Apollo's normal `400` error instead of `401`, because the query
+Where the GraphQL dashboard is enabled (`GRAPHQL_DASHBOARD_ENABLED=true`, non-prod only), unauthorised callers can still
+introspect the schema, so Apollo Sandbox and
+schema tooling work without a token. Only queries whose root fields are all `__schema`, `__type` or `__typename` are
+allowed; any other query gets the `401`/`403` above.
+In those environments, an unauthorised request whose query is malformed or doesn't match the schema gets Apollo's normal
+`400` error instead of `401`, because the query
 is checked before the token decision is applied. It still gets no data. Where the dashboard is disabled,
 introspection needs an authorised token like any other query.
 
-> NOTE: all endpoints (except posts to `/graphql`) are protected by default. Modifications can be made by submitting a PR with changes to the relevant spec files:
+> NOTE: all endpoints (except posts to `/graphql`) are protected by default. Modifications can be made by submitting a
+> PR with changes to the relevant spec files:
 >
 > - [dev](https://github.com/DEFRA/cdp-tf-svc-infra/blob/main/environments/dev/apis/fcp-dal-api.yml)
 > - [test](https://github.com/DEFRA/cdp-tf-svc-infra/blob/main/environments/test/apis/fcp-dal-api.yml)
@@ -264,9 +318,11 @@ introspection needs an authorised token like any other query.
 
 ### Dummy Defra ID CRN to SBI mapping (dev/test only)
 
-Testers can usually only get Defra ID tokens for dummy CRNs, and those tokens may not verify. The dummy CRN to SBI mapping lets a token for a dummy CRN query real businesses in `dev` and `test`.
+Testers can usually only get Defra ID tokens for dummy CRNs, and those tokens may not verify. The dummy CRN to SBI
+mapping lets a token for a dummy CRN query real businesses in `dev` and `test`.
 
-The mapping is set in the `DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING` secret, as a comma separated list of `crn:sbi|sbi...` entries:
+The mapping is set in the `DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING` secret, as a comma separated list of `crn:sbi|sbi...`
+entries:
 
 ```bash
 DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING=9100000001:810000000|810000001,9100000002:810000002
@@ -274,25 +330,47 @@ DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING=9100000001:810000000|810000001,9100000002:8100
 
 Each dummy CRN may appear only once, and needs at least one SBI. A malformed value stops the service starting.
 
-The feature is two plugins in [`app/auth/mapped-defra-id.js`](app/auth/mapped-defra-id.js), which are only registered when a mapping is set. The rest of the DAL's authentication code is unchanged.
+The feature is two plugins in [`app/auth/mapped-defra-id.js`](app/auth/mapped-defra-id.js), which are only registered
+when a mapping is set. The rest of the DAL's authentication code is unchanged.
 
-1. **A hapi `onRequest` extension maps the request.** A request is mapped when its `x-forwarded-authorization` Defra ID token has a dummy CRN (its `contactId`) in the mapping, and it has no `email` or `service-account` header. The token header is removed and replaced with the DAL service account (`service-account: <KITS_DAL_SERVICE_ACCOUNT_EMAIL>`). From then on, the DAL handles it like any other service-account request:
-   - **No verification:** the token's signature and expiry are not checked, so testers can use long-lived dummy tokens. Any other token is verified as normal.
-   - **Internal routing:** the request goes to the internal gateway as the DAL service account, so the dummy token is never sent upstream.
-2. **An Apollo plugin restricts what a mapped request can do.** It checks the operation before any resolver runs, and fails closed:
-   - **Queries only:** any mutation gets a `FORBIDDEN` error, as it would change real data under the DAL service account.
-   - **`business` only:** the only root fields allowed are `business` and `__typename`. Anything else gets a `FORBIDDEN` error, including `customer`, `businessSearch`, introspection and any root field added to the schema later. Everything under `business`, including its `customers`, can be queried.
-   - **Mapped SBIs only:** the `business` SBI must be one of those mapped to the dummy CRN. Any other SBI gets a `BAD REQUEST` error. This is checked however the SBI is given, including through aliases, fragments and variables.
+1. **A hapi `onRequest` extension maps the request.** A request is mapped when its `x-forwarded-authorization` Defra ID
+   token has a dummy CRN (its `contactId`) in the mapping, and it has no `email` or `service-account` header. The token
+   header is removed and replaced with the DAL service account (`service-account: <KITS_DAL_SERVICE_ACCOUNT_EMAIL>`).
+   From then on, the DAL handles it like any other service-account request:
+   - **No verification:** the token's signature and expiry are not checked, so testers can use long-lived dummy tokens.
+     Any other token is verified as normal.
+   - **Internal routing:** the request goes to the internal gateway as the DAL service account, so the dummy token is
+     never sent upstream.
+2. **An Apollo plugin restricts what a mapped request can do.** It checks the operation before any resolver runs, and
+   fails closed:
+   - **Queries only:** any mutation gets a `FORBIDDEN` error, as it would change real data under the DAL service
+     account.
+   - **`business` only:** the only root fields allowed are `business` and `__typename`. Anything else gets a
+     `FORBIDDEN` error, including `customer`, `businessSearch`, introspection and any root field added to the schema
+     later. Everything under `business`, including its `customers`, can be queried.
+   - **Mapped SBIs only:** the `business` SBI must be one of those mapped to the dummy CRN. Any other SBI gets a
+     `BAD REQUEST` error. This is checked however the SBI is given, including through aliases, fragments and variables.
 
 The calling service still needs its own access token and `@auth` group, as for any other request.
 
-**Logging and audit:** each mapped request logs a `warn` with code `DAL_REQUEST_AUTHENTICATION_DEFRA_ID_MAPPED_001`, with the CRN and SBIs masked. Everything after that, including audit events, records the request as coming from the DAL service account. Use the trace ID to link an audit event back to the dummy CRN.
+**Logging and audit:** each mapped request logs a `warn` with code `DAL_REQUEST_AUTHENTICATION_DEFRA_ID_MAPPED_001`,
+with the CRN and SBIs masked. Everything after that, including audit events, records the request as coming from the DAL
+service account. Use the trace ID to link an audit event back to the dummy CRN.
 
-> **Note:** the mapping can only be set when `ENVIRONMENT` is `dev` or `test`, or unset for local development. The service refuses to start if it is set in any other environment. In production the mapping is empty, the plugins aren't registered, and none of this code runs.
+> **Note:** the mapping can only be set when `ENVIRONMENT` is `dev` or `test`, or unset for local development. The
+> service refuses to start if it is set in any other environment. In production the mapping is empty, the plugins aren't
+> registered, and none of this code runs.
 
-To try it locally, set `DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING` in your `.env` file and send a JWT whose `contactId` is a dummy CRN in the `x-forwarded-authorization` header. The token only needs to decode; it can be unsigned or signed with any key.
+To try it locally, set `DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING` in your `.env` file and send a JWT whose `contactId` is a
+dummy CRN in the `x-forwarded-authorization` header. The token only needs to decode; it can be unsigned or signed with
+any key.
 
 ## Development helpers
+
+### Logging
+
+See the [logging documentation](./docs/logging.md) for details of the fields we make use of, how these are mapped onto
+the CDP schema and the filtering and masking performed by the formatter.
 
 ### Proxy
 
@@ -305,7 +383,8 @@ Modifications can be made by submitting a PR with changes to the relevant spec f
 - [perf-test](https://github.com/DEFRA/cdp-squid-proxy/blob/main/configs/perf-test/fcp-dal-api.json)
 - [prod](https://github.com/DEFRA/cdp-squid-proxy/blob/main/configs/prod/fcp-dal-api.json)
 
-> NOTE: to ensure the proxy has been correctly configured, connections to the API's data source (KITS) can be tested by following [the steps in this guide](./test_scripts/kits-testing-on-cdp.md).
+> NOTE: to ensure the proxy has been correctly configured, connections to the API's data source (KITS) can be tested by
+> following [the steps in this guide](./test_scripts/kits-testing-on-cdp.md).
 
 ### SonarCloud
 
@@ -337,38 +416,68 @@ CDP from attempting to publish a build using the existing version.
 
 ### Publish Dev Build workflow
 
-The [`publish-dev-build`](./.github/workflows/publish-dev-build.yml) GitHub Actions workflow allows a build from any branch to be published to the `dev` environment ahead of merging to `main`, which is useful for testing changes before they are merged.
+The [`publish-dev-build`](./.github/workflows/publish-dev-build.yml) GitHub Actions workflow allows a build from any
+branch to be published to the `dev` environment ahead of merging to `main`, which is useful for testing changes before
+they are merged.
 
 For example, you might need to test logging works as expected within the cdp portal.
 
-It is triggered manually (`workflow_dispatch`) from the [Actions tab](https://github.com/DEFRA/fcp-dal-api/actions/workflows/publish-dev-build.yml) by selecting the branch to build from, and running the workflow.
+It is triggered manually (`workflow_dispatch`) from
+the [Actions tab](https://github.com/DEFRA/fcp-dal-api/actions/workflows/publish-dev-build.yml) by selecting the branch
+to build from, and running the workflow.
 
-The workflow publishes the build via [`cdp-build-action`](https://github.com/DEFRA/cdp-build-action)'s `build` action with `prerelease: true`, as recommended by the [CDP hotfix builds guide](https://portal.cdp-int.defra.cloud/documentation/how-to/hotfix-builds.md#hotfix-builds) for non-emergency builds. The prerelease suffix is `dev-` followed by the branch name (lower-cased, with any run of characters other than `a-z` and `0-9` collapsed to a single `-`), so dispatching from `feat/new-thing` produces `<next-version>-dev-feat-new-thing.0`, then `.1` after a new commit, where `<next-version>` is worked out from the latest release reachable from the branch.
+The workflow publishes the build via [`cdp-build-action`](https://github.com/DEFRA/cdp-build-action)'s `build` action
+with `prerelease: true`, as recommended by
+the [CDP hotfix builds guide](https://portal.cdp-int.defra.cloud/documentation/how-to/hotfix-builds.md#hotfix-builds)
+for non-emergency builds. The prerelease suffix is `dev-` followed by the branch name (lower-cased, with any run of
+characters other than `a-z` and `0-9` collapsed to a single `-`), so dispatching from `feat/new-thing` produces
+`<next-version>-dev-feat-new-thing.0`, then `.1` after a new commit, where `<next-version>` is worked out from the
+latest release reachable from the branch.
 
-The `dev-` prefix keeps dev builds distinguishable from hotfixes (which are suffixed with the branch name only, e.g. `2.45.2-hotfix-fix-login.0`), even when both are published from the same branch. Prerelease tags are ignored when calculating the next mainline release version.
+The `dev-` prefix keeps dev builds distinguishable from hotfixes (which are suffixed with the branch name only, e.g.
+`2.45.2-hotfix-fix-login.0`), even when both are published from the same branch. Prerelease tags are ignored when
+calculating the next mainline release version.
 
-The publish step runs after the SonarCloud scan, so a failing scan stops the build from being published. Runs on the same branch (across this and the hotfix workflow) are queued rather than run in parallel, to avoid two runs racing to create the same tag.
+The publish step runs after the SonarCloud scan, so a failing scan stops the build from being published. Runs on the
+same branch (across this and the hotfix workflow) are queued rather than run in parallel, to avoid two runs racing to
+create the same tag.
 
-> NOTE: this bypasses the usual release process and is intended for short-lived dev testing only, not for tracking real releases. Re-dispatching without a new commit reuses the existing tag, and once a branch has been tagged avoid rebasing, amending or force-pushing it, as this can orphan the tag and fail the next run with `422 Reference already exists`.
+> NOTE: this bypasses the usual release process and is intended for short-lived dev testing only, not for tracking real
+> releases. Re-dispatching without a new commit reuses the existing tag, and once a branch has been tagged avoid
+> rebasing,
+> amending or force-pushing it, as this can orphan the tag and fail the next run with `422 Reference already exists`.
 
 ### Publish Hot Fix workflow
 
-The [`publish-hotfix`](./.github/workflows/publish-hotfix.yml) GitHub Actions workflow publishes a patch release directly from any non-`main` branch, bypassing the normal PR-to-main release flow. This is used to ship an urgent fix to a live environment without waiting for a full release.
+The [`publish-hotfix`](./.github/workflows/publish-hotfix.yml) GitHub Actions workflow publishes a patch release
+directly from any non-`main` branch, bypassing the normal PR-to-main release flow. This is used to ship an urgent fix to
+a live environment without waiting for a full release.
 
-It is triggered manually (`workflow_dispatch`) from the [Actions tab](https://github.com/DEFRA/fcp-dal-api/actions/workflows/publish-hotfix.yml) by selecting the branch to build from, and running the workflow.
+It is triggered manually (`workflow_dispatch`) from
+the [Actions tab](https://github.com/DEFRA/fcp-dal-api/actions/workflows/publish-hotfix.yml) by selecting the branch to
+build from, and running the workflow.
 
-The workflow publishes the build via [`cdp-build-action`](https://github.com/DEFRA/cdp-build-action)'s `build-hotfix` action, which auto-versions the build using [`anothrNick/github-tag-action`](https://github.com/anothrNick/github-tag-action) (`DEFAULT_BUMP: patch`, `TAG_CONTEXT: branch`, `PRERELEASE: true`) based on the tags reachable from the branch's history.
+The workflow publishes the build via [`cdp-build-action`](https://github.com/DEFRA/cdp-build-action)'s `build-hotfix`
+action, which auto-versions the build using [
+`anothrNick/github-tag-action`](https://github.com/anothrNick/github-tag-action) (`DEFAULT_BUMP: patch`,
+`TAG_CONTEXT: branch`, `PRERELEASE: true`) based on the tags reachable from the branch's history.
 
-Hotfixes are tagged as semver prereleases, with the prerelease suffix derived from the branch name (lower-cased, with any run of characters other than `a-z` and `0-9` collapsed to a single `-`). For example, dispatching from `hotfix/fix-login` when the latest release reachable from the branch is `2.45.1` produces:
+Hotfixes are tagged as semver prereleases, with the prerelease suffix derived from the branch name (lower-cased, with
+any run of characters other than `a-z` and `0-9` collapsed to a single `-`). For example, dispatching from
+`hotfix/fix-login` when the latest release reachable from the branch is `2.45.1` produces:
 
 - `2.45.2-hotfix-fix-login.0` on the first dispatch
 - `2.45.2-hotfix-fix-login.1` on the next dispatch after a new commit to the branch
 
-Because the suffix is unique per branch, two hotfix branches cut from the same release get distinct tags (e.g. `2.45.2-hotfix-a.0` and `2.45.2-hotfix-b.0`), and a hotfix can no longer collide with a plain release tag such as `2.45.2`.
+Because the suffix is unique per branch, two hotfix branches cut from the same release get distinct tags (e.g.
+`2.45.2-hotfix-a.0` and `2.45.2-hotfix-b.0`), and a hotfix can no longer collide with a plain release tag such as
+`2.45.2`.
 
-> NOTE: re-dispatching the workflow without a new commit on the branch reuses the existing tag rather than producing a new one, so push a commit if you need a fresh version.
+> NOTE: re-dispatching the workflow without a new commit on the branch reuses the existing tag rather than producing a
+> new one, so push a commit if you need a fresh version.
 
-To ship a hotfix (see the [CDP hotfix builds guide](https://portal.cdp-int.defra.cloud/documentation/how-to/hotfix-builds.md#hotfix-builds)):
+To ship a hotfix (see
+the [CDP hotfix builds guide](https://portal.cdp-int.defra.cloud/documentation/how-to/hotfix-builds.md#hotfix-builds)):
 
 1. Create a branch from the release tag you need to patch, e.g. `git checkout -b hotfix/fix-login 2.45.1`
 2. Commit and push the fix to that branch - don't raise a PR from it. Apply the fix to `main` separately.
@@ -376,11 +485,16 @@ To ship a hotfix (see the [CDP hotfix builds guide](https://portal.cdp-int.defra
 4. Deploy the published version (e.g. `2.45.2-hotfix-fix-login.0`) from the CDP portal as normal.
 5. Merge the hotfix branch back into `main` afterwards.
 
-> NOTE: the workflow file must exist on both `main` (for it to appear in the Actions tab) and the hotfix branch (it's the branch's copy that runs). Once the first hotfix tag exists, treat the branch as append-only - rebasing, amending or force-pushing can orphan the tag and fail the next run with `422 Reference already exists`. Hotfix builds are for emergencies; consider a feature flag first.
+> NOTE: the workflow file must exist on both `main` (for it to appear in the Actions tab) and the hotfix branch (it's
+> the branch's copy that runs). Once the first hotfix tag exists, treat the branch as append-only - rebasing, amending
+> or
+> force-pushing can orphan the tag and fail the next run with `422 Reference already exists`. Hotfix builds are for
+> emergencies; consider a feature flag first.
 
 ### Dependabot - TODO!
 
-Decide whether to enable Depend-a-bot by renaming the [.github/example.dependabot.yml](.github/example.dependabot.yml) file to `.github/dependabot.yml` 🤷
+Decide whether to enable Depend-a-bot by renaming the [.github/example.dependabot.yml](.github/example.dependabot.yml)
+file to `.github/dependabot.yml` 🤷
 
 ## Docker
 
@@ -478,6 +592,8 @@ information providers in the public sector to license the use and re-use of thei
 licence.
 
 It is designed to encourage use and re-use of information freely and flexibly, with only a few conditions.
-The Open Government Licence (OGL) was developed by the Controller of Her Majesty's Stationery Office (HMSO) to enable information providers in the public sector to license the use and re-use of their information under a common open licence.
+The Open Government Licence (OGL) was developed by the Controller of Her Majesty's Stationery Office (HMSO) to enable
+information providers in the public sector to license the use and re-use of their information under a common open
+licence.
 
 It is designed to encourage use and re-use of information freely and flexibly, with only a few conditions.

@@ -6,9 +6,13 @@ import { config } from '../../../app/config.js'
 import { Forbidden, Unauthorized } from '../../../app/errors/graphql.js'
 
 const info = vi.fn()
+const warn = vi.fn()
+const error = vi.fn()
+
 vi.doMock('../../../app/logger/logger.js', () => ({
-  logger: { info, debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
+  logger: { info, debug: vi.fn(), warn, error }
 }))
+
 const {
   authDirectiveTransformer,
   checkAuthEntity,
@@ -105,7 +109,7 @@ describe('authenticate', () => {
       })
 
       describe('with a valid token', () => {
-        test('should return resolved auth details, and log payload details', async () => {
+        test('should return resolved auth details and log only permitted claims', async () => {
           mockPublicKeyFunc.mockResolvedValue(publicKey)
           const auth = await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)
 
@@ -117,6 +121,8 @@ describe('authenticate', () => {
           })
           expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
           expect(info).toHaveBeenCalledTimes(1)
+
+          const { iat, exp } = jwt.decode(token)
           expect(info.mock.calls[0]).toEqual([
             '#DAL Request authentication - JWT verified',
             {
@@ -126,16 +132,49 @@ describe('authenticate', () => {
               requestTimeMs: expect.any(Number),
               request: requestInfo,
               tenant: {
-                message: expect.stringMatching(
-                  new RegExp(
-                    `{"appid":"${config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')}","aud":"api://appid","oid":"oid",` +
-                      `"sub":"sub","tid":"tid","groups":\\["${config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')}"\\],"roles":\\["role-id"\\],"azp":"azp-id",` +
-                      '"iat":[0-9]+,"exp":[0-9]+,"ver":"1\\.0"}'
-                  )
-                )
+                message: JSON.stringify({
+                  serviceName: 'single-front-door',
+                  appid: tokenPayload.appid,
+                  aud: tokenPayload.aud,
+                  tid: tokenPayload.tid,
+                  azp: tokenPayload.azp,
+                  iat,
+                  exp,
+                  ver: tokenPayload.ver
+                })
               }
             }
           ])
+        })
+
+        test('omits timestamp claims from the log when they are absent from the token', async () => {
+          const token = jwt.sign(tokenPayload, privateKey, {
+            algorithm: 'RS256',
+            keyid: 'mock-key-id-123',
+            noTimestamp: true
+          })
+          mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+          const auth = await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)
+
+          expect(auth).toEqual({
+            authenticated: true,
+            entityId: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId'),
+            authName: 'SINGLE_FRONT_DOOR',
+            serviceName: 'single-front-door'
+          })
+
+          expect(info).toHaveBeenCalledTimes(1)
+          expect(info.mock.calls[0][1].tenant).toEqual({
+            message: JSON.stringify({
+              serviceName: 'single-front-door',
+              appid: tokenPayload.appid,
+              aud: tokenPayload.aud,
+              tid: tokenPayload.tid,
+              azp: tokenPayload.azp,
+              ver: tokenPayload.ver
+            })
+          })
         })
       })
 
@@ -146,7 +185,12 @@ describe('authenticate', () => {
         expect(
           await getAuthorisedEntity(
             mockRequest(
-              createConsumerToken({ appid: undefined, groups: undefined, azp: entityId })
+              createConsumerToken({
+                appid: undefined,
+                groups: undefined,
+                azp: entityId,
+                ver: '2.0'
+              })
             ),
             mockJWKSDataSource
           )
@@ -155,6 +199,16 @@ describe('authenticate', () => {
           entityId: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId'),
           authName: 'SINGLE_FRONT_DOOR',
           serviceName: 'single-front-door'
+        })
+        expect(info).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
+          serviceName: 'single-front-door',
+          aud: tokenPayload.aud,
+          tid: tokenPayload.tid,
+          azp: entityId,
+          iat: expect.any(Number),
+          exp: expect.any(Number),
+          ver: '2.0'
         })
       })
 
@@ -218,6 +272,17 @@ describe('authenticate', () => {
           entityId: 'no-entityId--no-approved-app-or-groups',
           serviceName: 'unknown-unauthorised-service'
         })
+        expect(info).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
+          serviceName: 'unknown-unauthorised-service',
+          appid: 'unknown-app',
+          aud: tokenPayload.aud,
+          tid: tokenPayload.tid,
+          azp: 'unknown-azp',
+          iat: expect.any(Number),
+          exp: expect.any(Number),
+          ver: tokenPayload.ver
+        })
       })
 
       test('returns unauthorised auth details if token cannot be decoded', async () => {
@@ -241,6 +306,45 @@ describe('authenticate', () => {
           }
         )
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: { name: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test.each([
+        ['exp', 'sensitive-value', 'invalid'],
+        ['nbf', Math.floor(Date.now() / 1000) + 3600, 'check_failed']
+      ])('logs the claim and reason when validation of %s fails', async (claim, value, reason) => {
+        const invalidToken = jwt.sign(
+          JSON.stringify({ ...tokenPayload, [claim]: value }),
+          privateKey,
+          {
+            algorithm: 'RS256',
+            keyid: 'mock-key-id-123'
+          }
+        )
+
+        mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+        expect(await getAuthorisedEntity(mockRequest(invalidToken), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: {
+            name: 'ERR_JWT_CLAIM_VALIDATION_FAILED',
+            message: `JWT claim validation failed: ${claim} (${reason})`
+          },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
       })
 
       test('returns unauthorised auth details if the token has expired', async () => {
@@ -260,6 +364,12 @@ describe('authenticate', () => {
         })
 
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(warn).toHaveBeenCalledWith('#DAL - request authentication - token expired', {
+          error: { name: 'ERR_JWT_EXPIRED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
       })
 
       test('returns invalid token auth details for an expired token with an invalid signature', async () => {
@@ -281,8 +391,16 @@ describe('authenticate', () => {
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
       })
 
-      test('returns invalid token auth details when the signing key cannot be retrieved', async () => {
-        mockPublicKeyFunc.mockRejectedValue(new Error('Signing key not found'))
+      test.each([
+        new Error('Signing key could not be retrieved'),
+        new TypeError('fetch failed', {
+          cause: new Error('getaddrinfo ENOTFOUND example.test')
+        }),
+        new TypeError('fetch failed', {
+          cause: new Error('unable to verify the first certificate')
+        })
+      ])('retains diagnostics when signing key retrieval fails: %s', async (thrown) => {
+        mockPublicKeyFunc.mockRejectedValue(thrown)
 
         expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
           authenticated: false,
@@ -292,6 +410,88 @@ describe('authenticate', () => {
         })
 
         expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: {
+            name: thrown.name,
+            message: thrown.cause
+              ? `${thrown.message} | Caused by Error: ${thrown.cause.message}`
+              : thrown.message,
+            stack: thrown.stack
+          },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test('retains diagnostics when JWT verification fails with a non-JOSE error', async () => {
+        mockPublicKeyFunc.mockResolvedValue('invalid-key')
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: {
+            name: 'TypeError',
+            message: expect.stringContaining('Key for the RS256 algorithm must be'),
+            stack: expect.stringContaining('TypeError: Key for the RS256 algorithm must be')
+          },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test('does not log arbitrary values thrown during authentication', async () => {
+        mockPublicKeyFunc.mockRejectedValue('sensitive-token')
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: { name: 'Error' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+      })
+
+      test('does not log unrecognised JWT critical header parameters', async () => {
+        const sensitiveValue = 'user@example.test'
+        const token = jwt.sign(tokenPayload, privateKey, {
+          algorithm: 'RS256',
+          keyid: 'mock-key-id-123',
+          header: {
+            crit: [sensitiveValue],
+            [sensitiveValue]: true
+          }
+        })
+
+        mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+          authenticated: false,
+          failureReason: 'invalid-token',
+          entityId: 'no-entityId--token-verification-failed',
+          serviceName: 'unknown-unauthorised-service'
+        })
+
+        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
+          error: { name: 'ERR_JOSE_NOT_SUPPORTED' },
+          code: 'DAL_REQUEST_AUTHENTICATION_001',
+          traceId: 'trace-id',
+          request: requestInfo
+        })
+
+        expect(JSON.stringify(error.mock.calls)).not.toContain(sensitiveValue)
       })
     })
   })

@@ -1,6 +1,7 @@
 import { StatusCodes } from 'http-status-codes'
 import { DAL_GRAPHQL_ERROR_001 } from '../../logger/codes.js'
 import { logger } from '../../logger/logger.js'
+import { getUpstreamJsonErrorDetails } from '../../logger/utils.js'
 
 // Apollo error codes that are the client's fault even though they don't carry an explicit http
 // status
@@ -48,11 +49,39 @@ const REDACTED = '[REDACTED]'
 // message that echoes their input (e.g. validateDateInput's).
 const SERIALIZE_ERROR = /^((?:\w+|Enum "\w+") cannot represent [^:]*value): .*$/s
 
+// Date validation errors can echo sensitive user-supplied values.
+const INVALID_DATE_FORMAT =
+  /^(Invalid date format: ").*(" is not a valid date\. Date should be supplied in ISO 8601 format, e\.g\. 2020-01-01)$/s
+const INVALID_PAST_DATE = /^(Invalid date: ").*(" must be in the past\.)$/s
+
 /**
- * Remove the value from a leaf serialization error message so it is safe to log.
+ * Remove potentially sensitive values from recognised error messages.
  */
 export function redactMessage(error) {
-  return (error.message ?? '').replace(SERIALIZE_ERROR, `$1: ${REDACTED}`)
+  return (error.message ?? '')
+    .replace(SERIALIZE_ERROR, `$1: ${REDACTED}`)
+    .replace(INVALID_DATE_FORMAT, `$1${REDACTED}$2`)
+    .replace(INVALID_PAST_DATE, `$1${REDACTED}$2`)
+}
+
+/**
+ * Determines which error message and stack trace can safely be logged.
+ */
+function getErrorMessageAndStack(error, code, path, clientError) {
+  const upstreamJsonError = getUpstreamJsonErrorDetails(error.originalError ?? error)
+  const errorMessage = isRequestError(code, path)
+    ? undefined
+    : (upstreamJsonError?.message ?? redactMessage(error))
+
+  // Where the message has been redacted, the original stack may also contain the
+  // sensitive value. Upstream JSON parsing errors have their stack redacted separately.
+  const redacted = errorMessage !== undefined && errorMessage !== error.message
+  const originalStack = upstreamJsonError
+    ? upstreamJsonError.stack
+    : (error.originalError?.stack ?? error.stack)
+  const stack = clientError || (redacted && !upstreamJsonError) ? undefined : originalStack
+
+  return { errorMessage, stack }
 }
 
 /**
@@ -64,8 +93,8 @@ export function redactMessage(error) {
  * request variables. Parse, validation and variable coercion errors log only their code, as their
  * messages echo the client's input; values in other messages are redacted. A stack
  * trace is only included for server errors, where it is useful for diagnosis; client errors are
- * expected and their stack is just noise. It is also left out when the message was redacted, as
- * the stack repeats the message.
+ * expected and their stack is just noise. Where the message has been redacted, the stack is omitted
+ * unless it can also be safely redacted.
  */
 export function logGraphQLError(log, error) {
   const code = error.extensions?.code
@@ -73,12 +102,7 @@ export function logGraphQLError(log, error) {
   const clientError = isClientError(status, code)
   const path = error.path?.join('.')
 
-  const errorMessage = isRequestError(code, path) ? undefined : redactMessage(error)
-  // A redacted message means the stack's first line ('<name>: <message>') holds the value too. The
-  // stack of these errors only points into graphql-js's serializer, so it is dropped rather than
-  // redacted
-  const redacted = errorMessage !== undefined && errorMessage !== error.message
-  const stack = clientError || redacted ? undefined : (error.originalError?.stack ?? error.stack)
+  const { errorMessage, stack } = getErrorMessageAndStack(error, code, path, clientError)
 
   let message = '#DAL - GraphQL error'
   if (path) {

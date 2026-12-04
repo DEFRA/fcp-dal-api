@@ -1,5 +1,6 @@
 import StatusCodes from 'http-status-codes'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters.js'
 
 // Mock the logger
 const mockLogger = {
@@ -12,7 +13,8 @@ const mockLogger = {
 const mockSendMetric = { sendMetric: vi.fn() }
 vi.doMock('../../../app/logger/sendMetric.js', () => mockSendMetric)
 
-const { BaseRESTDataSource } = await import('../../../app/data-sources/BaseRESTDataSource.js')
+const { BaseRESTDataSource, SENSITIVE_PATH_SEGMENTS } =
+  await import('../../../app/data-sources/BaseRESTDataSource.js')
 
 describe('BaseRESTDataSource', () => {
   let dataSource
@@ -32,6 +34,113 @@ describe('BaseRESTDataSource', () => {
       // Should not throw and should not modify request
       expect(() => dataSource.addAuthentication(mockRequest)).not.toThrow()
       expect(mockRequest.headers).toEqual({})
+    })
+  })
+
+  describe('sensitive URL path segments', () => {
+    const path = 'person/sensitive-value/validateEmail'
+    const url = `https://api.example.com/${path}`
+    const maskedPath = '/person/****/validateEmail'
+    const maskedUrl = `https://api.example.com${maskedPath}`
+
+    beforeEach(() => {
+      dataSource.baseURL = 'https://api.example.com/'
+    })
+
+    test.each([200, 503])(
+      'masks sensitive URL segments in request and response logs for status %s',
+      async (status) => {
+        const fetchSpy = vi.spyOn(dataSource.httpCache, 'fetch').mockResolvedValue({
+          response: new Response(JSON.stringify({ data: 'test' }), {
+            status,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        })
+
+        const result = dataSource.get(path, {
+          [SENSITIVE_PATH_SEGMENTS]: [-2]
+        })
+
+        if (status === 200) {
+          await expect(result).resolves.toEqual({ data: 'test' })
+        } else {
+          await expect(result).rejects.toThrow()
+        }
+
+        expect(fetchSpy.mock.calls[0][0].toString()).toBe(url)
+
+        const expectedLogs = [
+          [mockLogger.debug, '#datasource - Test DataSource - request'],
+          ...(status === 200
+            ? [
+                [mockLogger.info, '#datasource - Test DataSource - response'],
+                [mockLogger.debug, '#datasource - Test DataSource - response detail']
+              ]
+            : [[mockLogger.error, '#datasource - Test DataSource - request error']])
+        ]
+
+        for (const [log, message] of expectedLogs) {
+          expect(log).toHaveBeenCalledWith(
+            message,
+            expect.objectContaining({
+              request: expect.objectContaining({
+                url,
+                sensitivePathSegments: [-2]
+              })
+            })
+          )
+
+          const [, metadata] = log.mock.calls.find(([loggedMessage]) => loggedMessage === message)
+          const formatted = cdpSchemaTranslator().transform({ message, ...metadata })
+
+          expect(formatted.url).toEqual({
+            full: maskedUrl,
+            path: maskedPath
+          })
+          expect(formatted.event.reference).toBe(maskedPath)
+        }
+      }
+    )
+  })
+
+  describe('invalid JSON responses', () => {
+    test('does not log sensitive values from JSON parsing errors', async () => {
+      const sensitiveValue = 'a@b.test'
+
+      dataSource.baseURL = 'https://api.example.com/'
+
+      vi.spyOn(dataSource.httpCache, 'fetch').mockResolvedValue({
+        response: new Response(sensitiveValue, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      })
+
+      const thrown = await dataSource.get('test').catch((error) => error)
+
+      expect(thrown).toBeInstanceOf(SyntaxError)
+      expect(thrown.message).toContain(sensitiveValue)
+
+      const [message, metadata] = mockLogger.error.mock.calls[0]
+
+      expect(metadata.error).toEqual({
+        name: 'SyntaxError',
+        message: 'Invalid JSON response from upstream service',
+        stack: thrown.stack.replace(
+          `SyntaxError: ${thrown.message}`,
+          'SyntaxError: Invalid JSON response from upstream service'
+        )
+      })
+
+      const formatted = cdpSchemaTranslator().transform({ message, ...metadata })
+
+      expect(formatted.error.type).toBe('SyntaxError')
+      expect(formatted.error.message).toBe('Invalid JSON response from upstream service')
+      expect(formatted.error.stack_trace).toContain('\n    at ')
+      expect(JSON.stringify(formatted)).not.toContain(sensitiveValue)
+
+      expect(thrown.message).toContain(sensitiveValue)
+      expect(thrown.stack).toContain(sensitiveValue)
     })
   })
 
@@ -255,6 +364,48 @@ describe('BaseRESTDataSource', () => {
       expect(mockResponse.text).toHaveBeenCalled()
       expect(result).toBe(mockTextData)
     })
+
+    test('does not redact non-syntax errors when reading JSON responses', async () => {
+      const error = new TypeError('Failed to read response body')
+      const response = {
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: vi.fn().mockRejectedValue(error)
+      }
+
+      await expect(dataSource.parseBody(response)).rejects.toBe(error)
+
+      expect(dataSource.prepareErrorForLogging(error)).toEqual({
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      })
+    })
+
+    test.each([undefined, 'Non-standard stack containing sensitive-value'])(
+      'omits the stack when it cannot be safely redacted: %s',
+      async (stack) => {
+        const error = new SyntaxError('sensitive-value')
+        error.stack = stack
+
+        const response = {
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: vi.fn().mockRejectedValue(error)
+        }
+
+        await expect(dataSource.parseBody(response)).rejects.toBe(error)
+
+        expect(dataSource.prepareErrorForLogging(error)).toEqual({
+          name: 'SyntaxError',
+          message: 'Invalid JSON response from upstream service',
+          stack: undefined
+        })
+
+        expect(error.message).toBe('sensitive-value')
+        expect(error.stack).toBe(stack)
+      }
+    )
   })
 
   describe('prepareErrorForLogging', () => {

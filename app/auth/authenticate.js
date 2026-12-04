@@ -7,6 +7,7 @@ import { Forbidden, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
 import { logger } from '../logger/logger.js'
 import { sendMetric } from '../logger/sendMetric.js'
+import { getErrorDetails } from '../logger/utils.js'
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
@@ -44,6 +45,26 @@ const identifyService = (appid, groups) => {
 }
 
 /**
+ * Extracts authentication error diagnostics without exposing sensitive information that may be
+ * contained in JOSE exceptions.
+ *
+ * @param {unknown} error
+ * @returns {import('../logger/winstonFormatters.js').LogError}
+ */
+function getAuthenticationErrorDetails(error) {
+  if (error instanceof errors.JOSEError) {
+    return {
+      name: error.code,
+      ...(error instanceof errors.JWTClaimValidationFailed && {
+        message: `JWT claim validation failed: ${error.claim} (${error.reason})`
+      })
+    }
+  }
+
+  return error instanceof Error ? getErrorDetails(error) : { name: 'Error' }
+}
+
+/**
  * Gets the authorised entity info from Authorization header contents in the `request` object.
  * Matches the `appid` (or `azp`), then `groups` claims from the JWT against the authorised
  * entities from the config (in that order, until the first matching ID) - otherwise the request
@@ -78,6 +99,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       code: DAL_REQUEST_AUTHENTICATION_001
     })
 
+    const entity = identifyService(verified.appid ?? verified.azp, verified.groups)
     logger.info('#DAL Request authentication - JWT verified', {
       type: 'http',
       code: DAL_REQUEST_AUTHENTICATION_001,
@@ -86,16 +108,13 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       request: { remoteAddress: request?.info?.remoteAddress },
       tenant: {
         message: JSON.stringify({
+          serviceName: entity.serviceName,
           appid: verified.appid,
           aud: verified.aud,
-          oid: verified.oid,
-          sub: verified.sub,
           tid: verified.tid,
-          groups: verified.groups,
-          roles: verified.roles,
           azp: verified.azp,
-          iat: verified.iat,
-          exp: verified.exp,
+          iat: Number.isFinite(verified.iat) ? verified.iat : undefined,
+          exp: Number.isFinite(verified.exp) ? verified.exp : undefined,
           ver: verified.ver
         })
       }
@@ -103,21 +122,22 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
 
     return {
       authenticated: true,
-      ...identifyService(verified.appid ?? verified.azp, verified.groups)
+      ...entity
     }
   } catch (error) {
+    const errorDetails = getAuthenticationErrorDetails(error)
     const tokenExpired = error instanceof errors.JWTExpired
 
     if (tokenExpired) {
       logger.warn('#DAL - request authentication - token expired', {
-        error,
+        error: errorDetails,
         code: DAL_REQUEST_AUTHENTICATION_001,
         traceId: request?.traceId,
         request: { remoteAddress: request?.info?.remoteAddress }
       })
     } else {
       logger.error('#DAL - request authentication - Error verifying jwt', {
-        error,
+        error: errorDetails,
         code: DAL_REQUEST_AUTHENTICATION_001,
         traceId: request?.traceId,
         request: { remoteAddress: request?.info?.remoteAddress }

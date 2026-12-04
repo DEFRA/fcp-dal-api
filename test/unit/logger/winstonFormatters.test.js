@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters'
+import { Headers as UndiciHeaders } from 'undici'
 
 const params = new URLSearchParams([
   ['p1', 'v1'],
@@ -31,6 +32,8 @@ const fixture = {
     method: 'POST',
     body: { searchFieldType: 'SBI', primarySearchPhrase: '890000001', offset: 0, limit: 1 },
     headers: {
+      'Accept-Language': 'en-GB',
+      'accept-encoding': 'gzip',
       'content-type': 'application/json',
       Authorization: 'Bearer token',
       email: 'probably.should@redacted.be',
@@ -93,10 +96,8 @@ describe('winstonFormatters', () => {
             id: 'power-apps-req-id',
             method: 'POST',
             headers: {
-              'content-type': 'application/json',
-              Authorization: 'Bearer token',
-              email: 'probably.should@redacted.be',
-              'x-cdp-request-id': '00000000-0000-0000-0000-000000000000'
+              'accept-language': 'en-GB',
+              'accept-encoding': 'gzip'
             }
           },
           response: {
@@ -132,10 +133,8 @@ describe('winstonFormatters', () => {
           id: 'power-apps-req-id',
           method: 'POST',
           headers: {
-            'content-type': 'application/json',
-            Authorization: 'Bearer token',
-            email: 'probably.should@redacted.be',
-            'x-cdp-request-id': '00000000-0000-0000-0000-000000000000'
+            'accept-language': 'en-GB',
+            'accept-encoding': 'gzip'
           }
         }
       },
@@ -199,6 +198,95 @@ describe('winstonFormatters', () => {
         response: { body: 'something' }
       })
       expect(result.http.response).not.toHaveProperty('status_code')
+    })
+  })
+
+  describe('request header filtering', () => {
+    it.each(['error', 'warn', 'info', 'debug', 'trace'])(
+      'only logs permitted headers at %s level',
+      (level) => {
+        const result = cdpSchemaTranslator().transform({
+          level,
+          request: {
+            headers: {
+              'Accept-Language': 'en-GB',
+              'ACCEPT-ENCODING': 'gzip',
+              'Cache-Control': 'no-cache',
+              Expires: '0',
+              Authorization: 'Bearer access-token',
+              'Proxy-Authorization': 'Basic credentials',
+              'X-Forwarded-Authorization': 'defra-id-token',
+              Cookie: 'session=secret',
+              'Set-Cookie': 'session=secret',
+              email: 'user@example.com',
+              'service-account': 'service-account-name',
+              'X-API-Key': 'api-key',
+              referer: 'https://example.com/?token=secret',
+              'x-unknown-header': 'sensitive-value'
+            }
+          }
+        })
+
+        expect(result.http.request.headers).toEqual({
+          'accept-language': 'en-GB',
+          'accept-encoding': 'gzip',
+          'cache-control': 'no-cache'
+        })
+      }
+    )
+
+    it('does not modify the original request headers', () => {
+      const headers = {
+        'Accept-Language': 'en-GB',
+        Authorization: 'Bearer token'
+      }
+
+      cdpSchemaTranslator().transform({ request: { headers } })
+
+      expect(headers).toEqual({
+        'Accept-Language': 'en-GB',
+        Authorization: 'Bearer token'
+      })
+    })
+
+    it.each([Headers, UndiciHeaders])(
+      'filters permitted headers from a %s instance without modifying it',
+      (HeadersClass) => {
+        const headers = new HeadersClass({
+          'Accept-Language': 'en-GB',
+          'Accept-Encoding': 'gzip',
+          'Cache-Control': 'no-cache',
+          Expires: '0',
+          Authorization: 'Bearer sensitive-token',
+          Cookie: 'session=secret'
+        })
+
+        const originalHeaders = Object.fromEntries(headers.entries())
+
+        const result = cdpSchemaTranslator().transform({
+          request: { headers }
+        })
+
+        expect(result.http.request.headers).toEqual({
+          'accept-language': 'en-GB',
+          'accept-encoding': 'gzip',
+          'cache-control': 'no-cache'
+        })
+
+        expect(Object.fromEntries(headers.entries())).toEqual(originalHeaders)
+      }
+    )
+
+    it('excludes all headers when none are permitted', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          headers: {
+            authorization: 'Bearer token'
+          }
+        }
+      })
+
+      expect(result.http.request.headers).toEqual({})
     })
   })
 
@@ -381,6 +469,24 @@ describe('winstonFormatters', () => {
         businesses: [{ sbi: '*****4321' }, { sbi: '*****1111' }]
       })
     })
+
+    it('does not allow primitive array values to bypass the body allow-list', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          body: {
+            passwords: ['sensitive-value'],
+            tokens: ['sensitive-token'],
+            businesses: [{ sbi: '823456789', password: 'secret' }]
+          }
+        }
+      })
+
+      expect(JSON.parse(result.url.query)).toEqual({
+        passwords: [],
+        tokens: [],
+        businesses: [{ sbi: '*****6789' }]
+      })
+    })
   })
 
   describe('masking SBI/CRN-like numbers in free text', () => {
@@ -408,6 +514,33 @@ describe('winstonFormatters', () => {
       const result = cdpSchemaTranslator().transform({ message: 'decoded', tenant: { message } })
 
       expect(result.tenant.message).toBe(message)
+    })
+  })
+
+  describe('tenant filtering', () => {
+    it.each([
+      { id: 'tenant-id', message: 'some tenant info' },
+      { id: 'tenant-id' },
+      { message: 'some tenant info' },
+      { id: '', message: '' },
+      {}
+    ])('only logs supported tenant properties: %j', (expected) => {
+      const tenant = {
+        ...expected,
+        email: 'user@example.com',
+        token: 'sensitive-token',
+        sessionId: 'sensitive-session'
+      }
+
+      const result = cdpSchemaTranslator().transform({ tenant })
+
+      expect(result.tenant).toStrictEqual(expected)
+      expect(tenant).toEqual({
+        ...expected,
+        email: 'user@example.com',
+        token: 'sensitive-token',
+        sessionId: 'sensitive-session'
+      })
     })
   })
 
@@ -685,6 +818,82 @@ describe('winstonFormatters', () => {
       expect(result.url).toEqual({
         full: 'https://api.example.com/person/*****************.com/validateEmail',
         path: '/person/*****************.com/validateEmail'
+      })
+    })
+
+    it.each(['abc', 'someone%40example', 'someone%40example.com', 'someone%2Fexample'])(
+      'fully masks an explicitly identified sensitive path segment: %s',
+      (value) => {
+        const result = cdpSchemaTranslator().transform({
+          request: {
+            url: `https://api.example.com/person/${value}/validateEmail`,
+            sensitivePathSegments: [-2]
+          }
+        })
+
+        expect(result.url).toEqual({
+          full: 'https://api.example.com/person/****/validateEmail',
+          path: '/person/****/validateEmail'
+        })
+        expect(result.event.reference).toBe('/person/****/validateEmail')
+      }
+    )
+
+    it('masks explicitly identified segments alongside other personal identifiers', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          url: 'https://api.example.com/person/5565448/abc/confirm',
+          sensitivePathSegments: [-2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: 'https://api.example.com/person/***5448/****/confirm',
+        path: '/person/***5448/****/confirm'
+      })
+    })
+
+    it('masks multiple sensitive segments without changing unrelated URL components', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          url: 'https://api.example.com/v1/first-secret/second-secret/action?sort=name#section',
+          sensitivePathSegments: [-3, -2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: 'https://api.example.com/v1/****/****/action?sort=name#section',
+        path: '/v1/****/****/action'
+      })
+    })
+
+    it('masks sensitive segments when both url and path are supplied', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          url: 'https://api.example.com/person/abc/validateEmail',
+          path: '/person/abc/validateEmail',
+          sensitivePathSegments: [-2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: 'https://api.example.com/person/****/validateEmail',
+        path: '/person/****/validateEmail'
+      })
+      expect(result.event.reference).toBe('/person/****/validateEmail')
+    })
+
+    it('masks explicitly identified segments in a path-only URL', () => {
+      const result = cdpSchemaTranslator().transform({
+        request: {
+          path: '/person/abc/validateEmail',
+          sensitivePathSegments: [-2]
+        }
+      })
+
+      expect(result.url).toEqual({
+        full: '/person/****/validateEmail',
+        path: '/person/****/validateEmail'
       })
     })
 

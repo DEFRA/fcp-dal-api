@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { RuralPaymentsCustomer } from '../../../../app/data-sources/rural-payments/RuralPaymentsCustomer.js'
 import { BadRequest, Forbidden, HttpError, NotFound } from '../../../../app/errors/graphql.js'
+import { SENSITIVE_PATH_SEGMENTS } from '../../../../app/data-sources/BaseRESTDataSource.js'
 
 describe('Rural Payments Customer', () => {
   const logger = {
@@ -97,7 +98,9 @@ describe('Rural Payments Customer', () => {
     const result = await ruralPaymentsCustomer.validateEmail('test@test.test')
 
     expect(result).toEqual({ emailDuplicated: true })
-    expect(httpGet).toHaveBeenCalledWith('person/test%40test.test/validateEmail')
+    expect(httpGet).toHaveBeenCalledWith('person/test%40test.test/validateEmail', {
+      [SENSITIVE_PATH_SEGMENTS]: [-2]
+    })
   })
 
   test('should return false when validateEmail response reports no duplicate', async () => {
@@ -113,7 +116,9 @@ describe('Rural Payments Customer', () => {
 
     await ruralPaymentsCustomer.validateEmail('foo/bar+baz@example.com')
 
-    expect(httpGet).toHaveBeenCalledWith('person/foo%2Fbar%2Bbaz%40example.com/validateEmail')
+    expect(httpGet).toHaveBeenCalledWith('person/foo%2Fbar%2Bbaz%40example.com/validateEmail', {
+      [SENSITIVE_PATH_SEGMENTS]: [-2]
+    })
   })
 
   test('should return the PartyDigitalContact from confirmEmail', async () => {
@@ -123,7 +128,9 @@ describe('Rural Payments Customer', () => {
     const result = await ruralPaymentsCustomer.confirmEmail('personId', 'test@test.test')
 
     expect(result).toEqual(partyDigitalContact)
-    expect(httpGet).toHaveBeenCalledWith('person/personId/test%40test.test/confirm')
+    expect(httpGet).toHaveBeenCalledWith('person/personId/test%40test.test/confirm', {
+      [SENSITIVE_PATH_SEGMENTS]: [-2]
+    })
   })
 
   test('should URL-encode special characters in the email passed to confirmEmail', async () => {
@@ -131,7 +138,9 @@ describe('Rural Payments Customer', () => {
 
     await ruralPaymentsCustomer.confirmEmail('personId', 'foo/bar+baz@example.com')
 
-    expect(httpGet).toHaveBeenCalledWith('person/personId/foo%2Fbar%2Bbaz%40example.com/confirm')
+    expect(httpGet).toHaveBeenCalledWith('person/personId/foo%2Fbar%2Bbaz%40example.com/confirm', {
+      [SENSITIVE_PATH_SEGMENTS]: [-2]
+    })
   })
 
   test('should post the validation record to external-auth/email-validation', async () => {
@@ -166,7 +175,8 @@ describe('Rural Payments Customer', () => {
     expect(result).toEqual('Success')
     expect(httpPost).toHaveBeenCalledWith('verify-email/digitalContactPartyId', {
       body: 'test@test.test',
-      headers: { 'Content-Type': 'text/plain' }
+      headers: { 'Content-Type': 'text/plain' },
+      [SENSITIVE_PATH_SEGMENTS]: [-1]
     })
   })
 

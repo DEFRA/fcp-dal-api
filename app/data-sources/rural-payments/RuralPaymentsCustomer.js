@@ -6,6 +6,10 @@ import { maskAllButLastFour } from '../../logger/utils.js'
 import { postPutHeaders } from '../../utils/headers.js'
 import { getSearchOffsetAndLimit } from '../../utils/pagination.js'
 import { RuralPayments, SELF_SERVICE_PORTAL_MODULE } from './RuralPayments.js'
+import { SENSITIVE_PATH_SEGMENTS } from '../BaseRESTDataSource.js'
+
+const EMAIL_PATH_SEGMENT_INDEX = -2
+const DIGITAL_CONTACT_PARTY_ID_PATH_SEGMENT_INDEX = -1
 
 // Maps DAL customer search field types to the values KITS expects.
 const KITS_CUSTOMER_SEARCH_FIELD = {
@@ -32,7 +36,9 @@ export class RuralPaymentsCustomer extends RuralPayments {
   }
 
   async validateEmail(email) {
-    const response = await this.get(`person/${encodeURIComponent(email)}/validateEmail`)
+    const response = await this.get(`person/${encodeURIComponent(email)}/validateEmail`, {
+      [SENSITIVE_PATH_SEGMENTS]: [EMAIL_PATH_SEGMENT_INDEX]
+    })
     return response._data
   }
 
@@ -50,7 +56,9 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * verified (by this or another person), or a 404 when the person has no email address.
    */
   async confirmEmail(personId, email) {
-    const response = await this.get(`person/${personId}/${encodeURIComponent(email)}/confirm`)
+    const response = await this.get(`person/${personId}/${encodeURIComponent(email)}/confirm`, {
+      [SENSITIVE_PATH_SEGMENTS]: [EMAIL_PATH_SEGMENT_INDEX]
+    })
     return response._data
   }
 
@@ -89,8 +97,10 @@ export class RuralPaymentsCustomer extends RuralPayments {
   async sendVerificationEmail(digitalContactPartyId, email) {
     const response = await this.post(`verify-email/${digitalContactPartyId}`, {
       body: email,
-      headers: { 'Content-Type': 'text/plain' }
+      headers: { 'Content-Type': 'text/plain' },
+      [SENSITIVE_PATH_SEGMENTS]: [DIGITAL_CONTACT_PARTY_ID_PATH_SEGMENT_INDEX]
     })
+
     return response._data
   }
 

@@ -3,6 +3,14 @@ import { Unit } from 'aws-embedded-metrics'
 import StatusCodes from 'http-status-codes'
 import { HttpError } from '../errors/graphql.js'
 import { sendMetric } from '../logger/sendMetric.js'
+import {
+  getErrorDetails,
+  getUpstreamJsonErrorDetails,
+  recordUpstreamJsonError
+} from '../logger/utils.js'
+
+// Identifies URL path segments that must be masked when logging a request.
+export const SENSITIVE_PATH_SEGMENTS = Symbol('sensitivePathSegments')
 
 export class BaseRESTDataSource extends RESTDataSource {
   constructor(config, { name, code, gatewayType }) {
@@ -27,22 +35,10 @@ export class BaseRESTDataSource extends RESTDataSource {
    */
   prepareErrorForLogging(error) {
     if (error) {
-      let { name, message, stack, cause } = error
-      let latestCause = cause
-
-      while (latestCause) {
-        message += ` | Caused by ${latestCause.constructor.name}: ${latestCause.message}`
-        latestCause = latestCause.cause
-      }
-
-      return {
-        message,
-        name,
-        stack
-      }
-    } else {
-      return { message: 'unknown/empty error while trying to fetch upstream data' }
+      return getUpstreamJsonErrorDetails(error) ?? getErrorDetails(error)
     }
+
+    return { message: 'unknown/empty error while trying to fetch upstream data' }
   }
 
   async throwIfResponseIsError(options) {
@@ -68,7 +64,11 @@ export class BaseRESTDataSource extends RESTDataSource {
     await this.addAuthentication(request)
 
     this.logger.debug(`#datasource - ${this.name} - request`, {
-      request: { ...request, url: `${this.baseURL}${path}` },
+      request: {
+        ...request,
+        url: `${this.baseURL}${path}`,
+        sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
+      },
       code: this.code
     })
   }
@@ -100,7 +100,11 @@ export class BaseRESTDataSource extends RESTDataSource {
         error: this.prepareErrorForLogging(error),
         gatewayType: this.gatewayType,
         requestTimeMs,
-        request: { ...request, url: url.toString() },
+        request: {
+          ...request,
+          url: url.toString(),
+          sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
+        },
         response: { ...error?.extensions?.response },
         code: this.code
       })
@@ -128,13 +132,18 @@ export class BaseRESTDataSource extends RESTDataSource {
         id: request.id,
         method: request.method.toUpperCase(),
         headers: request.headers,
-        url: url.toString()
+        url: url.toString(),
+        sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
       },
       response
     })
 
     this.logger.debug(`#datasource - ${this.name} - response detail`, {
-      request: { ...request, url: url.toString() },
+      request: {
+        ...request,
+        url: url.toString(),
+        sensitivePathSegments: request[SENSITIVE_PATH_SEGMENTS]
+      },
       response: {
         ...response,
         body: result.parsedBody
@@ -167,7 +176,13 @@ export class BaseRESTDataSource extends RESTDataSource {
       contentType &&
       (contentType.startsWith('application/json') || contentType.endsWith('+json'))
     ) {
-      return response.json()
+      return response.json().catch((error) => {
+        if (error instanceof SyntaxError) {
+          recordUpstreamJsonError(error)
+        }
+
+        throw error
+      })
     } else {
       return response.text()
     }
