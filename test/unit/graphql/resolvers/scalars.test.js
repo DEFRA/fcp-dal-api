@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Kind } from 'graphql'
 import {
+  GeoJSON,
   SwiftCode,
   UkAccountNumber,
   UkSortCode
@@ -79,5 +80,19 @@ describe('SwiftCode scalar', () => {
 
   it('serializes the value through unchanged', () => {
     expect(SwiftCode.serialize('BARCGB22XXX')).toBe('BARCGB22XXX')
+  })
+})
+
+describe('GeoJSON scalar', () => {
+  it('serializes values unchanged', () => {
+    const value = { type: 'FeatureCollection', features: [] }
+    expect(GeoJSON.serialize(value)).toBe(value)
+  })
+
+  it('rejects input', () => {
+    expect(() => GeoJSON.parseValue({})).toThrow('GeoJSON is an output-only type')
+    expect(() => GeoJSON.parseLiteral(stringLiteral('{}'))).toThrow(
+      'GeoJSON is an output-only type'
+    )
   })
 })

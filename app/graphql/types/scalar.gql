@@ -4,6 +4,11 @@ scalar Image
 scalar UUID
 
 """
+A GeoJSON object (RFC 7946 structure) with coordinates in EPSG:27700 (British National Grid).
+"""
+scalar GeoJSON
+
+"""
 A UK bank account number: exactly 8 digits.
 """
 scalar UkAccountNumber

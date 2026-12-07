@@ -14,6 +14,14 @@ export const formatDateDDMMMYY = (date) => {
   return `${day}-${month}-${year}`
 }
 
+export const formatDateDDMMYY = (date) => {
+  // Convert date to 'DDMMYY', e.g. 190720
+  const day = date.toLocaleString('en-US', { day: '2-digit' }) // "01"
+  const month = date.toLocaleString('en-US', { month: '2-digit' }) // "09"
+  const year = date.toLocaleString('en-US', { year: '2-digit' }) // "25"
+  return `${day}${month}${year}`
+}
+
 export class RuralPaymentsBusiness extends RuralPayments {
   async createOrganisationByPersonId(personId, orgDetails) {
     const response = await this.post(`organisation/create/${personId}`, {
@@ -108,6 +116,26 @@ export class RuralPaymentsBusiness extends RuralPayments {
     const formattedDate = formatDateDDMMMYY(new Date(date))
 
     return this.get(`lms/organisation/${organisationId}/covers-summary/historic/${formattedDate}`)
+  }
+
+  /**
+   * Parcel geometries for an organisation as a GeoJSON-style feature collection
+   * (coordinates in EPSG:27700). Upstream requires bbox; '0,0,0,0' disables the
+   * spatial filter so `group` (a National Grid reference) does the narrowing.
+   * Upstream also caches by organisationId + group + historicDate in that case.
+   * @param {string} organisationId
+   * @param {{ group?: string, date?: Date|string }} filters
+   */
+  getParcelGeometriesByOrganisationId(organisationId, { group, date } = {}) {
+    const params = { bbox: '0,0,0,0' }
+    if (group) {
+      params.group = group
+    }
+    if (date) {
+      params.historicDate = formatDateDDMMYY(new Date(date))
+    }
+
+    return this.get(`lms/organisation/${organisationId}/geometries`, { params })
   }
 
   async getCountyParishHoldingsBySBI(sbi) {

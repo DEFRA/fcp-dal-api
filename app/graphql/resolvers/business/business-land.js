@@ -5,6 +5,7 @@ import {
   transformLandParcels,
   transformLandParcelsEffectiveDates,
   transformLandUses,
+  transformParcelGeometries,
   transformTotalArea,
   transformTotalParcels
 } from '../../../transformers/rural-payments/lms.js'
@@ -92,6 +93,64 @@ export const BusinessLand = {
         date
       )
     )
+  },
+
+  async parcelGeometries(
+    { organisationId, sbi },
+    { group, date },
+    { dataSources, auditTrail },
+    info
+  ) {
+    auditTrail?.recordEntity(info, {
+      entity: 'parcel-geometry-list',
+      action: 'read',
+      entityid: `${sbi}-${group}`
+    })
+    if (date) {
+      validateDateInput(date)
+    }
+
+    return transformParcelGeometries(
+      await dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId(organisationId, {
+        group,
+        date
+      })
+    )
+  },
+
+  async parcelGeometry(
+    { organisationId },
+    { sheetId, parcelId, date },
+    { dataSources, auditTrail },
+    info
+  ) {
+    auditTrail?.recordEntity(info, {
+      entity: 'parcel-geometry',
+      action: 'read',
+      entityid: `${sheetId}-${parcelId}`
+    })
+    if (date) {
+      validateDateInput(date)
+    }
+
+    // Upstream can't filter by parcel, but a sheetId is a 1km National Grid group,
+    // so fetching by group=sheetId keeps the response small before filtering here.
+    const { features } = transformParcelGeometries(
+      await dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId(organisationId, {
+        group: sheetId,
+        date
+      })
+    )
+    const feature = features.find(
+      ({ properties }) => properties?.sheetId === sheetId && properties?.parcelId === parcelId
+    )
+    if (!feature) {
+      throw new NotFound(
+        `No parcel geometry found for sheetId: ${sheetId} and parcelId: ${parcelId}`
+      )
+    }
+
+    return feature
   },
 
   async parcelLandUses({ sbi }, { sheetId, parcelId, date = new Date() }, context, info) {

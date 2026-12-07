@@ -307,4 +307,67 @@ describe('BusinessLand', () => {
       ).toEqual(0.3)
     })
   })
+
+  describe('parcelGeometries', () => {
+    const feature = (sheetId, parcelId) => ({
+      id: `${sheetId}-${parcelId}`,
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [[[1, 2]]] },
+      properties: { sheetId, parcelId }
+    })
+
+    beforeEach(() => {
+      dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId = vi.fn(async () => ({
+        features: [feature('SX4398', '1234'), feature('SX4398', '5678')]
+      }))
+    })
+
+    it('parcelGeometries returns a FeatureCollection for the group', async () => {
+      const result = await BusinessLand.parcelGeometries(
+        mockBusiness,
+        { group: 'SX43' },
+        { dataSources }
+      )
+
+      expect(result).toEqual({
+        type: 'FeatureCollection',
+        features: [feature('SX4398', '1234'), feature('SX4398', '5678')]
+      })
+      expect(
+        dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId
+      ).toHaveBeenCalledWith('mockId', { group: 'SX43', date: undefined })
+    })
+
+    it('parcelGeometries returns an empty FeatureCollection when upstream has none', async () => {
+      dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId.mockResolvedValueOnce(
+        {}
+      )
+      expect(
+        await BusinessLand.parcelGeometries(mockBusiness, { group: 'SX43' }, { dataSources })
+      ).toEqual({ type: 'FeatureCollection', features: [] })
+    })
+
+    it('parcelGeometry fetches by sheetId and returns the matching feature', async () => {
+      const result = await BusinessLand.parcelGeometry(
+        mockBusiness,
+        { sheetId: 'SX4398', parcelId: '5678', date: '2022-01-01' },
+        { dataSources }
+      )
+
+      expect(result).toEqual(feature('SX4398', '5678'))
+      expect(
+        dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId
+      ).toHaveBeenCalledWith('mockId', { group: 'SX4398', date: '2022-01-01' })
+    })
+
+    it('parcelGeometry throws NotFound when the parcel is missing', async () => {
+      await expect(
+        BusinessLand.parcelGeometry(
+          mockBusiness,
+          { sheetId: 'SX4398', parcelId: '9999' },
+          { dataSources }
+        )
+      ).rejects.toThrow('No parcel geometry found for sheetId: SX4398 and parcelId: 9999')
+    })
+  })
 })

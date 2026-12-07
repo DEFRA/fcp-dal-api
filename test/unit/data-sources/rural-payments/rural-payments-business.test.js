@@ -323,6 +323,33 @@ describe('Rural Payments Business', () => {
     })
   })
 
+  describe('getParcelGeometriesByOrganisationId', () => {
+    test('should request all geometries in a group with the spatial filter disabled', async () => {
+      const mockResponse = { features: [] }
+      httpGet.mockImplementationOnce(async () => mockResponse)
+
+      const result = await ruralPaymentsBusiness.getParcelGeometriesByOrganisationId(123, {
+        group: 'SX43'
+      })
+      expect(result).toEqual(mockResponse)
+      expect(httpGet).toHaveBeenCalledWith('lms/organisation/123/geometries', {
+        params: { bbox: '0,0,0,0', group: 'SX43' }
+      })
+    })
+
+    test('should pass historicDate when a date is given', async () => {
+      httpGet.mockImplementationOnce(async () => ({ features: [] }))
+
+      await ruralPaymentsBusiness.getParcelGeometriesByOrganisationId(123, {
+        group: 'SX4398',
+        date: '2024-03-19'
+      })
+      expect(httpGet).toHaveBeenCalledWith('lms/organisation/123/geometries', {
+        params: { bbox: '0,0,0,0', group: 'SX4398', historicDate: '190324' }
+      })
+    })
+  })
+
   describe('getCoversSummaryByOrganisationIdAndDate', () => {
     test('should return covers summary', async () => {
       const mockResponse = { summary: { total: 2 } }

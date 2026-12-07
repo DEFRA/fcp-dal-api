@@ -70,3 +70,15 @@ export function transformLandUses(landUses) {
     length: landUse.length
   }))
 }
+
+/**
+ * Normalises the upstream feature collection so callers always get a valid, possibly empty,
+ * GeoJSON FeatureCollection, even if upstream returns no body or no features.
+ * Feature properties are passed through as upstream returns them (all strings, area in m²).
+ */
+export function transformParcelGeometries(geometries) {
+  return {
+    type: 'FeatureCollection',
+    features: geometries?.features ?? []
+  }
+}

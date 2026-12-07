@@ -140,6 +140,31 @@ type BusinessLand {
   The earliest date is 01/01/2015.
   """
   summary(date: Date): BusinessLandSummary
+
+  """
+  Experimental. Parcel geometries for a group, as a GeoJSON FeatureCollection with
+  coordinates in EPSG:27700 (British National Grid). Each feature's properties
+  include sheetId and parcelId.
+
+  The group is a sheetId prefix: two letters followed by 0-4 digits. A parcel is
+  included when its sheetId starts with the group, e.g. 'SS7607' is in 'SS',
+  'SS7', 'SS76', 'SS760' and 'SS7607'. A two-letter group is a 100km square. Because a sheetId's digits are easting then
+  northing, a 4-character group such as 'SS76' is a strip 1km wide and 100km tall,
+  not a 10km square. Parcels from other sheets that overlap the area are not included.
+
+  Omit date for current geometries. The earliest date is 01/01/2015.
+  """
+  parcelGeometries(
+    group: String! @validateVariable(pattern: "^[A-Z]{2}\\d{0,4}$")
+    date: Date
+  ): GeoJSON @wip
+
+  """
+  Experimental. Geometry of a single parcel as a GeoJSON Feature with coordinates
+  in EPSG:27700 (British National Grid).
+  Omit date for the current geometry. The earliest date is 01/01/2015.
+  """
+  parcelGeometry(date: Date, sheetId: ID!, parcelId: ID!): GeoJSON @wip
 }
 
 """

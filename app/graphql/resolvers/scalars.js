@@ -40,4 +40,18 @@ export const SwiftCode = makeStringScalar({
   message: 'SwiftCode must be 8 or 11 uppercase alphanumeric characters'
 })
 
+// Output-only passthrough for GeoJSON. Deliberately unvalidated: payloads can be large
+// and coordinates are EPSG:27700 eastings/northings, which lon/lat validators reject.
+export const GeoJSON = new GraphQLScalarType({
+  name: 'GeoJSON',
+  description: 'A GeoJSON object (RFC 7946 structure) with coordinates in EPSG:27700.',
+  serialize: (value) => value,
+  parseValue: () => {
+    throw new GraphQLError('GeoJSON is an output-only type')
+  },
+  parseLiteral: () => {
+    throw new GraphQLError('GeoJSON is an output-only type')
+  }
+})
+
 export { IBANResolver as IBAN } from 'graphql-scalars'
