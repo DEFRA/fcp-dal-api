@@ -200,6 +200,18 @@ export const config = convict({
       env: 'DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING'
     }
   },
+  customer: {
+    protectedCrns: {
+      doc:
+        'Comma separated list of CRNs that are protected from deactivate ' +
+        'and lock/unlock operations',
+      format: String,
+      default: null,
+      nullable: true,
+      sensitive: true,
+      env: 'CUSTOMER_PROTECTED_CRNS'
+    }
+  },
   auth: {
     entities: authEntitySchema,
     disabled: {

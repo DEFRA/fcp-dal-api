@@ -56,6 +56,7 @@ extend type Mutation {
   Error codes:
   - `REASON_OR_NOTE_REQUIRED`: At least one of reason or note must be provided
   - `NOT FOUND`: No customer exists for the given CRN.
+  - `FORBIDDEN`: The CRN is protected from this operation.
   """
   updateLockCustomer(input: UpdateLockCustomerInput!): UpdateCustomerResponse
     @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
@@ -98,6 +99,7 @@ extend type Mutation {
   Error codes:
   - `REASON_OR_NOTE_REQUIRED`: At least one of reason or note must be provided
   - `NOT FOUND`: No customer exists for the given CRN.
+  - `FORBIDDEN`: The CRN is protected from this operation.
   """
   updateDeactivateCustomer(input: UpdateDeactivateCustomerInput!): UpdateCustomerResponse
     @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
@@ -115,6 +117,7 @@ extend type Mutation {
   Error codes:
   - `REASON_OR_NOTE_REQUIRED`: At least one of reason or note must be provided
   - `NOT FOUND`: No customer exists for the given CRN.
+  - `FORBIDDEN`: The CRN is protected from this operation.
   """
   updateUnlockCustomer(input: UpdateUnlockCustomerInput!): UpdateCustomerResponse
     @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])

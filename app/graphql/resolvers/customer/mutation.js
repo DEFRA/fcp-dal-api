@@ -135,6 +135,15 @@ async function sendConfirmEmailAddressEmailResolver(
   }
 }
 
+function isProtectedCrn(crn) {
+  const protectedCrns = config.get('customer.protectedCrns')
+  if (!protectedCrns || !crn) return false
+  return protectedCrns
+    .split(',')
+    .map((c) => c.trim())
+    .includes(String(crn))
+}
+
 async function updateLockCustomerResolver(
   _,
   { input: { crn, reason, note } },
@@ -143,6 +152,9 @@ async function updateLockCustomerResolver(
 ) {
   let personId
   try {
+    if (isProtectedCrn(crn)) {
+      throw new Forbidden('CRN is protected from lock customer operation')
+    }
     const { reason: trimmedReason, note: trimmedNote } = validateReasonOrNote(reason, note)
 
     personId = await retrievePersonIdByCRN(crn, dataSources)
@@ -171,6 +183,9 @@ async function updateUnlockCustomerResolver(
 ) {
   let personId
   try {
+    if (isProtectedCrn(crn)) {
+      throw new Forbidden('CRN is protected from unlock customer operation')
+    }
     const { reason: trimmedReason, note: trimmedNote } = validateReasonOrNote(reason, note)
 
     personId = await retrievePersonIdByCRN(crn, dataSources)
@@ -199,6 +214,10 @@ async function updateDeactivateCustomerResolver(
 ) {
   auditTrail?.recordAccount(info, 'crn', crn)
   auditTrail?.recordEntity(info, { entity: 'person', action: 'deactivated', entityid: crn })
+
+  if (isProtectedCrn(crn)) {
+    throw new Forbidden('CRN is protected from deactivate customer operation')
+  }
 
   const { reason: trimmedReason, note: trimmedNote } = validateReasonOrNote(reason, note)
 
