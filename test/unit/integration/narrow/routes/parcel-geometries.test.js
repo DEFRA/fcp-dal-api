@@ -43,7 +43,7 @@ describe('GET /business/{sbi}/land/parcel-geometries', () => {
       request,
       requestLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       dataSources: {
-        ruralPaymentsBusiness: {
+        ruralPaymentsLandGeometries: {
           getParcelGeometriesResponseByOrganisationId: getParcelGeometriesResponse
         }
       }

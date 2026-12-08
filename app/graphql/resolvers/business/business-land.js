@@ -111,10 +111,13 @@ export const BusinessLand = {
     }
 
     return transformParcelGeometries(
-      await dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId(organisationId, {
-        group,
-        date
-      })
+      await dataSources.ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId(
+        organisationId,
+        {
+          group,
+          date
+        }
+      )
     )
   },
 
@@ -136,10 +139,13 @@ export const BusinessLand = {
     // Upstream can't filter by parcel, but a sheetId is a 1km National Grid group,
     // so fetching by group=sheetId keeps the response small before filtering here.
     const { features } = transformParcelGeometries(
-      await dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId(organisationId, {
-        group: sheetId,
-        date
-      })
+      await dataSources.ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId(
+        organisationId,
+        {
+          group: sheetId,
+          date
+        }
+      )
     )
     const feature = features.find(
       ({ properties }) => properties?.sheetId === sheetId && properties?.parcelId === parcelId

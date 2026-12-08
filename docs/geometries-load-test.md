@@ -24,6 +24,8 @@ Run on 2026-12-07 with [`scripts/parcel-geometries-load-test.mjs`](../scripts/pa
 
 ## Results
 
+These results are with `RESTDataSource`'s request deduplication, which the geometries no longer use, and Apollo's trailing newline: see [Without request deduplication or a trailing newline](#without-request-deduplication-or-a-trailing-newline).
+
 Response times are the average across the burst, with the slowest response in brackets. "Within 3s" is the most concurrent requests at which every response took under 3s.
 
 | Container     | Query          | Max concurrent | 1 request | At max concurrent | Within 3s | Peak memory at max |
@@ -63,6 +65,33 @@ The cost is roughly proportional to the response size: about 0.06s of CPU (at 1 
 - **Sheet ids scale comfortably.** Memory hardly moves even at 1024 concurrent, and at 1 vCPU all responses stay under 3s up to 256–512 concurrent.
 - Node's default heap (~55% of container memory) is the first limit for large responses. Raising it with `--max-old-space-size` lets a single whole-business request succeed at 1GB, but the container is then OOM-killed at 3 concurrent.
 
+## Without request deduplication or a trailing newline
+
+Two changes to the GraphQL path, measured one after the other:
+
+- **No request deduplication.** `RESTDataSource` deduplicates identical upstream calls within a request, and to do that it deep-clones (lodash `cloneDeep`) the parsed body of every response it returns, even when nothing shares it. The geometries were moved to their own data source, `RuralPaymentsLandGeometries`, which doesn't deduplicate, so their responses are no longer cloned. The other Rural Payments data sources still deduplicate.
+- **No trailing newline.** Apollo Server's default `stringifyResult` is `JSON.stringify(value) + '\n'`, and appending to a 49MB string makes V8 copy the whole string when the response is written out. The DAL now passes `stringifyResult: (value) => JSON.stringify(value)`.
+
+All geometries through GraphQL at 2GB/0.5 vCPU, rerun on 2026-12-08 with the same method:
+
+|                      | Before                             | Without deduplication           | And without the trailing newline  |
+| -------------------- | ---------------------------------- | ------------------------------- | --------------------------------- |
+| Max concurrent       | 5                                  | **7–8**¹                        | **8**                             |
+| Next step fails with | Node heap out of memory (exit 134) | Container OOM-killed (exit 137) | Container OOM-killed (exit 137)   |
+| 1 request            | 11.9s, 899MiB peak, 5.7s CPU       | **3.9s, 645MiB peak, 1.7s CPU** | **3.9s, ~600MiB² peak, 1.7s CPU** |
+| 2 concurrent         | 20.8s, 1134MiB                     | 6.5s, 839MiB                    | 7.4s, 850MiB                      |
+| 4 concurrent         | 41.4s, 1503MiB                     | 15.2s, 1369MiB                  | 14.3s, 1313MiB                    |
+| At max concurrent    | 5: 51s, 1691MiB                    | 8: 28s, 1986MiB                 | 8: 28s, 2039MiB                   |
+
+1. 8 concurrent passed at 1986MiB, right at the 2GB limit, while an earlier run with the same change was OOM-killed at 8 and passed at 7.
+2. 602MiB in the load test, and 593–601MiB in three repeat runs, against 645MiB in two runs with the newline.
+
+- **The clone was two-thirds of the CPU:** about 3.8s of each request's 5.7s at 0.5 vCPU, so a single request is now 3× faster.
+- **It also used ~250MiB per request.** Without it, the limit is the container's memory rather than Node's heap, and 7–8 requests fit instead of 5.
+- **The trailing newline cost ~45MiB per request**, about one copy of the response, but no measurable CPU or time. Under load the difference is lost in run-to-run variation, and the limit stays at 8.
+- **It's still no match for REST:** at 1GB/0.5 vCPU the REST route takes 1.9s and ~10–15MiB per request, and serves 64 at once.
+- The same clone runs on every other deduplicated Rural Payments response, at a cost proportional to its size, so other large responses (e.g. land parcels and covers) may benefit too.
+
 ## REST route
 
 `GET /business/{sbi}/land/parcel-geometries?group=&date=` returns the same geometries as the GraphQL query, but streams the upstream response body straight to the client, rather than parsing it into objects, deep-cloning it and serialising it again. It takes the same authentication headers as `/graphql`, and is only enabled where `@wip` fields are (dev and perf-test).
@@ -91,10 +120,10 @@ The sheet id query wasn't tested over REST: it was already well within the limit
 |               | ST, 1 request  | 0.19s        | 0.52s       |
 |               | ST, 128        | 7.6s, 347MiB | 23s, 789MiB |
 
-| Query          | CPU per request, REST (0.5 / 1 / 2 vCPU) | CPU per request, GraphQL (0.5 / 1 vCPU) |
-| -------------- | ---------------------------------------- | --------------------------------------- |
-| All geometries | ~0.6s / ~0.5s / ~0.65s                   | 5.0s / 3.2s (2GB)                       |
-| ST             | ~0.10s / ~0.07s / ~0.08s                 | 0.45s / 0.29s                           |
+| Query          | CPU per request, REST (0.5 / 1 / 2 vCPU) | CPU per request, GraphQL (0.5 / 1 vCPU)           |
+| -------------- | ---------------------------------------- | ------------------------------------------------- |
+| All geometries | ~0.6s / ~0.5s / ~0.65s                   | 5.0s / 3.2s (2GB; 1.7s / - without deduplication) |
+| ST             | ~0.10s / ~0.07s / ~0.08s                 | 0.45s / 0.29s                                     |
 
 GraphQL wasn't tested at 2 vCPU.
 

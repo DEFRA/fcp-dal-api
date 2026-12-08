@@ -9,6 +9,7 @@ import { MongoBusiness } from '../data-sources/mongo/Business.js'
 import { MongoCustomer } from '../data-sources/mongo/Customer.js'
 import { RuralPaymentsBusiness } from '../data-sources/rural-payments/RuralPaymentsBusiness.js'
 import { RuralPaymentsCustomer } from '../data-sources/rural-payments/RuralPaymentsCustomer.js'
+import { RuralPaymentsLandGeometries } from '../data-sources/rural-payments/RuralPaymentsLandGeometries.js'
 import { RuralPaymentsReferenceData } from '../data-sources/rural-payments/RuralPaymentsReferenceData.js'
 import { Permissions } from '../data-sources/static/permissions.js'
 import { logger } from '../logger/logger.js'
@@ -131,6 +132,7 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
       permissions: new Permissions({ logger: requestLogger }),
       ruralPaymentsBusiness: standardAuthRuralPaymentsBusiness,
       ruralPaymentsCustomer: new RuralPaymentsCustomer(...datasourceOptions),
+      ruralPaymentsLandGeometries: new RuralPaymentsLandGeometries(...datasourceOptions),
       ruralPaymentsReferenceData: new RuralPaymentsReferenceData(...datasourceOptions),
       hitachiPayments: new HitachiPayments({
         logger: requestLogger,

@@ -100,11 +100,12 @@ export const parcelGeometriesRoute = {
       const organisationId = await retrieveOrgIdBySbi(sbi, contextValue)
       contextValue.auditTrail.recordAccount(auditInfo, 'organisationId', organisationId)
 
-      const { ruralPaymentsBusiness } = contextValue.dataSources
-      const { response } = await ruralPaymentsBusiness.getParcelGeometriesResponseByOrganisationId(
-        organisationId,
-        { group, date }
-      )
+      const { ruralPaymentsLandGeometries } = contextValue.dataSources
+      const { response } =
+        await ruralPaymentsLandGeometries.getParcelGeometriesResponseByOrganisationId(
+          organisationId,
+          { group, date }
+        )
 
       await publishRouteAudit({ contextValue, rootSelection: AUDIT_ROOT })
 

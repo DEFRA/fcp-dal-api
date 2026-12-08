@@ -32,5 +32,8 @@ export const apolloServer = new ApolloServer({
     ...(dummyCrnToSbiMapping.size ? [mappedDefraIdApolloPlugin()] : [])
   ],
   introspection: config.get('graphqlDashboardEnabled'),
-  formatError
+  formatError,
+  // Apollo's default appends '\n' to the JSON, which for a large response (e.g. ~50MB of parcel
+  // geometries) makes V8 copy the whole string again when it's written out
+  stringifyResult: (value) => JSON.stringify(value)
 })

@@ -85,7 +85,8 @@ describe('GraphQL Dashboard test with mocks', () => {
         mocks.mockAccessLogPlugin()
       ],
       introspection: false,
-      formatError: expect.any(Function)
+      formatError: expect.any(Function),
+      stringifyResult: expect.any(Function)
     })
   })
 
@@ -117,8 +118,16 @@ describe('GraphQL Dashboard test with mocks', () => {
         mocks.mockAccessLogPlugin()
       ],
       introspection: true,
-      formatError: expect.any(Function)
+      formatError: expect.any(Function),
+      stringifyResult: expect.any(Function)
     })
+  })
+
+  it("stringifies results without Apollo's trailing newline", async () => {
+    await import('../../../app/graphql/server.js')
+
+    const { stringifyResult } = mocks.mockApolloServer.mock.calls[0][0]
+    expect(stringifyResult({ data: { a: 1 } })).toBe('{"data":{"a":1}}')
   })
 
   it('only adds the mapped Defra ID plugin when a dummy CRN to SBI mapping is configured', async () => {

@@ -60,6 +60,7 @@ describe('BusinessLand', () => {
     ]
 
     dataSources = {
+      ruralPaymentsLandGeometries: {},
       ruralPaymentsBusiness: {
         getParcelsByOrganisationIdAndDate() {
           return getParcelsByOrganisationIdAndDateResult
@@ -317,9 +318,11 @@ describe('BusinessLand', () => {
     })
 
     beforeEach(() => {
-      dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId = vi.fn(async () => ({
-        features: [feature('SX4398', '1234'), feature('SX4398', '5678')]
-      }))
+      dataSources.ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId = vi.fn(
+        async () => ({
+          features: [feature('SX4398', '1234'), feature('SX4398', '5678')]
+        })
+      )
     })
 
     it('parcelGeometries returns a FeatureCollection for the group', async () => {
@@ -334,7 +337,7 @@ describe('BusinessLand', () => {
         features: [feature('SX4398', '1234'), feature('SX4398', '5678')]
       })
       expect(
-        dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId
+        dataSources.ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId
       ).toHaveBeenCalledWith('mockId', { group: 'SX43', date: undefined })
     })
 
@@ -343,14 +346,13 @@ describe('BusinessLand', () => {
 
       expect(result.features).toHaveLength(2)
       expect(
-        dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId
+        dataSources.ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId
       ).toHaveBeenCalledWith('mockId', { group: undefined, date: undefined })
     })
 
     it('parcelGeometries returns an empty FeatureCollection when upstream has none', async () => {
-      dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId.mockResolvedValueOnce(
-        {}
-      )
+      const { ruralPaymentsLandGeometries } = dataSources
+      ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId.mockResolvedValueOnce({})
       expect(
         await BusinessLand.parcelGeometries(mockBusiness, { group: 'SX43' }, { dataSources })
       ).toEqual({ type: 'FeatureCollection', features: [] })
@@ -365,7 +367,7 @@ describe('BusinessLand', () => {
 
       expect(result).toEqual(feature('SX4398', '5678'))
       expect(
-        dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId
+        dataSources.ruralPaymentsLandGeometries.getParcelGeometriesByOrganisationId
       ).toHaveBeenCalledWith('mockId', { group: 'SX4398', date: '2022-01-01' })
     })
 
