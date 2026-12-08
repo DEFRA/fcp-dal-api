@@ -137,7 +137,9 @@ async function sendConfirmEmailAddressEmailResolver(
 
 function isProtectedCrn(crn) {
   const protectedCrns = config.get('customer.protectedCrns')
-  if (!protectedCrns || !crn) return false
+  if (!protectedCrns || !crn) {
+    return false
+  }
   return protectedCrns
     .split(',')
     .map((c) => c.trim())
