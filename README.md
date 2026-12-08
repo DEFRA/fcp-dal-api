@@ -367,7 +367,7 @@ any key.
 
 ### Protected customer CRNs
 
-Some customer accounts must not be locked, unlocked or deactivated through the DAL to avoid an account is accidentally deactivated in our test environments. Their CRNs are set in the
+Some customer accounts must not be locked, unlocked or deactivated through the DAL to avoid an account being accidentally deactivated in our test environments. Their CRNs are set in the
 `CUSTOMER_PROTECTED_CRNS` secret, as a comma separated list:
 
 ```bash
