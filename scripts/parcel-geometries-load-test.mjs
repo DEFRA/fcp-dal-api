@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Load test for the experimental `business.land.parcelGeometries` query.
+// Load test for the experimental `business.land.parcelGeometries` GraphQL query, or the
+// equivalent REST route, GET /business/{sbi}/land/parcel-geometries.
 //
 // For each container size (memory/CPU) and each query size (all geometries, a 100km group, a single
 // sheet id), finds the largest number of concurrent requests the DAL serves without a failure, and
@@ -17,6 +18,7 @@
 //   node scripts/parcel-geometries-load-test.mjs [outputDir]
 //
 // Env:
+//   API         graphql (default) or rest
 //   SBI         business to query (default 830000000, the mock's ~50MB "Large Geometries Holdings")
 //   CONFIGS     comma-separated config names to run (default all), e.g. "1g-0.5cpu,2g-1cpu"
 //   QUERIES     comma-separated query names to run (default all), e.g. "all,group-ST"
@@ -31,6 +33,7 @@ import http from 'node:http'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
+const API = process.env.API ?? 'graphql'
 const SBI = process.env.SBI ?? '830000000'
 const TIMEOUT_MS = Number(process.env.TIMEOUT_MS ?? 600000)
 const PROJECT = 'fcp-dal-api-limits'
@@ -112,25 +115,35 @@ async function freshContainer(config) {
 
 // ---- requests ----
 
-function query(group) {
+function requestFor(group) {
+  if (API === 'rest') {
+    const search = group ? `?group=${group}` : ''
+    return { path: `/business/${SBI}/land/parcel-geometries${search}`, method: 'GET', headers: {} }
+  }
   const args = group ? `(group: "${group}")` : ''
   const body = JSON.stringify({
     query: `{ business(sbi: "${SBI}") { land { parcelGeometries${args} } } }`
   })
+  return {
+    path: '/graphql',
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+    body
+  }
+}
+
+function query(group) {
+  const { path, method, headers, body } = requestFor(group)
   const start = performance.now()
   return new Promise((done) => {
     const req = http.request(
       {
         host: 'localhost',
         port: PORT,
-        path: '/graphql',
-        method: 'POST',
+        path,
+        method,
         agent: false, // a connection per request, so the client doesn't queue them
-        headers: {
-          'content-type': 'application/json',
-          'content-length': Buffer.byteLength(body),
-          email: 'test@example.com'
-        }
+        headers: { ...headers, email: 'test@example.com' }
       },
       (res) => {
         const chunks = []
@@ -139,8 +152,11 @@ function query(group) {
           const text = Buffer.concat(chunks).toString()
           const ok =
             res.statusCode === 200 &&
-            text.includes('FeatureCollection') &&
-            !text.includes('"errors"')
+            // REST passes the upstream body through (some upstreams omit the FeatureCollection's
+            // type), so it has no GraphQL errors to check for
+            (API === 'rest'
+              ? text.startsWith('{') && text.includes('"features"')
+              : text.includes('FeatureCollection') && !text.includes('"errors"'))
           done({
             ok,
             ms: performance.now() - start,
@@ -166,6 +182,7 @@ async function burst(config, q, n) {
   if (!warmup.ok) {
     // a single request fails, so this concurrency can't pass either
     const record = {
+      api: API,
       config: config.name,
       query: q.name,
       concurrency: n,
@@ -191,6 +208,7 @@ async function burst(config, q, n) {
   const times = results.map((r) => r.ms).sort((a, b) => a - b)
   const okTimes = results.filter((r) => r.ok).map((r) => r.ms)
   const record = {
+    api: API,
     config: config.name,
     query: q.name,
     concurrency: n,
@@ -244,6 +262,7 @@ async function findMaxConcurrency(config, q) {
   const atMax = runs.find((r) => r.concurrency === pass && r.passed)
   const failed = runs.find((r) => r.concurrency === fail)
   return {
+    api: API,
     config: config.name,
     query: q.name,
     responseMB: single ? +(single.responseBytes / 1e6).toFixed(1) : null,
@@ -293,6 +312,6 @@ const rows = summary.map(
 )
 writeFileSync(
   join(outDir, 'summary.md'),
-  [header, header.replace(/[^|]/g, '-'), ...rows].join('\n') + '\n'
+  [`API: ${API}`, '', header, header.replace(/[^|]/g, '-'), ...rows].join('\n') + '\n'
 )
 log(`done: ${outDir}`)

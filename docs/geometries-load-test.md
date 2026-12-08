@@ -1,6 +1,6 @@
 # Parcel geometries load test
 
-Load test of the experimental `business.land.parcelGeometries` query (see [geometries.md](geometries.md)), to see how many concurrent requests the DAL can serve, and how quickly, at different container sizes.
+Load test of the experimental `business.land.parcelGeometries` query (see [geometries.md](geometries.md)), to see how many concurrent requests the DAL can serve, and how quickly, at different container sizes. The experimental REST route, `GET /business/{sbi}/land/parcel-geometries`, was then tested the same way: see [REST route](#rest-route).
 
 Run on 2026-12-07 with [`scripts/parcel-geometries-load-test.mjs`](../scripts/parcel-geometries-load-test.mjs).
 
@@ -63,6 +63,50 @@ The cost is roughly proportional to the response size: about 0.06s of CPU (at 1 
 - **Sheet ids scale comfortably.** Memory hardly moves even at 1024 concurrent, and at 1 vCPU all responses stay under 3s up to 256–512 concurrent.
 - Node's default heap (~55% of container memory) is the first limit for large responses. Raising it with `--max-old-space-size` lets a single whole-business request succeed at 1GB, but the container is then OOM-killed at 3 concurrent.
 
+## REST route
+
+`GET /business/{sbi}/land/parcel-geometries?group=&date=` returns the same geometries as the GraphQL query, but streams the upstream response body straight to the client, rather than parsing it into objects, deep-cloning it and serialising it again. It takes the same authentication headers as `/graphql`, and is only enabled where `@wip` fields are (dev and perf-test).
+
+Run on 2026-12-08 at 1GB, with the same business and timeouts (raised to 120s). Each burst ran against a freshly restarted container after one warm-up request, at fixed levels of concurrency rather than searching for the limit, so "max concurrent" is the highest level tried and none of them failed. `API=rest node scripts/parcel-geometries-load-test.mjs` runs the full search instead.
+
+| Container     | Query          | Max concurrent tried | 1 request | At max concurrent | Within 3s | Peak memory at max |
+| ------------- | -------------- | -------------------- | --------- | ----------------- | --------- | ------------------ |
+| 1GB, 0.5 vCPU | All geometries | **≥ 64**             | 1.9s      | 83s (85s)         | 1         | 542MiB             |
+|               | ST             | **≥ 128**            | 0.30s     | 23s (25s)         | 8         | 429MiB             |
+| 1GB, 1 vCPU   | All geometries | **≥ 64**             | 1.5s      | 45s (45s)         | 2         | 391MiB             |
+|               | ST             | **≥ 128**            | 0.19s     | 7.6s (8.7s)       | 16        | 347MiB             |
+| 1GB, 2 vCPU   | All geometries | **≥ 64**             | 1.5s      | 38s (38s)         | 4         | 265MiB             |
+|               | ST             | **≥ 128**            | 0.17s     | 5.8s (6.7s)       | 48        | 265MiB             |
+
+The sheet id query wasn't tested over REST: it was already well within the limits through GraphQL.
+
+### REST compared with GraphQL
+
+| Container     | Query          | REST         | GraphQL     |
+| ------------- | -------------- | ------------ | ----------- |
+| 1GB, 0.5 vCPU | All geometries | 1.9s, 154MiB | crashes     |
+|               | ST, 1 request  | 0.30s        | 0.86s       |
+|               | ST, 128        | 23s, 429MiB  | 72s, 865MiB |
+| 1GB, 1 vCPU   | All geometries | 1.5s, 153MiB | crashes     |
+|               | ST, 1 request  | 0.19s        | 0.52s       |
+|               | ST, 128        | 7.6s, 347MiB | 23s, 789MiB |
+
+| Query          | CPU per request, REST (0.5 / 1 / 2 vCPU) | CPU per request, GraphQL (0.5 / 1 vCPU) |
+| -------------- | ---------------------------------------- | --------------------------------------- |
+| All geometries | ~0.6s / ~0.5s / ~0.65s                   | 5.0s / 3.2s (2GB)                       |
+| ST             | ~0.10s / ~0.07s / ~0.08s                 | 0.45s / 0.29s                           |
+
+GraphQL wasn't tested at 2 vCPU.
+
+### REST findings
+
+- **All geometries works at 1GB.** A single request adds only ~10–15MiB to the DAL's idle ~125MiB, and 64 concurrent requests all succeed at under 550MiB. Through GraphQL, one request crashes the DAL. (The "1 request" peaks above, ~150MiB, are no higher than the DAL's own start-up peak, so they hide such a small increase: the ~10–15MiB comes from sampling the container's memory every 100ms during a request.)
+- **Memory stays low even for slow clients.** With the client reading at 5MB/s (9s for the whole response) the container peaked at 140MiB, and at 1MB/s (47s) at 146MiB. When the client reads slowly, backpressure stops the DAL reading from upstream, so the response never builds up in memory. That 47s response only completed because the timeouts were raised: with a 3s `KITS_GATEWAY_TIMEOUT_MS` it would have been cut off.
+- **Memory grows slowly with concurrency:** about 4–6MiB per extra whole-business request, and about 2MiB per extra ST request. Each in-flight request holds only a few chunks of the stream at a time, not the whole response; most of the increase under load is chunks already sent but not yet garbage-collected.
+- **CPU per request is 4–8× lower than GraphQL**, but it isn't zero: about 0.5s for a whole business, which is probably spent moving 49MB of stream chunks through undici and Hapi (not profiled). Under load, requests still queue for CPU, so response time grows linearly with concurrency.
+- **1 vCPU is about twice as fast as 0.5 vCPU under load, but 2 vCPU is only 15–25% faster than 1.** Node runs the DAL's JavaScript on one thread, so a second core only helps with work off that thread, such as garbage collection and network I/O: 64 concurrent whole-business requests used about 1.1 cores on average. Within 3s, the DAL serves 1, 2 or 4 whole-business requests at a time (0.5, 1 or 2 vCPU), and 8, 16 or 48 ST requests. To use more cores, run more instances rather than larger ones.
+- The upstream call's timeout (`KITS_GATEWAY_TIMEOUT_MS`) now covers streaming the whole body, so a slow client or a slow upstream could have a large response cut off part-way through.
+
 ## Caveats
 
 - The upstream mock responds in a fraction of a second. Real upstream responses for a 50MB payload are slower, which spreads requests out but holds memory for longer.
@@ -83,4 +127,6 @@ Then, from the root of this repo:
 node scripts/parcel-geometries-load-test.mjs [outputDir]
 ```
 
-It builds the `compose.limits.yml` image, then writes every burst to `bursts.jsonl` and the table of results to `summary.md` and `summary.json` in the output directory, along with the DAL's logs from any failed burst. `CONFIGS`, `QUERIES`, `SBI`, `TIMEOUT_MS`, `SHEET_CAP` and `NO_BUILD` narrow or change the run: see the comment at the top of the script. A full run takes about an hour; keep the machine awake (e.g. `caffeinate -i`) while it runs.
+Set `API=rest` to test the REST route instead of the GraphQL query.
+
+It builds the `compose.limits.yml` image, then writes every burst to `bursts.jsonl` and the table of results to `summary.md` and `summary.json` in the output directory, along with the DAL's logs from any failed burst. `API`, `CONFIGS`, `QUERIES`, `SBI`, `TIMEOUT_MS`, `SHEET_CAP` and `NO_BUILD` narrow or change the run: see the comment at the top of the script. A full run takes about an hour; keep the machine awake (e.g. `caffeinate -i`) while it runs.

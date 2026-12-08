@@ -350,6 +350,24 @@ describe('Rural Payments Business', () => {
     })
   })
 
+  describe('getParcelGeometriesResponseByOrganisationId', () => {
+    test('should fetch the geometries without parsing them', async () => {
+      const result = { response: new Response('{}') }
+      const fetchUnparsed = vi
+        .spyOn(ruralPaymentsBusiness, 'fetchUnparsed')
+        .mockResolvedValueOnce(result)
+
+      expect(
+        await ruralPaymentsBusiness.getParcelGeometriesResponseByOrganisationId(123, {
+          date: '2024-03-19'
+        })
+      ).toBe(result)
+      expect(fetchUnparsed).toHaveBeenCalledWith('lms/organisation/123/geometries', {
+        params: { bbox: '0,0,0,0', historicDate: '190324' }
+      })
+    })
+  })
+
   describe('getCoversSummaryByOrganisationIdAndDate', () => {
     test('should return covers summary', async () => {
       const mockResponse = { summary: { total: 2 } }

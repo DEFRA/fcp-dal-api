@@ -73,6 +73,37 @@ export class BaseRESTDataSource extends RESTDataSource {
     })
   }
 
+  /**
+   * Sends a GET request like `this.get`, with the same authentication, logging and metrics, but
+   * returns the upstream response with its body unread, so it can be streamed on without being
+   * parsed. Unlike `this.get`, the response is never cached, deduplicated or (deep) cloned.
+   *
+   * The body of an error response is still read, so `throwIfResponseIsError` can report it.
+   * Note the request's timeout (see RuralPayments' httpFetch) also covers reading the body.
+   *
+   * @param {string} path
+   * @param {{ params?: Record<string, string> }} [request]
+   * @returns {Promise<{ response: Response }>} the response, whose body has not been read
+   */
+  async fetchUnparsed(path, { params = {} } = {}) {
+    const request = { method: 'GET', headers: {}, params: new URLSearchParams(params) }
+    await this.willSendRequest(path, request)
+
+    const url = await this.resolveURL(path, request)
+    for (const [name, value] of request.params) {
+      url.searchParams.append(name, value)
+    }
+
+    return this.trace(url, request, async () => {
+      const response = await this.httpCache.httpFetch(url.toString(), request)
+      if (!response.ok) {
+        const parsedBody = await this.parseBody(response)
+        await this.throwIfResponseIsError({ url, request, response, parsedBody })
+      }
+      return { response }
+    })
+  }
+
   // Subclasses should override this to add their specific authentication
   async addAuthentication(_request) {
     // Default: no authentication

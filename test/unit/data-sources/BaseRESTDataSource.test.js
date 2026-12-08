@@ -144,6 +144,58 @@ describe('BaseRESTDataSource', () => {
     })
   })
 
+  describe('fetchUnparsed', () => {
+    beforeEach(() => {
+      dataSource.baseURL = 'https://api.example.com/'
+    })
+
+    test('should return the response with its body unread, without using the cache', async () => {
+      const response = new Response('{"features":[]}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+      dataSource.httpCache.httpFetch = vi.fn(async () => response)
+      const cacheFetch = vi.spyOn(dataSource.httpCache, 'fetch')
+      const addAuthentication = vi.spyOn(dataSource, 'addAuthentication')
+
+      const result = await dataSource.fetchUnparsed('things/1', { params: { a: '1', b: '2' } })
+
+      expect(result).toEqual({ response })
+      expect(response.bodyUsed).toBe(false)
+      expect(dataSource.httpCache.httpFetch).toHaveBeenCalledWith(
+        'https://api.example.com/things/1?a=1&b=2',
+        expect.objectContaining({ method: 'GET' })
+      )
+      expect(addAuthentication).toHaveBeenCalled()
+      expect(cacheFetch).not.toHaveBeenCalled()
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        '#datasource - Test DataSource - response',
+        expect.objectContaining({ response: expect.objectContaining({ status: 200 }) })
+      )
+    })
+
+    test('should read the body of an error response and throw', async () => {
+      dataSource.httpCache.httpFetch = vi.fn(
+        async () =>
+          new Response('{"message":"nope"}', {
+            status: 404,
+            headers: { 'content-type': 'application/json' }
+          })
+      )
+
+      await expect(dataSource.fetchUnparsed('things/1')).rejects.toMatchObject({
+        extensions: {
+          http: { status: 404 },
+          response: expect.objectContaining({ status: 404, body: { message: 'nope' } })
+        }
+      })
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        '#datasource - Test DataSource - request error',
+        expect.anything()
+      )
+    })
+  })
+
   describe('trace', () => {
     const url = new URL('https://api.example.com/test')
     const request = { id: '123', method: 'get', headers: {} }

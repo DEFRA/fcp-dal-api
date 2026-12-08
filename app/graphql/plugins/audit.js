@@ -178,6 +178,37 @@ export async function publishContextFailureAudit({
 }
 
 /**
+ * Publishes one audit event for a request handled by a REST route rather than GraphQL, from what
+ * the handler recorded on `contextValue.auditTrail` against `rootSelection` (pass
+ * `{ path: { key: rootSelection } }` as the trail's `info`). Never throws.
+ *
+ * @param {object} options
+ * @param {*} options.contextValue the request context, from app/graphql/context.js
+ * @param {string} options.rootSelection identifies the route, e.g. 'GET /business/{sbi}'
+ * @param {Error} [options.error] the error the request failed with, if any
+ * @param {Function} [options.publish] the publisher, for tests
+ */
+export async function publishRouteAudit({
+  contextValue,
+  rootSelection,
+  error,
+  publish = snsPublish
+}) {
+  let event
+  try {
+    event = buildEvent({ contextValue, rootSelection, errors: error ? [error] : [] })
+  } catch (buildError) {
+    contextValue.requestLogger.error('#DAL - audit event build failed', {
+      error: buildError,
+      code: DAL_AUDIT_EVENT_001
+    })
+    return
+  }
+
+  await publishSafely(publish, event, contextValue.requestLogger)
+}
+
+/**
  * Emits one audit event per root selection touched by the query, from whatever
  * contextValue.auditTrail (see app/audit/audit-trail.js) recorded against it - resolvers record
  * what they touched (recordEntity/recordAccount) as they run, and this plugin reads it back once

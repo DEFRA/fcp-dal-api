@@ -22,6 +22,18 @@ export const formatDateDDMMYY = (date) => {
   return `${day}${month}${year}`
 }
 
+// Upstream requires bbox; '0,0,0,0' disables the spatial filter so `group` does the narrowing
+function parcelGeometriesParams({ group, date } = {}) {
+  const params = { bbox: '0,0,0,0' }
+  if (group) {
+    params.group = group
+  }
+  if (date) {
+    params.historicDate = formatDateDDMMYY(new Date(date))
+  }
+  return params
+}
+
 export class RuralPaymentsBusiness extends RuralPayments {
   async createOrganisationByPersonId(personId, orgDetails) {
     const response = await this.post(`organisation/create/${personId}`, {
@@ -126,16 +138,24 @@ export class RuralPaymentsBusiness extends RuralPayments {
    * @param {string} organisationId
    * @param {{ group?: string, date?: Date|string }} filters
    */
-  getParcelGeometriesByOrganisationId(organisationId, { group, date } = {}) {
-    const params = { bbox: '0,0,0,0' }
-    if (group) {
-      params.group = group
-    }
-    if (date) {
-      params.historicDate = formatDateDDMMYY(new Date(date))
-    }
+  getParcelGeometriesByOrganisationId(organisationId, filters) {
+    return this.get(`lms/organisation/${organisationId}/geometries`, {
+      params: parcelGeometriesParams(filters)
+    })
+  }
 
-    return this.get(`lms/organisation/${organisationId}/geometries`, { params })
+  /**
+   * As getParcelGeometriesByOrganisationId, but resolves to the upstream response with its body
+   * unread (see BaseRESTDataSource.fetchUnparsed), so a large payload can be streamed to the
+   * client without being parsed and re-serialised.
+   * @param {string} organisationId
+   * @param {{ group?: string, date?: Date|string }} filters
+   * @returns {Promise<{ response: Response }>}
+   */
+  getParcelGeometriesResponseByOrganisationId(organisationId, filters) {
+    return this.fetchUnparsed(`lms/organisation/${organisationId}/geometries`, {
+      params: parcelGeometriesParams(filters)
+    })
   }
 
   async getCountyParishHoldingsBySBI(sbi) {
