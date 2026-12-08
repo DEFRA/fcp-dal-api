@@ -2,13 +2,13 @@ import jwt from 'jsonwebtoken'
 import { generateKeyPairSync } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../app/config.js'
-import { BadRequest, Unauthorized } from '../../../app/errors/graphql.js'
+import { BadRequest, Forbidden, Unauthorized } from '../../../app/errors/graphql.js'
 
 const info = vi.fn()
 vi.doMock('../../../app/logger/logger.js', () => ({
   logger: { info, debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
-const { defraIdContext } = await import('../../../app/auth/defra-id.js')
+const { CRN_MISMATCH_MESSAGE, defraIdContext } = await import('../../../app/auth/defra-id.js')
 
 describe('defraIdContext', () => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -82,6 +82,49 @@ describe('defraIdContext', () => {
       await expect(
         defraIdContext({ externalAuthHeader: token }, { traceId, jwksDataSource: jwksDataSource() })
       ).rejects.toThrow(new Unauthorized('Defra ID token failed verification'))
+    })
+  })
+
+  describe('assertCrn', () => {
+    const externalUserCrn = '11111111'
+    const anotherUsersCrn = '22222222'
+
+    const contextFor = (payload) =>
+      defraIdContext(
+        { externalAuthHeader: signToken(payload) },
+        { traceId, jwksDataSource: jwksDataSource() }
+      )
+
+    test('allows the crn in the token', async () => {
+      const ctx = await contextFor({ contactId: externalUserCrn })
+
+      expect(() => ctx.assertCrn(externalUserCrn)).not.toThrow()
+    })
+
+    test('allows the crn in the token when given as a number', async () => {
+      const ctx = await contextFor({ contactId: externalUserCrn })
+
+      expect(() => ctx.assertCrn(Number(externalUserCrn))).not.toThrow()
+    })
+
+    test('allows the crn in the token when it was issued as a number', async () => {
+      const ctx = await contextFor({ contactId: Number(externalUserCrn) })
+
+      expect(() => ctx.assertCrn(externalUserCrn)).not.toThrow()
+    })
+
+    test('throws Forbidden for any other crn', async () => {
+      const ctx = await contextFor({ contactId: externalUserCrn })
+
+      expect(() => ctx.assertCrn(anotherUsersCrn)).toThrow(new Forbidden(CRN_MISMATCH_MESSAGE))
+    })
+
+    test('throws BadRequest when the token does not contain crn', async () => {
+      const ctx = await contextFor({})
+
+      expect(() => ctx.assertCrn(externalUserCrn)).toThrow(
+        new BadRequest('Defra ID token does not contain crn')
+      )
     })
   })
 

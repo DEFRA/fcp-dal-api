@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../../app/config.js'
 import { HttpError, Unauthorized } from '../../../../app/errors/graphql.js'
 import { Mutation } from '../../../../app/graphql/resolvers/customer/mutation.js'
+import { fakeDefraIdContext } from '../../../test-helpers/defra-id.js'
 
 describe('Customer Mutations', () => {
   let mockDataSources
@@ -1117,7 +1118,7 @@ describe('Customer Mutations', () => {
     test('saves the answers when an external user gives the crn in their token', async () => {
       // arrange
       mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('personId')
-      const defraIdContext = { crn: () => 'crn' }
+      const defraIdContext = fakeDefraIdContext('crn')
 
       // act
       const result = await updateAuthenticationQuestions({ crn: 'crn', ...answers }, defraIdContext)
@@ -1131,7 +1132,7 @@ describe('Customer Mutations', () => {
 
     test('refuses an external user giving a crn other than the one in their token', async () => {
       // arrange
-      const defraIdContext = { crn: () => 'own-crn' }
+      const defraIdContext = fakeDefraIdContext('own-crn')
 
       // act
       const error = await updateAuthenticationQuestions(

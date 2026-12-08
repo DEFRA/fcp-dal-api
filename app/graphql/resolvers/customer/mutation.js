@@ -1,6 +1,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { config } from '../../../config.js'
-import { BadRequest, Forbidden, Unauthorized } from '../../../errors/graphql.js'
+import { BadRequest, Unauthorized } from '../../../errors/graphql.js'
 import { booleanise } from '../../../transformers/common.js'
 import { transformCustomerUpdateInputToPersonUpdate } from '../../../transformers/rural-payments/customer.js'
 import { retrievePersonIdByCRN, upsertPersonIdByCRN } from './common.js'
@@ -246,11 +246,6 @@ async function updateCustomerAuthenticationQuestionsResolver(
     action: 'updated',
     entityid: crn
   })
-
-  // A defraIdContext is only built for external users, who may only update their own answers
-  if (defraIdContext && defraIdContext.crn() !== crn) {
-    throw new Forbidden('Defra ID token is not valid for the provided CRN')
-  }
 
   const personId = await retrievePersonIdByCRN(crn, dataSources)
   auditTrail?.recordAccount(info, 'personId', personId)

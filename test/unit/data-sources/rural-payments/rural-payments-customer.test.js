@@ -1,8 +1,10 @@
 import jwt from 'jsonwebtoken'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { CRN_MISMATCH_MESSAGE } from '../../../../app/auth/defra-id.js'
 import { RuralPaymentsCustomer } from '../../../../app/data-sources/rural-payments/RuralPaymentsCustomer.js'
 import { BadRequest, Forbidden, HttpError, NotFound } from '../../../../app/errors/graphql.js'
 import { SENSITIVE_PATH_SEGMENTS } from '../../../../app/data-sources/BaseRESTDataSource.js'
+import { fakeDefraIdContext } from '../../../test-helpers/defra-id.js'
 
 describe('Rural Payments Customer', () => {
   const logger = {
@@ -27,7 +29,7 @@ describe('Rural Payments Customer', () => {
           })
         }
       },
-      defraIdContext: { crn: () => '11111111' }
+      defraIdContext: fakeDefraIdContext('11111111')
     }
   )
   const httpGet = vi.spyOn(ruralPaymentsCustomer, 'get')
@@ -190,7 +192,7 @@ describe('Rural Payments Customer', () => {
 
   test('should reject a CRN that does not match the Defra ID token on the external gateway', async () => {
     await expect(ruralPaymentsCustomerExt.getPersonIdByCRN('22222222')).rejects.toEqual(
-      new Forbidden('CRN does not match the Defra ID token')
+      new Forbidden('Defra ID token is not valid for the provided CRN')
     )
 
     expect(httpGetExt).not.toHaveBeenCalled()
@@ -211,11 +213,83 @@ describe('Rural Payments Customer', () => {
     )
     const httpGetNoCtx = vi.spyOn(withoutDefraIdContext, 'get')
 
+    expect(withoutDefraIdContext.isExternalRoute()).toBe(true)
     await expect(withoutDefraIdContext.getPersonIdByCRN('11111111')).rejects.toEqual(
-      new Forbidden('CRN does not match the Defra ID token')
+      new Forbidden(CRN_MISMATCH_MESSAGE)
     )
 
     expect(httpGetNoCtx).not.toHaveBeenCalled()
+  })
+
+  describe('when the DAL service account takes over routing for an external request', () => {
+    // A service-account header alongside the Defra ID token sends the request internally, but
+    // the end user is still external, so they are still limited to their own CRN
+    const takeover = new RuralPaymentsCustomer(
+      { logger },
+      {
+        request: {
+          headers: {
+            'service-account': 'dal@service.account',
+            'x-forwarded-authorization': 'token'
+          }
+        },
+        defraIdContext: fakeDefraIdContext('11111111')
+      }
+    )
+    const takeoverGet = vi.spyOn(takeover, 'get')
+    const takeoverPost = vi.spyOn(takeover, 'post')
+
+    beforeEach(() => {
+      takeoverGet.mockRejectedValue(new Error('unmocked HTTP call'))
+      takeoverPost.mockRejectedValue(new Error('unmocked HTTP call'))
+    })
+
+    test('uses the internal gateway', () => {
+      expect(takeover.isExternalRoute()).toBe(false)
+    })
+
+    test('rejects another CRN from getPersonIdByCRN', async () => {
+      await expect(takeover.getPersonIdByCRN('22222222')).rejects.toEqual(
+        new Forbidden('Defra ID token is not valid for the provided CRN')
+      )
+      expect(takeoverPost).not.toHaveBeenCalled()
+    })
+
+    test('searches for the token holder own CRN from getPersonIdByCRN', async () => {
+      takeoverPost.mockResolvedValueOnce({ _data: [{ id: 123 }] })
+
+      await expect(takeover.getPersonIdByCRN('11111111')).resolves.toBe(123)
+    })
+
+    test('rejects another CRN from getAuthenticateAnswersByCRN', async () => {
+      await expect(takeover.getAuthenticateAnswersByCRN('22222222')).rejects.toEqual(
+        new Forbidden('Defra ID token is not valid for the provided CRN')
+      )
+      expect(takeoverGet).not.toHaveBeenCalled()
+    })
+
+    test('rejects another CRN from saveAuthenticateAnswersByCRN', async () => {
+      await expect(
+        takeover.saveAuthenticateAnswersByCRN('22222222', { memorableDate: 'my date' })
+      ).rejects.toEqual(new Forbidden('Defra ID token is not valid for the provided CRN'))
+      expect(takeoverPost).not.toHaveBeenCalled()
+    })
+  })
+
+  test('should reject another CRN from getAuthenticateAnswersByCRN on the external gateway', async () => {
+    await expect(ruralPaymentsCustomerExt.getAuthenticateAnswersByCRN('22222222')).rejects.toEqual(
+      new Forbidden('Defra ID token is not valid for the provided CRN')
+    )
+    expect(httpGetExt).not.toHaveBeenCalled()
+  })
+
+  test('should return security answers for the token holder own CRN on the external gateway', async () => {
+    httpGetExt.mockResolvedValueOnce({ status: 200, date: 'my date' })
+
+    await expect(ruralPaymentsCustomerExt.getAuthenticateAnswersByCRN('11111111')).resolves.toEqual(
+      { status: 200, date: 'my date' }
+    )
+    expect(httpGetExt).toHaveBeenCalledWith('external-auth/security-answers/11111111')
   })
 
   test('should handle customer not found', async () => {

@@ -1,11 +1,13 @@
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose'
 import { config } from '../config.js'
 import { DefraIdJWKS } from '../data-sources/DefraIdJWKS.js'
-import { BadRequest, Unauthorized } from '../errors/graphql.js'
+import { BadRequest, Forbidden, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_DEFRA_ID_001 } from '../logger/codes.js'
 import { logger } from '../logger/logger.js'
 
 const defraIdJWKS = new DefraIdJWKS()
+
+export const CRN_MISMATCH_MESSAGE = 'Defra ID token is not valid for the provided CRN'
 
 async function verifyDefraIdToken(token, jwksDataSource) {
   try {
@@ -68,7 +70,11 @@ function extractOrgIdFromDefraIdToken(sbi, payload) {
  *
  * @param {{ externalAuthHeader?: string }} authContext
  * @param {{ traceId: string, jwksDataSource?: DefraIdJWKS }} options
- * @returns {Promise<{ crn: () => string, orgId: (sbi: string) => string } | undefined>}
+ * @returns {Promise<{
+ *   crn: () => string,
+ *   assertCrn: (crn: string | number) => void,
+ *   orgId: (sbi: string) => string
+ * } | undefined>}
  */
 export const defraIdContext = async (authContext, { traceId, jwksDataSource = defraIdJWKS }) => {
   if (!authContext.externalAuthHeader) {
@@ -97,6 +103,13 @@ export const defraIdContext = async (authContext, { traceId, jwksDataSource = de
   return {
     crn: () => {
       return extractCrnFromDefraIdToken(tokenPayload)
+    },
+    // An external user may only access their own customer record: throws Forbidden for any CRN
+    // other than the one in their token
+    assertCrn: (crn) => {
+      if (`${crn}` !== extractCrnFromDefraIdToken(tokenPayload)) {
+        throw new Forbidden(CRN_MISMATCH_MESSAGE)
+      }
     },
     orgId: (sbi) => {
       return extractOrgIdFromDefraIdToken(sbi, tokenPayload)
