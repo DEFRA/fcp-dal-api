@@ -142,9 +142,12 @@ type BusinessLand {
   summary(date: Date): BusinessLandSummary
 
   """
-  Experimental. Parcel geometries for a group, as a GeoJSON FeatureCollection with
+  Experimental. Parcel geometries for the business, as a GeoJSON FeatureCollection with
   coordinates in EPSG:27700 (British National Grid). Each feature's properties
   include sheetId and parcelId.
+
+  Omit group for all of the business's parcels, which can be a very large response
+  (around 50MB for the largest businesses).
 
   The group is a sheetId prefix: two letters followed by 0-4 digits. A parcel is
   included when its sheetId starts with the group, e.g. 'SS7607' is in 'SS',
@@ -155,7 +158,7 @@ type BusinessLand {
   Omit date for current geometries. The earliest date is 01/01/2015.
   """
   parcelGeometries(
-    group: String! @validateVariable(pattern: "^[A-Z]{2}\\d{0,4}$")
+    group: String @validateVariable(pattern: "^[A-Z]{2}\\d{0,4}$")
     date: Date
   ): GeoJSON @wip
 

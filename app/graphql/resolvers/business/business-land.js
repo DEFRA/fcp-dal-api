@@ -104,7 +104,7 @@ export const BusinessLand = {
     auditTrail?.recordEntity(info, {
       entity: 'parcel-geometry-list',
       action: 'read',
-      entityid: `${sbi}-${group}`
+      entityid: group ? `${sbi}-${group}` : sbi
     })
     if (date) {
       validateDateInput(date)

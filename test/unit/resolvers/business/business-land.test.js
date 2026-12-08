@@ -338,6 +338,15 @@ describe('BusinessLand', () => {
       ).toHaveBeenCalledWith('mockId', { group: 'SX43', date: undefined })
     })
 
+    it('parcelGeometries fetches all parcels when group is omitted', async () => {
+      const result = await BusinessLand.parcelGeometries(mockBusiness, {}, { dataSources })
+
+      expect(result.features).toHaveLength(2)
+      expect(
+        dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId
+      ).toHaveBeenCalledWith('mockId', { group: undefined, date: undefined })
+    })
+
     it('parcelGeometries returns an empty FeatureCollection when upstream has none', async () => {
       dataSources.ruralPaymentsBusiness.getParcelGeometriesByOrganisationId.mockResolvedValueOnce(
         {}
