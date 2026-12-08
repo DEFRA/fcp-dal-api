@@ -6,11 +6,27 @@ import { postPutHeaders } from '../../utils/headers.js'
 import { getSearchOffsetAndLimit } from '../../utils/pagination.js'
 import { RuralPayments, SELF_SERVICE_PORTAL_MODULE } from './RuralPayments.js'
 
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+]
+
 export const formatDateDDMMMYY = (date) => {
-  // Convert date to 'DD-MMM-YY, e.g. 19-Jul-20
-  const day = date.toLocaleString('en-US', { day: '2-digit' }) // 01
-  const month = date.toLocaleString('en-US', { month: 'short' }) // "Sep"
-  const year = date.toLocaleString('en-US', { year: '2-digit' }) // "25"
+  // Convert date to 'DD-MMM-YY', e.g. 19-Jul-20. Built by hand rather than with toLocaleString, as
+  // newer ICU versions (Node 26+) format a lone 2-digit year as "’20", which Rural Payments rejects
+  const day = String(date.getDate()).padStart(2, '0')
+  const month = SHORT_MONTHS[date.getMonth()]
+  const year = String(date.getFullYear() % 100).padStart(2, '0')
   return `${day}-${month}-${year}`
 }
 

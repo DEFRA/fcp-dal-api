@@ -365,6 +365,21 @@ To try it locally, set `DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING` in your `.env` file a
 dummy CRN in the `x-forwarded-authorization` header. The token only needs to decode; it can be unsigned or signed with
 any key.
 
+### Protected customer CRNs
+
+Some customer accounts must not be locked, unlocked or deactivated through the DAL to avoid an account being accidentally deactivated in our test environments. Their CRNs are set in the
+`CUSTOMER_PROTECTED_CRNS` secret, as a comma separated list:
+
+```bash
+CUSTOMER_PROTECTED_CRNS=9100000001,9100000002
+```
+
+When the `crn` in the input of `updateLockCustomer`, `updateUnlockCustomer` or `updateDeactivateCustomer` is in the list,
+the mutation fails with a `FORBIDDEN` error. Nothing is sent to Rural Payments. The attempt is still recorded in the
+audit trail, with the CRN and the action that was requested.
+
+The setting is optional. When it is unset or empty, no CRNs are protected. Spaces around each CRN are ignored.
+
 ## Development helpers
 
 ### Logging

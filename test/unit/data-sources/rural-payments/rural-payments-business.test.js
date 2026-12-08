@@ -425,6 +425,14 @@ describe('Rural Payments Business', () => {
       const response = formatDateDDMMMYY(date)
       expect(response).toEqual('19-Sep-24')
     })
+
+    test.each([
+      ['2024-01-05T12:00:00', '05-Jan-24'],
+      ['2000-12-31T12:00:00', '31-Dec-00'],
+      ['2009-07-01T12:00:00', '01-Jul-09']
+    ])('formats %s as %s, zero-padding the day and year', (input, expected) => {
+      expect(formatDateDDMMMYY(new Date(input))).toEqual(expected)
+    })
   })
 
   describe('lockOrganisation', () => {

@@ -1166,4 +1166,74 @@ describe('Customer Mutations', () => {
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', 'crn')
     })
   })
+
+  describe.each([
+    ['updateLockCustomer', 'lockPerson', 'locked'],
+    ['updateUnlockCustomer', 'unlockPerson', 'unlocked'],
+    ['updateDeactivateCustomer', 'deactivatePerson', 'deactivated']
+  ])('%s with protected CRNs', (mutationName, dataSourceMethod, auditAction) => {
+    const protectedCrnsKey = 'customer.protectedCrns'
+    let originalProtectedCrns
+
+    beforeEach(() => {
+      originalProtectedCrns = config.get(protectedCrnsKey)
+      config.set(protectedCrnsKey, '9100000001, 9100000002')
+    })
+
+    afterEach(() => {
+      config.set(protectedCrnsKey, originalProtectedCrns)
+    })
+
+    const info = { path: { key: mutationName } }
+
+    const run = (crn, auditTrail) =>
+      Mutation[mutationName](
+        null,
+        { input: { crn, reason: 'my reason', note: 'my note' } },
+        { dataSources: mockDataSources, auditTrail },
+        info
+      )
+
+    test('throws Forbidden and does not call Rural Payments for a protected CRN', async () => {
+      await expect(run('9100000002')).rejects.toMatchObject({
+        extensions: { code: 'FORBIDDEN' }
+      })
+      expect(mockDataSources.mongoCustomer.findPersonIdByCRN).not.toHaveBeenCalled()
+      expect(mockDataSources.ruralPaymentsCustomer[dataSourceMethod]).not.toHaveBeenCalled()
+    })
+
+    test('still audits the attempt for a protected CRN', async () => {
+      const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
+
+      await expect(run('9100000002', auditTrail)).rejects.toThrow()
+
+      expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', '9100000002')
+      expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
+        entity: 'person',
+        action: auditAction,
+        entityid: '9100000002'
+      })
+    })
+
+    test('proceeds for a CRN that is not protected', async () => {
+      mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('personId')
+
+      await run('9100000003')
+
+      expect(mockDataSources.ruralPaymentsCustomer[dataSourceMethod]).toHaveBeenCalledWith(
+        'personId',
+        'my reason',
+        'my note'
+      )
+    })
+
+    test('proceeds when no protected CRNs are configured', async () => {
+      config.set(protectedCrnsKey, null)
+      mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('personId')
+
+      await run('9100000002')
+
+      expect(mockDataSources.ruralPaymentsCustomer[dataSourceMethod]).toHaveBeenCalled()
+    })
+  })
 })

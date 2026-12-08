@@ -1,6 +1,7 @@
 import nock from 'nock'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../app/config.js'
+import { formatDateDDMMMYY } from '../../app/data-sources/rural-payments/RuralPaymentsBusiness.js'
 import { mockOrganisationSearch, signDefraIdToken } from './helpers.js'
 import { makeTestQuery } from './makeTestQuery.js'
 
@@ -833,11 +834,7 @@ describe('Query.business internal', () => {
     setupNock(internalKitsGateway, { email: 'test@defra.gov.uk' })
     setupAnnotatedFieldsNock(internalKitsGateway, 'test@defra.gov.uk')
 
-    const currentDate = new Date()
-    const day = currentDate.toLocaleString('en-US', { day: '2-digit' }) // 01
-    const month = currentDate.toLocaleString('en-US', { month: 'short' }) // "Sep"
-    const year = currentDate.toLocaleString('en-US', { year: '2-digit' }) // "25"
-    const formattedDate = `${day}-${month}-${year}`
+    const formattedDate = formatDateDDMMMYY(new Date())
 
     internalKitsGateway
       .get(`/lms/organisation/organisationId/parcels/historic/${formattedDate}`)
