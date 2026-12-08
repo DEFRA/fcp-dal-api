@@ -42,6 +42,12 @@ updates:
 
     versioning-strategy: increase
 
+    # Put a version bump token in the commit message, which becomes the squash
+    # commit on main (required by the version-bump-check workflow)
+    commit-message:
+      prefix: '#patch build(deps)'
+      prefix-development: '#patch build(deps-dev)'
+
     allow:
       # Include direct package.json updates
       - dependency-type: direct
@@ -49,6 +55,10 @@ updates:
   # Update GitHub Actions
   - package-ecosystem: github-actions
     directory: /
+
+    # See the npm entry above
+    commit-message:
+      prefix: '#patch build(deps)'
 
     # Schedule run every Monday, local time
     schedule:
