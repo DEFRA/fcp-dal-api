@@ -1,5 +1,15 @@
 import nock from 'nock'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi
+} from 'vitest'
 import { CRN_MISMATCH_MESSAGE } from '../../app/auth/defra-id.js'
 import { config } from '../../app/config.js'
 import { db } from '../../app/mongo.js'
@@ -305,7 +315,14 @@ describe('Query.customer', () => {
   test("refuses an external user another customer's CRN even when its personId is cached", async () => {
     // arrange: a cache hit never reaches the data source, so only the check before the cache read
     // can refuse it. Network access is disabled and nothing is nocked, so a call to KITS would fail
-    await db.collection('customers').insertOne({ _id: customerCrn, personId: 'cachedPersonId' })
+    // The test DB is shared per worker, so an earlier test may already have cached this CRN
+    const customers = db.collection('customers')
+    await customers.replaceOne(
+      { _id: customerCrn },
+      { personId: 'cachedPersonId' },
+      { upsert: true }
+    )
+    onTestFinished(() => customers.deleteOne({ _id: customerCrn }))
 
     // act
     const result = await makeTestQuery(
