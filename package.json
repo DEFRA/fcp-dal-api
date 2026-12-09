@@ -70,7 +70,7 @@
     "@graphql-inspector/cli": "7.0.10",
     "@vitest/coverage-v8": "4.1.12",
     "dotenv": "17.2.3",
-    "eslint": "8.57.1",
+    "eslint": "10.16.0",
     "eslint-plugin-import": "2.31.0",
     "fcp-sfd-core": "github:DEFRA/fcp-sfd-core#95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939",
     "graphql-request": "7.4.0",
