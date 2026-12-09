@@ -85,7 +85,7 @@ describe('defraIdContext', () => {
     })
   })
 
-  describe('assertCrn', () => {
+  describe('assertCrnMatchesToken', () => {
     const externalUserCrn = '11111111'
     const anotherUsersCrn = '22222222'
 
@@ -98,31 +98,33 @@ describe('defraIdContext', () => {
     test('allows the crn in the token', async () => {
       const ctx = await contextFor({ contactId: externalUserCrn })
 
-      expect(() => ctx.assertCrn(externalUserCrn)).not.toThrow()
+      expect(() => ctx.assertCrnMatchesToken(externalUserCrn)).not.toThrow()
     })
 
     test('allows the crn in the token when given as a number', async () => {
       const ctx = await contextFor({ contactId: externalUserCrn })
 
-      expect(() => ctx.assertCrn(Number(externalUserCrn))).not.toThrow()
+      expect(() => ctx.assertCrnMatchesToken(Number(externalUserCrn))).not.toThrow()
     })
 
     test('allows the crn in the token when it was issued as a number', async () => {
       const ctx = await contextFor({ contactId: Number(externalUserCrn) })
 
-      expect(() => ctx.assertCrn(externalUserCrn)).not.toThrow()
+      expect(() => ctx.assertCrnMatchesToken(externalUserCrn)).not.toThrow()
     })
 
     test('throws Forbidden for any other crn', async () => {
       const ctx = await contextFor({ contactId: externalUserCrn })
 
-      expect(() => ctx.assertCrn(anotherUsersCrn)).toThrow(new Forbidden(CRN_MISMATCH_MESSAGE))
+      expect(() => ctx.assertCrnMatchesToken(anotherUsersCrn)).toThrow(
+        new Forbidden(CRN_MISMATCH_MESSAGE)
+      )
     })
 
     test('throws BadRequest when the token does not contain crn', async () => {
       const ctx = await contextFor({})
 
-      expect(() => ctx.assertCrn(externalUserCrn)).toThrow(
+      expect(() => ctx.assertCrnMatchesToken(externalUserCrn)).toThrow(
         new BadRequest('Defra ID token does not contain crn')
       )
     })

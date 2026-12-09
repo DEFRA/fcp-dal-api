@@ -237,7 +237,7 @@ async function updateDeactivateCustomerResolver(
 async function updateCustomerAuthenticationQuestionsResolver(
   _,
   { input: { crn, memorableDate, memorableEvent, memorableLocation } },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, auditTrail },
   info
 ) {
   auditTrail?.recordAccount(info, 'crn', crn)

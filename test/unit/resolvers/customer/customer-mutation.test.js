@@ -1076,13 +1076,17 @@ describe('Customer Mutations', () => {
       auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     })
 
-    const updateAuthenticationQuestions = (input, defraIdContext) =>
-      Mutation.updateCustomerAuthenticationQuestions(
+    // As in app/graphql/context.js, the Defra ID context is on both the GraphQL context and the
+    // RuralPaymentsCustomer data source
+    const updateAuthenticationQuestions = (input, defraIdContext) => {
+      mockDataSources.ruralPaymentsCustomer.defraIdContext = defraIdContext
+      return Mutation.updateCustomerAuthenticationQuestions(
         null,
         { input },
         { dataSources: mockDataSources, auditTrail, defraIdContext },
         info
       )
+    }
 
     test('saves the answers for the crn and returns the customer', async () => {
       // arrange

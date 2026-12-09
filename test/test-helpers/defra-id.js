@@ -5,7 +5,7 @@ import { Forbidden } from '../../app/errors/graphql.js'
 // contactId is ownCrn, without needing a signed token
 export const fakeDefraIdContext = (ownCrn) => ({
   crn: () => ownCrn,
-  assertCrn: (crn) => {
+  assertCrnMatchesToken: (crn) => {
     if (`${crn}` !== ownCrn) {
       throw new Forbidden(CRN_MISMATCH_MESSAGE)
     }

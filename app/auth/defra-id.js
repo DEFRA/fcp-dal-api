@@ -72,7 +72,7 @@ function extractOrgIdFromDefraIdToken(sbi, payload) {
  * @param {{ traceId: string, jwksDataSource?: DefraIdJWKS }} options
  * @returns {Promise<{
  *   crn: () => string,
- *   assertCrn: (crn: string | number) => void,
+ *   assertCrnMatchesToken: (crn: string | number) => void,
  *   orgId: (sbi: string) => string
  * } | undefined>}
  */
@@ -106,7 +106,7 @@ export const defraIdContext = async (authContext, { traceId, jwksDataSource = de
     },
     // An external user may only access their own customer record: throws Forbidden for any CRN
     // other than the one in their token
-    assertCrn: (crn) => {
+    assertCrnMatchesToken: (crn) => {
       if (`${crn}` !== extractCrnFromDefraIdToken(tokenPayload)) {
         throw new Forbidden(CRN_MISMATCH_MESSAGE)
       }

@@ -1,8 +1,13 @@
 import nock from 'nock'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { CRN_MISMATCH_MESSAGE } from '../../app/auth/defra-id.js'
 import { config } from '../../app/config.js'
+import { db } from '../../app/mongo.js'
 import { mockPersonSearch, signDefraIdToken } from './helpers.js'
 import { makeTestQuery } from './makeTestQuery.js'
+
+const customerCrn = '9234567890'
+const otherCustomerCrn = '9111111111'
 
 describe('Query.customer', () => {
   let configMockPath
@@ -33,7 +38,7 @@ describe('Query.customer', () => {
 
   const query = `#graphql
     query CustomerTest {
-      customer(crn: "9234567890") {
+      customer(crn: "${customerCrn}") {
         crn
         personId
         authenticationQuestions {
@@ -82,7 +87,7 @@ describe('Query.customer', () => {
       }
     })
 
-    v1.get('/external-auth/security-answers/9234567890').reply(200, {
+    v1.get(`/external-auth/security-answers/${customerCrn}`).reply(200, {
       memorableDate: 'memorableDate',
       memorableEvent: 'memorableEvent',
       memorableLocation: 'memorableLocation',
@@ -106,7 +111,7 @@ describe('Query.customer', () => {
           firstName: 'firstName',
           lastName: 'lastName',
           role: 'role',
-          customerReference: '9234567890',
+          customerReference: customerCrn,
           privileges: []
         }
       ]
@@ -138,7 +143,7 @@ describe('Query.customer', () => {
     expect(result).toEqual({
       data: {
         customer: {
-          crn: '9234567890',
+          crn: customerCrn,
           personId: 'personId',
           authenticationQuestions: {
             memorableDate: 'memorableDate',
@@ -193,7 +198,7 @@ describe('Query.customer', () => {
       }
     })
 
-    v1.get('/external-auth/security-answers/9234567890').reply(200, {
+    v1.get(`/external-auth/security-answers/${customerCrn}`).reply(200, {
       memorableDate: 'memorableDate',
       memorableEvent: 'memorableEvent',
       memorableLocation: 'memorableLocation',
@@ -217,7 +222,7 @@ describe('Query.customer', () => {
           firstName: 'firstName',
           lastName: 'lastName',
           role: 'role',
-          customerReference: '9234567890',
+          customerReference: customerCrn,
           privileges: []
         }
       ]
@@ -245,13 +250,13 @@ describe('Query.customer', () => {
     })
 
     const result = await makeTestQuery(query, {
-      'x-forwarded-authorization': signDefraIdToken({ contactId: '9234567890' })
+      'x-forwarded-authorization': signDefraIdToken({ contactId: customerCrn })
     })
 
     expect(result).toEqual({
       data: {
         customer: {
-          crn: '9234567890',
+          crn: customerCrn,
           personId: 'personId',
           authenticationQuestions: {
             memorableDate: 'memorableDate',
@@ -297,12 +302,39 @@ describe('Query.customer', () => {
     })
   })
 
+  test("refuses an external user another customer's CRN even when its personId is cached", async () => {
+    // arrange: a cache hit never reaches the data source, so only the check before the cache read
+    // can refuse it. Network access is disabled and nothing is nocked, so a call to KITS would fail
+    await db.collection('customers').insertOne({ _id: customerCrn, personId: 'cachedPersonId' })
+
+    // act
+    const result = await makeTestQuery(
+      `#graphql
+        query Customer {
+          customer(crn: "${customerCrn}") {
+            crn
+            personId
+          }
+        }
+      `,
+      { 'x-forwarded-authorization': signDefraIdToken({ contactId: otherCustomerCrn }) }
+    )
+
+    // assert
+    expect(result.data.customer).toBeNull()
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0]).toMatchObject({
+      message: CRN_MISMATCH_MESSAGE,
+      extensions: { code: 'FORBIDDEN', http: { status: 403 } }
+    })
+  })
+
   test('unauthenticated', async () => {
     configMockPath['auth.disabled'] = false
     const result = await makeTestQuery(
       `#graphql
         query Customer {
-          customer(crn: "9234567890") {
+          customer(crn: "${customerCrn}") {
             crn
           }
         }

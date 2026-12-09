@@ -126,7 +126,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     // An external user (one with a Defra ID token) may only look up their own CRN. Checked on
     // either gateway route: the DAL service account can take over routing for an external request
     // (sending it internally), but the end user is still external
-    this.defraIdContext?.assertCrn(crn)
+    this.defraIdContext?.assertCrnMatchesToken(crn)
     if (this.isExternalRoute()) {
       // The external route implies a Defra ID token, so a missing context is never expected. Refuse
       // rather than skip the check above: the external gateway always returns the person behind the
@@ -271,7 +271,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
   }
 
   async getAuthenticateAnswersByCRN(crn) {
-    this.defraIdContext?.assertCrn(crn) // external users may only access their own CRN
+    this.defraIdContext?.assertCrnMatchesToken(crn) // external users may only access their own CRN
     const response = await this.get(`external-auth/security-answers/${crn}`)
     if (response.status === StatusCodes.NO_CONTENT) {
       return null
@@ -294,7 +294,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * the CRN.
    */
   async saveAuthenticateAnswersByCRN(crn, { memorableDate, memorableEvent, memorableLocation }) {
-    this.defraIdContext?.assertCrn(crn) // external users may only access their own CRN
+    this.defraIdContext?.assertCrnMatchesToken(crn) // external users may only access their own CRN
     await this.post(`external-auth/security-answers/${crn}`, {
       // upstream only accepts strings, so a cleared answer is omitted rather than sent as null
       body: JSON.stringify({

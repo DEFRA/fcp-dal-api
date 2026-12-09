@@ -42,7 +42,7 @@ export const retrievePersonIdByCRN = async (crn, { mongoCustomer, ruralPaymentsC
   // A request with a Defra ID token may only look up the token's own CRN. This must happen before
   // the Mongo cache is read: a cache hit never reaches the data source, so it would otherwise hand
   // back another customer's personId
-  ruralPaymentsCustomer.defraIdContext?.assertCrn(crn)
+  ruralPaymentsCustomer.defraIdContext?.assertCrnMatchesToken(crn)
 
   try {
     return (
