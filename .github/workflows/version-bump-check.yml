@@ -1,0 +1,108 @@
+name: Version bump check
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# Only one run per PR at a time. A new push cancels the run in progress, so the
+# result always reflects the latest commits, and two runs can't both miss the
+# existing comment and post a duplicate.
+concurrency:
+  group: version-bump-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check-version-bump-token:
+    # Branch protection matches on this name; keep it in step if it changes
+    name: PR title has version bump token
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the PR title for a version bump token
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Passed via env, not interpolated into the script, as the title is user input
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+
+          # Prints the highest token in $1, mirroring anothrNick/github-tag-action:
+          # #major > #minor > #patch. Prints nothing if there isn't one.
+          highestToken() {
+            local token
+            for token in '#major' '#minor' '#patch'; do
+              if [[ "$1" == *"$token"* ]]; then
+                echo "$token"
+                return 0
+              fi
+            done
+          }
+
+          # The squash commit on main is the PR title followed by the commit
+          # messages, and the tag action reads all of it. The title is meant to
+          # decide the bump, so fail if a commit message would raise it.
+          commits="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits" --jq '.[].commit.message')"
+          titleToken="$(highestToken "$PR_TITLE")"
+          bumpToken="$(highestToken "${PR_TITLE}"$'\n'"${commits}")"
+
+          if [[ -z "$titleToken" ]]; then
+            # Suggest the current title with a token added.
+            example="${PR_TITLE//\`/} #patch"
+            msg=":x: The PR title doesn't contain \`#major\`, \`#minor\` or \`#patch\`. Edit the title to add one, e.g. \`${example}\`."
+            ok=false
+          elif [[ "$bumpToken" != "$titleToken" ]]; then
+            msg=":x: The PR title has \`${titleToken}\`, but a commit message has \`${bumpToken}\`. Commit messages are included in the squash commit, so the release would be **${bumpToken#\#}**. Either change the title to \`${bumpToken}\`, or reword the commit to remove it (\`git rebase -i origin/main\`, mark it \`reword\`, then \`git push --force-with-lease\`)."
+            ok=false
+          else
+            msg=":white_check_mark: Version bump on merge: **${titleToken#\#}**"
+            ok=true
+          fi
+
+          # Pass the result to later steps as step outputs:
+          #   ok   - true/false, read by the final step to pass or fail the job
+          #   body - the PR comment (multi-line, so uses the <<EOF heredoc form).
+          #          The hidden HTML marker lets find-comment locate and update
+          #          this workflow's existing comment instead of posting a new one.
+          {
+            echo "ok=${ok}"
+            echo "body<<EOF"
+            echo "<!-- version-bump-check -->"
+            echo "$msg"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+      # PRs from forks get a read-only token, so commenting fails there. Don't let
+      # that fail the check; the result is still in the job summary.
+      - name: Find existing comment
+        id: find
+        continue-on-error: true
+        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
+        with:
+          issue-number: ${{ github.event.pull_request.number }}
+          comment-author: 'github-actions[bot]'
+          body-includes: '<!-- version-bump-check -->'
+
+      - name: Create or update comment
+        continue-on-error: true
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4
+        with:
+          token: ${{ github.token }}
+          issue-number: ${{ github.event.pull_request.number }}
+          comment-id: ${{ steps.find.outputs.comment-id }}
+          edit-mode: replace
+          body: ${{ steps.check.outputs.body }}
+
+      - name: Fail if no valid bump token
+        if: steps.check.outputs.ok != 'true'
+        run: |
+          echo "::error::Missing or invalid version bump token (see PR comment or job summary)."
+          exit 1
