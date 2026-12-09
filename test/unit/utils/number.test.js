@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convertSquareMetersToHectares } from '../../../app/utils/numbers'
+import { convertSquareMetersToHectares } from '../../../app/utils/numbers.js'
 
 describe('#convertSquareMetersToHectares', () => {
   it('should convert square meters to hectares', () => {

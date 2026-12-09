@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters'
 import { Headers as UndiciHeaders } from 'undici'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters.js'
 
 const params = new URLSearchParams([
   ['p1', 'v1'],

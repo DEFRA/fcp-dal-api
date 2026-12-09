@@ -3,7 +3,8 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "target": "es2023",
-    "checkJs": false,
+    "checkJs": true,
+    "strict": false,
     "skipLibCheck": true
   },
   "include": ["app", "scripts", "test"]
