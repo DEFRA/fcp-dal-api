@@ -1,6 +1,6 @@
 extend type Business {
   payments(fromDate: Date, toDate: Date, userIP: String!): BusinessPayments
-    @auth(requires: [CONSOLIDATED_VIEW])
+    @auth(requires: [CONSOLIDATED_VIEW], userType: [INTERNAL])
 }
 
 type BusinessPayments {

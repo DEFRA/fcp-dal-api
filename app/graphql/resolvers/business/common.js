@@ -203,6 +203,31 @@ async function fetchAndCacheFrnBySbi(sbi, { dataSources, defraIdContext }) {
   return frn
 }
 
+/**
+ * Resolves the FRN for an SBI: from the Mongo cache, otherwise from Rural Payments (organisation
+ * fetch via the orgId), writing the result back to the cache.
+ *
+ * Access control: the cache is keyed by SBI alone and shared by every caller. External (Defra ID)
+ * callers are checked against their token before the cache is read. Internal users and service
+ * accounts are NOT checked here: on a cache hit, no Rural Payments call is made with the caller's
+ * identity, so Rural Payments never gets to refuse access. Fields that use the FRN must therefore
+ * either:
+ * - make their own Rural Payments call with the caller's identity, so Rural Payments can refuse
+ *   access (e.g. `bankAccounts`, the bank-details mutations), or
+ * - only be open to callers who may see any business, as `payments` is (CONSOLIDATED_VIEW,
+ *   INTERNAL only, and every CONSOLIDATED_VIEW user can access all businesses).
+ * Check that a new FRN-based field falls into one of these before using this function.
+ *
+ * @param {string} sbi the business's SBI
+ * @param {object} context
+ * @param {object} context.dataSources the request's data sources (`mongoBusiness` and
+ *   `ruralPaymentsBusiness` are used)
+ * @param {{ orgId: (sbi: string) => string } | undefined} context.defraIdContext the Defra ID
+ *   context, only present for externally authenticated requests
+ * @returns {Promise<string>} the FRN
+ * @throws {BadRequest} if the request is external and the SBI is not in the caller's token
+ * @throws {NotFound} if the organisation has no FRN in Rural Payments
+ */
 export async function retrieveFrnBySbi(sbi, { dataSources, defraIdContext }) {
   if (defraIdContext) {
     defraIdContext.orgId(sbi) // throws unless the SBI is in the caller's token
