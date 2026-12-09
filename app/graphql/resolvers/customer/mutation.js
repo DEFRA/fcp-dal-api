@@ -1,6 +1,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { config } from '../../../config.js'
-import { BadRequest, Unauthorized } from '../../../errors/graphql.js'
+import { BadRequest, Forbidden, Unauthorized } from '../../../errors/graphql.js'
 import { booleanise } from '../../../transformers/common.js'
 import { transformCustomerUpdateInputToPersonUpdate } from '../../../transformers/rural-payments/customer.js'
 import { retrievePersonIdByCRN, upsertPersonIdByCRN } from './common.js'
