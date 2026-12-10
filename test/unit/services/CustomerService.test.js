@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CRN_MISMATCH_MESSAGE } from '../../../../app/auth/defra-id.js'
-import { Forbidden } from '../../../../app/errors/graphql.js'
-import { retrievePersonIdByCRN } from '../../../../app/graphql/resolvers/customer/common.js'
-import { fakeDefraIdContext } from '../../../test-helpers/defra-id.js'
+import { CRN_MISMATCH_MESSAGE } from '../../../app/auth/defra-id.js'
+import { Forbidden } from '../../../app/errors/graphql.js'
+import { CustomerService } from '../../../app/services/CustomerService.js'
+import { fakeDefraIdContext } from '../../test-helpers/defra-id.js'
 
-describe('retrievePersonIdByCRN', () => {
+describe('CustomerService.retrievePersonIdByCRN', () => {
   let dataSources
+  let defraIdContext
+
+  const retrievePersonIdByCRN = (crn) =>
+    new CustomerService({ dataSources, defraIdContext }).retrievePersonIdByCRN(crn)
 
   beforeEach(() => {
+    defraIdContext = undefined
     dataSources = {
       ruralPaymentsCustomer: {
         getPersonIdByCRN: vi.fn(),
@@ -24,7 +29,7 @@ describe('retrievePersonIdByCRN', () => {
     dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('mongoPersonId')
 
     const crn = '9234567890'
-    const result = await retrievePersonIdByCRN(crn, dataSources)
+    const result = await retrievePersonIdByCRN(crn)
 
     expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(crn)
     expect(result).toBe('mongoPersonId')
@@ -37,7 +42,7 @@ describe('retrievePersonIdByCRN', () => {
     dataSources.mongoCustomer.upsertPersonIdByCRN.mockResolvedValue(undefined)
     dataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue(personId)
 
-    const result = await retrievePersonIdByCRN(crn, dataSources)
+    const result = await retrievePersonIdByCRN(crn)
 
     expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(crn)
     expect(dataSources.mongoCustomer.upsertPersonIdByCRN).toHaveBeenCalledWith(crn, personId)
@@ -52,7 +57,7 @@ describe('retrievePersonIdByCRN', () => {
     dataSources.mongoCustomer.findPersonIdByCRN.mockRejectedValue(mongoError)
     dataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue(personId)
 
-    const result = await retrievePersonIdByCRN(crn, dataSources)
+    const result = await retrievePersonIdByCRN(crn)
 
     expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(crn)
     expect(dataSources.ruralPaymentsCustomer.logger.warn).toHaveBeenCalledWith(
@@ -74,7 +79,7 @@ describe('retrievePersonIdByCRN', () => {
     dataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue(personId)
     dataSources.mongoCustomer.upsertPersonIdByCRN.mockRejectedValue(mongoError)
 
-    const result = await retrievePersonIdByCRN(crn, dataSources)
+    const result = await retrievePersonIdByCRN(crn)
 
     expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(crn)
     expect(dataSources.mongoCustomer.upsertPersonIdByCRN).toHaveBeenCalledWith(crn, personId)
@@ -87,14 +92,14 @@ describe('retrievePersonIdByCRN', () => {
     const otherCustomerCrn = '9111111111'
 
     beforeEach(() => {
-      dataSources.ruralPaymentsCustomer.defraIdContext = fakeDefraIdContext(externalUserCrn)
+      defraIdContext = fakeDefraIdContext(externalUserCrn)
     })
 
     it('rejects another CRN before reading the Mongo cache', async () => {
       // A cached personId would otherwise be returned without reaching the data source's own check
       dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('otherPersonId')
 
-      await expect(retrievePersonIdByCRN(otherCustomerCrn, dataSources)).rejects.toEqual(
+      await expect(retrievePersonIdByCRN(otherCustomerCrn)).rejects.toEqual(
         new Forbidden(CRN_MISMATCH_MESSAGE)
       )
 
@@ -105,9 +110,7 @@ describe('retrievePersonIdByCRN', () => {
     it('returns the cached personId for the external user CRN', async () => {
       dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('mongoPersonId')
 
-      await expect(retrievePersonIdByCRN(externalUserCrn, dataSources)).resolves.toBe(
-        'mongoPersonId'
-      )
+      await expect(retrievePersonIdByCRN(externalUserCrn)).resolves.toBe('mongoPersonId')
     })
 
     it('falls back to return personId from upstream request when not found in Mongo', async () => {
@@ -116,7 +119,7 @@ describe('retrievePersonIdByCRN', () => {
       dataSources.mongoCustomer.upsertPersonIdByCRN.mockResolvedValue(undefined)
       dataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue(personId)
 
-      await expect(retrievePersonIdByCRN(externalUserCrn, dataSources)).resolves.toBe(personId)
+      await expect(retrievePersonIdByCRN(externalUserCrn)).resolves.toBe(personId)
 
       expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(externalUserCrn)
       expect(dataSources.ruralPaymentsCustomer.getPersonIdByCRN).toHaveBeenCalledWith(

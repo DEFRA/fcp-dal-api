@@ -1,24 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Permissions } from '../../../../app/data-sources/static/permissions.js'
+import { BusinessService } from '../../../../app/services/BusinessService.js'
 import { transformBusinessDetailsToOrgDetailsCreate } from '../../../../app/transformers/rural-payments/business.js'
 
 const mockBusinessCommonModule = {
   businessDetailsUpdateResolver: vi.fn(),
   businessAdditionalDetailsUpdateResolver: vi.fn(),
   businessAllFieldsUpdateResolver: vi.fn(),
-  retrieveOrgIdBySbi: vi.fn(),
   businessLockResolver: vi.fn(),
   businessUnlockResolver: vi.fn(),
   businessReactivateResolver: vi.fn(),
   businessDeactivateResolver: vi.fn(),
-  retrieveFrnBySbi: vi.fn(),
   validatePhoneHasNumber: vi.fn()
 }
-const mockCustomerCommonModule = {
-  retrievePersonIdByCRN: vi.fn()
+const mockServices = {
+  business: { retrieveOrgIdBySbi: vi.fn(), retrieveFrnBySbi: vi.fn() },
+  customer: { retrievePersonIdByCRN: vi.fn() }
 }
 vi.doMock('../../../../app/graphql/resolvers/business/common.js', () => mockBusinessCommonModule)
-vi.doMock('../../../../app/graphql/resolvers/customer/common.js', () => mockCustomerCommonModule)
 const { Mutation, UpdateBusinessResponse } =
   await import('../../../../app/graphql/resolvers/business/mutation.js')
 
@@ -151,7 +150,7 @@ describe('Business Mutation UpdateBusinessResponse', () => {
   })
 
   it('updateBusinessName returns true when updateBusinessBySBI returns a response', async () => {
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('123')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('123')
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       some: 'response'
     })
@@ -159,10 +158,10 @@ describe('Business Mutation UpdateBusinessResponse', () => {
     const result = await UpdateBusinessResponse.business(
       { business: { sbi: '123' } },
       {},
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('123', { dataSources })
+    expect(mockServices.business.retrieveOrgIdBySbi).toHaveBeenCalledWith('123')
     expect(result).toEqual({
       land: {
         sbi: '123'
@@ -194,7 +193,7 @@ describe('Business Mutation createBusiness', () => {
   })
 
   it('createBusiness returns business details and success', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('personId')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     const mockArgs = {
       input: {
         crn: '123',
@@ -257,12 +256,17 @@ describe('Business Mutation createBusiness', () => {
     dataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue(orgDetails)
 
-    const response = await Mutation.createBusiness({}, mockArgs, { dataSources }, mockInfo)
+    const response = await Mutation.createBusiness(
+      {},
+      mockArgs,
+      { dataSources, services: mockServices },
+      mockInfo
+    )
 
     expect(mockBusinessCommonModule.validatePhoneHasNumber).toHaveBeenCalledWith(
       mockArgs.input.phone
     )
-    expect(mockCustomerCommonModule.retrievePersonIdByCRN).toHaveBeenCalledWith('123', dataSources)
+    expect(mockServices.customer.retrievePersonIdByCRN).toHaveBeenCalledWith('123')
     expect(dataSources.ruralPaymentsBusiness.createOrganisationByPersonId).toHaveBeenCalledWith(
       'personId',
       orgDetailsInput
@@ -373,7 +377,7 @@ describe('Business Mutation createBusiness', () => {
   })
 
   it('records the sbi/organisationId accounts and a created business entity on the audit trail', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('personId')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue({
       sbi: 'sbi',
       id: 'orgId'
@@ -384,7 +388,7 @@ describe('Business Mutation createBusiness', () => {
     await Mutation.createBusiness(
       {},
       { input: { crn: '123', name: 'Acme Farms Ltd' } },
-      { dataSources, auditTrail },
+      { dataSources, services: mockServices, auditTrail },
       info
     )
 
@@ -398,7 +402,7 @@ describe('Business Mutation createBusiness', () => {
   })
 
   it('still records a created business entity, but no accounts, when the organisation creation fails', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('personId')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockRejectedValue(
       new Error('upstream failure')
     )
@@ -409,7 +413,7 @@ describe('Business Mutation createBusiness', () => {
       Mutation.createBusiness(
         {},
         { input: { crn: '123', name: 'Acme Farms Ltd' } },
-        { dataSources, auditTrail },
+        { dataSources, services: mockServices, auditTrail },
         info
       )
     ).rejects.toThrow('upstream failure')
@@ -424,7 +428,7 @@ describe('Business Mutation createBusiness', () => {
   })
 
   it('caches the new organisation orgId and frn against its sbi', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('personId')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue({
       sbi: 'sbi',
       id: 'orgId',
@@ -434,7 +438,7 @@ describe('Business Mutation createBusiness', () => {
     await Mutation.createBusiness(
       {},
       { input: { crn: '123', name: 'Acme Farms Ltd' } },
-      { dataSources },
+      { dataSources, services: mockServices },
       {}
     )
 
@@ -445,7 +449,7 @@ describe('Business Mutation createBusiness', () => {
   })
 
   it('caches nothing when the created organisation has no sbi', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('personId')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue({
       id: 'orgId'
     })
@@ -453,7 +457,7 @@ describe('Business Mutation createBusiness', () => {
     const result = await Mutation.createBusiness(
       {},
       { input: { crn: '123', name: 'Acme Farms Ltd' } },
-      { dataSources },
+      { dataSources, services: mockServices },
       {}
     )
 
@@ -480,8 +484,8 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
   }
 
   beforeEach(() => {
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue(5583781)
-    mockBusinessCommonModule.retrieveFrnBySbi.mockResolvedValue('10014489653')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue(5583781)
+    mockServices.business.retrieveFrnBySbi.mockResolvedValue('10014489653')
     dataSources = {
       ruralPaymentsBusiness: {
         getBankChangeLockedStatus: vi.fn().mockResolvedValue({ locked: false }),
@@ -500,31 +504,33 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
         submitBankChange: vi.fn().mockResolvedValue({})
       }
     }
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue(5020949)
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue(5020949)
   })
 
-  it('passes the defraIdContext to the org id and FRN lookups so external callers are checked against their token', async () => {
-    const defraIdContext = { orgId: vi.fn() }
+  it('checks the SBI against the Defra ID token through the business service', async () => {
+    const defraIdContext = { orgId: vi.fn().mockReturnValue(5583781) }
+    dataSources.mongoBusiness = { getFrnBySbi: vi.fn().mockResolvedValue('10014489653') }
+    const services = {
+      ...mockServices,
+      business: new BusinessService({ dataSources, defraIdContext })
+    }
 
     await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources, defraIdContext }
+      { dataSources, services, defraIdContext }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('810405990', {
-      dataSources,
-      defraIdContext
-    })
-    expect(mockBusinessCommonModule.retrieveFrnBySbi).toHaveBeenCalledWith('810405990', {
-      dataSources,
-      defraIdContext
-    })
+    expect(defraIdContext.orgId).toHaveBeenCalledWith('810405990')
+    expect(dataSources.ruralPaymentsBusiness.getBankChangeLockedStatus).toHaveBeenCalledWith(
+      '5583781',
+      '5020949'
+    )
   })
 
   it("does not continue when the SBI is not in the caller's Defra ID token", async () => {
     const defraIdContext = { orgId: vi.fn() }
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(
       new Error('Defra ID token is not valid for the provided SBI')
     )
 
@@ -532,7 +538,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
       Mutation.createBusinessCustomerBankDetails(
         {},
         { input: baseInput },
-        { dataSources, defraIdContext }
+        { dataSources, services: mockServices, defraIdContext }
       )
     ).rejects.toThrow('Defra ID token is not valid for the provided SBI')
 
@@ -541,7 +547,11 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
   })
 
   it('checks locked and account status before validating', async () => {
-    await Mutation.createBusinessCustomerBankDetails({}, { input: baseInput }, { dataSources })
+    await Mutation.createBusinessCustomerBankDetails(
+      {},
+      { input: baseInput },
+      { dataSources, services: mockServices }
+    )
 
     expect(dataSources.ruralPaymentsBusiness.getBankChangeLockedStatus).toHaveBeenCalledWith(
       '5583781',
@@ -558,7 +568,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -581,7 +591,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -599,17 +609,11 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('810405990', {
-      dataSources,
-      defraIdContext: undefined
-    })
-    expect(mockBusinessCommonModule.retrieveFrnBySbi).toHaveBeenCalledWith('810405990', {
-      dataSources,
-      defraIdContext: undefined
-    })
+    expect(mockServices.business.retrieveOrgIdBySbi).toHaveBeenCalledWith('810405990')
+    expect(mockServices.business.retrieveFrnBySbi).toHaveBeenCalledWith('810405990')
     expect(dataSources.ruralPaymentsBusiness.validateBankChange).toHaveBeenCalledWith(
       expect.objectContaining({
         organisationId: '5583781',
@@ -636,7 +640,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).toHaveBeenCalled()
@@ -649,7 +653,11 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     )
 
     await expect(
-      Mutation.createBusinessCustomerBankDetails({}, { input: baseInput }, { dataSources })
+      Mutation.createBusinessCustomerBankDetails(
+        {},
+        { input: baseInput },
+        { dataSources, services: mockServices }
+      )
     ).rejects.toThrow('Internal Server Error')
 
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
@@ -666,7 +674,11 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
 
     // act / assert
     await expect(
-      Mutation.createBusinessCustomerBankDetails({}, { input: baseInput }, { dataSources })
+      Mutation.createBusinessCustomerBankDetails(
+        {},
+        { input: baseInput },
+        { dataSources, services: mockServices }
+      )
     ).rejects.toThrow('Internal Server Error')
     expect(logger.error).toHaveBeenCalledWith(
       'Unexpected bank change validation status',
@@ -676,19 +688,23 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
   })
 
   it('propagates NotFound when the organisation has no FRN', async () => {
-    mockBusinessCommonModule.retrieveFrnBySbi.mockRejectedValue(
+    mockServices.business.retrieveFrnBySbi.mockRejectedValue(
       new Error('FRN not found for business')
     )
 
     await expect(
-      Mutation.createBusinessCustomerBankDetails({}, { input: baseInput }, { dataSources })
+      Mutation.createBusinessCustomerBankDetails(
+        {},
+        { input: baseInput },
+        { dataSources, services: mockServices }
+      )
     ).rejects.toThrow('FRN not found for business')
 
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
   it('still records the sbi account and an attempted bank-account entity when a lookup fails', async () => {
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = {
       path: { key: 'createBusinessCustomerBankDetails', typename: 'Mutation', prev: undefined }
@@ -698,7 +714,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
       Mutation.createBusinessCustomerBankDetails(
         {},
         { input: baseInput },
-        { dataSources, auditTrail },
+        { dataSources, services: mockServices, auditTrail },
         info
       )
     ).rejects.toThrow('upstream failure')
@@ -727,7 +743,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -747,7 +763,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -768,7 +784,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -787,7 +803,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -806,7 +822,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources, auditTrail },
+      { dataSources, services: mockServices, auditTrail },
       info
     )
 
@@ -839,8 +855,8 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
   }
 
   beforeEach(() => {
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue(5583781)
-    mockBusinessCommonModule.retrieveFrnBySbi.mockResolvedValue('10014489653')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue(5583781)
+    mockServices.business.retrieveFrnBySbi.mockResolvedValue('10014489653')
     dataSources = {
       ruralPaymentsBusiness: {
         getBankChangeLockedStatus: vi.fn().mockResolvedValue({ locked: false }),
@@ -859,31 +875,33 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
         submitBankChange: vi.fn().mockResolvedValue({})
       }
     }
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue(5020949)
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue(5020949)
   })
 
-  it('passes the defraIdContext to the org id and FRN lookups so external callers are checked against their token', async () => {
-    const defraIdContext = { orgId: vi.fn() }
+  it('checks the SBI against the Defra ID token through the business service', async () => {
+    const defraIdContext = { orgId: vi.fn().mockReturnValue(5583781) }
+    dataSources.mongoBusiness = { getFrnBySbi: vi.fn().mockResolvedValue('10014489653') }
+    const services = {
+      ...mockServices,
+      business: new BusinessService({ dataSources, defraIdContext })
+    }
 
     await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources, defraIdContext }
+      { dataSources, services, defraIdContext }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('810405990', {
-      dataSources,
-      defraIdContext
-    })
-    expect(mockBusinessCommonModule.retrieveFrnBySbi).toHaveBeenCalledWith('810405990', {
-      dataSources,
-      defraIdContext
-    })
+    expect(defraIdContext.orgId).toHaveBeenCalledWith('810405990')
+    expect(dataSources.ruralPaymentsBusiness.getBankChangeLockedStatus).toHaveBeenCalledWith(
+      '5583781',
+      '5020949'
+    )
   })
 
   it("does not continue when the SBI is not in the caller's Defra ID token", async () => {
     const defraIdContext = { orgId: vi.fn() }
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(
       new Error('Defra ID token is not valid for the provided SBI')
     )
 
@@ -891,7 +909,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
       Mutation.validateBusinessCustomerBankDetails(
         {},
         { input: baseInput },
-        { dataSources, defraIdContext }
+        { dataSources, services: mockServices, defraIdContext }
       )
     ).rejects.toThrow('Defra ID token is not valid for the provided SBI')
 
@@ -902,7 +920,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(dataSources.ruralPaymentsBusiness.validateBankChange).toHaveBeenCalledWith(
@@ -930,7 +948,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -950,7 +968,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -969,7 +987,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -989,7 +1007,11 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
 
     // act / assert
     await expect(
-      Mutation.validateBusinessCustomerBankDetails({}, { input: baseInput }, { dataSources })
+      Mutation.validateBusinessCustomerBankDetails(
+        {},
+        { input: baseInput },
+        { dataSources, services: mockServices }
+      )
     ).rejects.toThrow('Internal Server Error')
     expect(logger.error).toHaveBeenCalledWith('Unexpected bank change validation status', {
       status: 'UNEXPECTED_STATUS',
@@ -1008,7 +1030,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -1029,7 +1051,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -1045,7 +1067,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -1066,7 +1088,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
     expect(response).toEqual({
@@ -1080,17 +1102,21 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
   })
 
   it('propagates NotFound when the organisation has no FRN', async () => {
-    mockBusinessCommonModule.retrieveFrnBySbi.mockRejectedValue(
+    mockServices.business.retrieveFrnBySbi.mockRejectedValue(
       new Error('FRN not found for business')
     )
 
     await expect(
-      Mutation.validateBusinessCustomerBankDetails({}, { input: baseInput }, { dataSources })
+      Mutation.validateBusinessCustomerBankDetails(
+        {},
+        { input: baseInput },
+        { dataSources, services: mockServices }
+      )
     ).rejects.toThrow('FRN not found for business')
   })
 
   it('still records the sbi account and an attempted bank-account entity when a lookup fails', async () => {
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = {
       path: { key: 'validateBusinessCustomerBankDetails', typename: 'Mutation', prev: undefined }
@@ -1100,7 +1126,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
       Mutation.validateBusinessCustomerBankDetails(
         {},
         { input: baseInput },
-        { dataSources, auditTrail },
+        { dataSources, services: mockServices, auditTrail },
         info
       )
     ).rejects.toThrow('upstream failure')
@@ -1127,7 +1153,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
-      { dataSources, auditTrail },
+      { dataSources, services: mockServices, auditTrail },
       info
     )
 
@@ -1153,9 +1179,10 @@ describe('Business Mutation updateBusinessLockStatus', () => {
   })
 
   it('updateBusinessLock', async () => {
-    await Mutation.updateBusinessLock({}, mockArgs, { dataSources })
+    await Mutation.updateBusinessLock({}, mockArgs, { dataSources, services: mockServices })
     expect(mockBusinessCommonModule.businessLockResolver).toHaveBeenCalledWith({}, mockArgs, {
-      dataSources
+      dataSources,
+      services: mockServices
     })
   })
 })
@@ -1171,9 +1198,10 @@ describe('Business Mutation updateBusinessUnlockStatus', () => {
   })
 
   it('updateBusinessUnlock', async () => {
-    await Mutation.updateBusinessUnlock({}, mockArgs, { dataSources })
+    await Mutation.updateBusinessUnlock({}, mockArgs, { dataSources, services: mockServices })
     expect(mockBusinessCommonModule.businessUnlockResolver).toHaveBeenCalledWith({}, mockArgs, {
-      dataSources
+      dataSources,
+      services: mockServices
     })
   })
 })
@@ -1202,8 +1230,8 @@ const expectedMutateCustomerPermissionsAndRelationshipToBusinessBody = {
 
 describe('Business Mutation addCustomerToBusiness', () => {
   it('transforms permissions to privilege names for the upstream request', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
       ruralPaymentsBusiness: {
         createAuthorisationForOrganisation: vi.fn().mockResolvedValue({ success: true })
@@ -1214,17 +1242,11 @@ describe('Business Mutation addCustomerToBusiness', () => {
     const response = await Mutation.addCustomerToBusiness(
       {},
       { input: mutateCustomerPermissionsAndRelationshipToBusinessInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111', {
-      dataSources,
-      defraIdContext: undefined
-    })
-    expect(mockCustomerCommonModule.retrievePersonIdByCRN).toHaveBeenCalledWith(
-      '9111111100',
-      dataSources
-    )
+    expect(mockServices.business.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111')
+    expect(mockServices.customer.retrievePersonIdByCRN).toHaveBeenCalledWith('9111111100')
     expect(
       dataSources.ruralPaymentsBusiness.createAuthorisationForOrganisation
     ).toHaveBeenCalledWith('org-1', expectedMutateCustomerPermissionsAndRelationshipToBusinessBody)
@@ -1232,8 +1254,8 @@ describe('Business Mutation addCustomerToBusiness', () => {
   })
 
   it('records audit entity and accounts', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
       ruralPaymentsBusiness: {
         createAuthorisationForOrganisation: vi.fn().mockResolvedValue({ success: true })
@@ -1246,7 +1268,7 @@ describe('Business Mutation addCustomerToBusiness', () => {
     await Mutation.addCustomerToBusiness(
       {},
       { input: mutateCustomerPermissionsAndRelationshipToBusinessInput },
-      { dataSources, auditTrail },
+      { dataSources, services: mockServices, auditTrail },
       info
     )
 
@@ -1262,8 +1284,8 @@ describe('Business Mutation addCustomerToBusiness', () => {
   })
 
   it('records audit entity even when organisation lookup fails', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
     const dataSources = {
       ruralPaymentsBusiness: {
         createAuthorisationForOrganisation: vi.fn()
@@ -1277,7 +1299,7 @@ describe('Business Mutation addCustomerToBusiness', () => {
       Mutation.addCustomerToBusiness(
         {},
         { input: mutateCustomerPermissionsAndRelationshipToBusinessInput },
-        { dataSources, auditTrail },
+        { dataSources, services: mockServices, auditTrail },
         info
       )
     ).rejects.toThrow('not found')
@@ -1299,8 +1321,8 @@ describe('Business Mutation addCustomerToBusiness', () => {
 
 describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness', () => {
   it('transforms permissions to privilege names for the upstream request', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
       ruralPaymentsBusiness: {
         updateAuthorisationForPersonOnOrganisation: vi.fn().mockResolvedValue({ success: true })
@@ -1311,17 +1333,11 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
     const response = await Mutation.updateCustomerPermissionsAndRelationshipToBusiness(
       {},
       { input: mutateCustomerPermissionsAndRelationshipToBusinessInput },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111', {
-      dataSources,
-      defraIdContext: undefined
-    })
-    expect(mockCustomerCommonModule.retrievePersonIdByCRN).toHaveBeenCalledWith(
-      '9111111100',
-      dataSources
-    )
+    expect(mockServices.business.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111')
+    expect(mockServices.customer.retrievePersonIdByCRN).toHaveBeenCalledWith('9111111100')
     expect(
       dataSources.ruralPaymentsBusiness.updateAuthorisationForPersonOnOrganisation
     ).toHaveBeenCalledWith(
@@ -1333,8 +1349,8 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
   })
 
   it('records audit entity and accounts', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
       ruralPaymentsBusiness: {
         updateAuthorisationForPersonOnOrganisation: vi.fn().mockResolvedValue({ success: true })
@@ -1353,7 +1369,7 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
     await Mutation.updateCustomerPermissionsAndRelationshipToBusiness(
       {},
       { input: mutateCustomerPermissionsAndRelationshipToBusinessInput },
-      { dataSources, auditTrail },
+      { dataSources, services: mockServices, auditTrail },
       info
     )
 
@@ -1369,8 +1385,8 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
   })
 
   it('records audit entity even when organisation lookup fails', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
     const dataSources = {
       ruralPaymentsBusiness: {
         updateAuthorisationForPersonOnOrganisation: vi.fn()
@@ -1390,7 +1406,7 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
       Mutation.updateCustomerPermissionsAndRelationshipToBusiness(
         {},
         { input: mutateCustomerPermissionsAndRelationshipToBusinessInput },
-        { dataSources, auditTrail },
+        { dataSources, services: mockServices, auditTrail },
         info
       )
     ).rejects.toThrow('not found')
@@ -1412,8 +1428,8 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
 
 describe('Business Mutation deleteCustomerFromBusiness', () => {
   it('sends empty roles and privileges to the update endpoint to unlink the customer', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
       ruralPaymentsBusiness: {
         updateAuthorisationForPersonOnOrganisation: vi.fn().mockResolvedValue({ success: true })
@@ -1424,17 +1440,11 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
     const response = await Mutation.deleteCustomerFromBusiness(
       {},
       { input: { sbi: '811111111', crn: '9111111100' } },
-      { dataSources }
+      { dataSources, services: mockServices }
     )
 
-    expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111', {
-      dataSources,
-      defraIdContext: undefined
-    })
-    expect(mockCustomerCommonModule.retrievePersonIdByCRN).toHaveBeenCalledWith(
-      '9111111100',
-      dataSources
-    )
+    expect(mockServices.business.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111')
+    expect(mockServices.customer.retrievePersonIdByCRN).toHaveBeenCalledWith('9111111100')
     expect(
       dataSources.ruralPaymentsBusiness.updateAuthorisationForPersonOnOrganisation
     ).toHaveBeenCalledWith('org-1', 'person-1', {
@@ -1445,8 +1455,8 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
   })
 
   it('records audit entity and accounts', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
       ruralPaymentsBusiness: {
         updateAuthorisationForPersonOnOrganisation: vi.fn().mockResolvedValue({ success: true })
@@ -1465,7 +1475,7 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
     await Mutation.deleteCustomerFromBusiness(
       {},
       { input: { sbi: '811111111', crn: '9111111100' } },
-      { dataSources, auditTrail },
+      { dataSources, services: mockServices, auditTrail },
       info
     )
 
@@ -1481,8 +1491,8 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
   })
 
   it('records audit entity even when organisation lookup fails', async () => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
-    mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
     const dataSources = {
       ruralPaymentsBusiness: {
         updateAuthorisationForPersonOnOrganisation: vi.fn()
@@ -1502,7 +1512,7 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
       Mutation.deleteCustomerFromBusiness(
         {},
         { input: { sbi: '811111111', crn: '9111111100' } },
-        { dataSources, auditTrail },
+        { dataSources, services: mockServices, auditTrail },
         info
       )
     ).rejects.toThrow('not found')
@@ -1537,11 +1547,12 @@ describe('Business Mutation updateBusinessReactivate', () => {
 
   it('updateBusinessReactivate', async () => {
     // act
-    await Mutation.updateBusinessReactivate({}, mockArgs, { dataSources })
+    await Mutation.updateBusinessReactivate({}, mockArgs, { dataSources, services: mockServices })
 
     // assert
     expect(mockBusinessCommonModule.businessReactivateResolver).toHaveBeenCalledWith({}, mockArgs, {
-      dataSources
+      dataSources,
+      services: mockServices
     })
   })
 })
@@ -1557,10 +1568,11 @@ describe('Business Mutation updateBusinessDeactivate', () => {
   })
 
   it('updateBusinessDeactivate', async () => {
-    await Mutation.updateBusinessDeactivate({}, mockArgs, { dataSources })
+    await Mutation.updateBusinessDeactivate({}, mockArgs, { dataSources, services: mockServices })
 
     expect(mockBusinessCommonModule.businessDeactivateResolver).toHaveBeenCalledWith({}, mockArgs, {
-      dataSources
+      dataSources,
+      services: mockServices
     })
   })
 })
@@ -1588,7 +1600,7 @@ describe('Business Mutation customer permission mutations with a defraIdContext'
   const defraIdContext = { orgId: vi.fn() }
 
   beforeEach(() => {
-    mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('person-1')
+    mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     dataSources = {
       ruralPaymentsBusiness: {
         createAuthorisationForOrganisation: vi.fn().mockResolvedValue({ success: true }),
@@ -1599,16 +1611,17 @@ describe('Business Mutation customer permission mutations with a defraIdContext'
   })
 
   it.each(cases)(
-    '$name passes the defraIdContext to retrieveOrgIdBySbi so external callers are checked against their token',
+    '$name checks the SBI against the Defra ID token through the business service',
     async ({ name, input, upstream }) => {
-      mockBusinessCommonModule.retrieveOrgIdBySbi.mockResolvedValue('org-1')
+      defraIdContext.orgId.mockReturnValue('org-1')
+      const services = {
+        ...mockServices,
+        business: new BusinessService({ dataSources, defraIdContext })
+      }
 
-      await Mutation[name]({}, { input }, { dataSources, defraIdContext })
+      await Mutation[name]({}, { input }, { dataSources, services, defraIdContext })
 
-      expect(mockBusinessCommonModule.retrieveOrgIdBySbi).toHaveBeenCalledWith('811111111', {
-        dataSources,
-        defraIdContext
-      })
+      expect(defraIdContext.orgId).toHaveBeenCalledWith('811111111')
       expect(dataSources.ruralPaymentsBusiness[upstream]).toHaveBeenCalledWith(
         'org-1',
         ...(upstream === 'createAuthorisationForOrganisation' ? [] : ['person-1']),
@@ -1620,13 +1633,13 @@ describe('Business Mutation customer permission mutations with a defraIdContext'
   it.each(cases)(
     "$name does not call upstream when the SBI is not in the caller's Defra ID token",
     async ({ name, input, upstream }) => {
-      mockBusinessCommonModule.retrieveOrgIdBySbi.mockRejectedValue(
+      mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(
         new Error('Defra ID token is not valid for the provided SBI')
       )
 
-      await expect(Mutation[name]({}, { input }, { dataSources, defraIdContext })).rejects.toThrow(
-        'Defra ID token is not valid for the provided SBI'
-      )
+      await expect(
+        Mutation[name]({}, { input }, { dataSources, services: mockServices, defraIdContext })
+      ).rejects.toThrow('Defra ID token is not valid for the provided SBI')
 
       expect(dataSources.ruralPaymentsBusiness[upstream]).not.toHaveBeenCalled()
     }

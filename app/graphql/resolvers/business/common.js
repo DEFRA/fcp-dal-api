@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql'
-import { BadRequest, NotFound } from '../../../errors/graphql.js'
+import { BadRequest } from '../../../errors/graphql.js'
 import {
   transformBusinessDetailsToOrgAdditionalDetailsUpdate,
   transformBusinessDetailsToOrgDetailsUpdate
@@ -22,7 +22,7 @@ export const validatePhoneHasNumber = (phone) => {
 export const businessDetailsUpdateResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   auditTrail?.recordAccount(info, 'sbi', input.sbi)
@@ -31,7 +31,7 @@ export const businessDetailsUpdateResolver = async (
     action: 'updated',
     entityid: input.sbi
   })
-  const organisationId = await retrieveOrgIdBySbi(input.sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(input.sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 
@@ -52,7 +52,7 @@ export const businessDetailsUpdateResolver = async (
 export const businessAdditionalDetailsUpdateResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   auditTrail?.recordAccount(info, 'sbi', input.sbi)
@@ -61,7 +61,7 @@ export const businessAdditionalDetailsUpdateResolver = async (
     action: 'updated',
     entityid: input.sbi
   })
-  const organisationId = await retrieveOrgIdBySbi(input.sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(input.sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 
@@ -106,7 +106,7 @@ const withUpdateStatuses = (error, statuses) => {
 export const businessAllFieldsUpdateResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   auditTrail?.recordAccount(info, 'sbi', input.sbi)
@@ -115,7 +115,7 @@ export const businessAllFieldsUpdateResolver = async (
     action: 'updated',
     entityid: input.sbi
   })
-  const organisationId = await retrieveOrgIdBySbi(input.sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(input.sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 
@@ -168,77 +168,6 @@ export const businessAllFieldsUpdateResolver = async (
   }
 }
 
-async function upsertOrgIdBySbi(sbi, { mongoBusiness, ruralPaymentsBusiness }) {
-  const orgId = (await ruralPaymentsBusiness.organisationSearchBySbi(sbi)).id
-  await mongoBusiness.upsertMappingBySbi(sbi, { orgId })
-  return orgId
-}
-
-export async function retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext }) {
-  if (defraIdContext) {
-    // A defraIdContext is only built for externally authenticated requests, in which case the org
-    // id can be retrieved directly from the token
-    return defraIdContext.orgId(sbi)
-  }
-
-  const { mongoBusiness, ruralPaymentsBusiness } = dataSources
-  return (
-    (await mongoBusiness.getOrgIdBySbi(sbi)) ??
-    upsertOrgIdBySbi(sbi, { mongoBusiness, ruralPaymentsBusiness })
-  )
-}
-
-async function fetchAndCacheFrnBySbi(sbi, { dataSources, defraIdContext }) {
-  // Reuses the orgId lookup (token, then Mongo cache, then upstream search), so only the
-  // organisation fetch is guaranteed to hit Rural Payments
-  const orgId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
-  const { businessReference: frn } =
-    await dataSources.ruralPaymentsBusiness.getOrganisationById(orgId)
-
-  if (!frn) {
-    throw new NotFound('FRN not found for business')
-  }
-
-  await dataSources.mongoBusiness.upsertMappingBySbi(sbi, { frn })
-  return frn
-}
-
-/**
- * Resolves the FRN for an SBI: from the Mongo cache, otherwise from Rural Payments (organisation
- * fetch via the orgId), writing the result back to the cache.
- *
- * Access control: the cache is keyed by SBI alone and shared by every caller. External (Defra ID)
- * callers are checked against their token before the cache is read. Internal users and service
- * accounts are NOT checked here: on a cache hit, no Rural Payments call is made with the caller's
- * identity, so Rural Payments never gets to refuse access. Fields that use the FRN must therefore
- * either:
- * - make their own Rural Payments call with the caller's identity, so Rural Payments can refuse
- *   access (e.g. `bankAccounts`, the bank-details mutations), or
- * - only be open to callers who may see any business, as `payments` is (CONSOLIDATED_VIEW,
- *   INTERNAL only, and every CONSOLIDATED_VIEW user can access all businesses).
- * Check that a new FRN-based field falls into one of these before using this function.
- *
- * @param {string} sbi the business's SBI
- * @param {object} context
- * @param {object} context.dataSources the request's data sources (`mongoBusiness` and
- *   `ruralPaymentsBusiness` are used)
- * @param {{ orgId: (sbi: string) => string } | undefined} context.defraIdContext the Defra ID
- *   context, only present for externally authenticated requests
- * @returns {Promise<string>} the FRN
- * @throws {BadRequest} if the request is external and the SBI is not in the caller's token
- * @throws {NotFound} if the organisation has no FRN in Rural Payments
- */
-export async function retrieveFrnBySbi(sbi, { dataSources, defraIdContext }) {
-  if (defraIdContext) {
-    defraIdContext.orgId(sbi) // throws unless the SBI is in the caller's token
-  }
-
-  return (
-    (await dataSources.mongoBusiness.getFrnBySbi(sbi)) ??
-    fetchAndCacheFrnBySbi(sbi, { dataSources, defraIdContext })
-  )
-}
-
 // Some fields must always be resolved against the internal gateway even when the request itself
 // arrived with external authorisation. Resolvers for those fields should call this instead of using
 // dataSources.ruralPaymentsBusiness directly.
@@ -263,7 +192,7 @@ const validateLockUnlockInput = (input) => {
 export const businessLockResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   const { sbi, ...lockBodyAttributes } = input
@@ -274,7 +203,7 @@ export const businessLockResolver = async (
     entityid: sbi
   })
 
-  const organisationId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 
@@ -293,7 +222,7 @@ export const businessLockResolver = async (
 export const businessUnlockResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   const { sbi, ...unlockBodyAttributes } = input
@@ -304,7 +233,7 @@ export const businessUnlockResolver = async (
     entityid: sbi
   })
 
-  const organisationId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 
@@ -323,7 +252,7 @@ export const businessUnlockResolver = async (
 export const businessReactivateResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   const { sbi, ...reactivateBodyAttributes } = input
@@ -334,7 +263,7 @@ export const businessReactivateResolver = async (
     entityid: sbi
   })
 
-  const organisationId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 
@@ -356,7 +285,7 @@ export const businessReactivateResolver = async (
 export const businessDeactivateResolver = async (
   __,
   { input },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, services, auditTrail },
   info
 ) => {
   const { sbi, ...reactivateBodyAttributes } = input
@@ -367,7 +296,7 @@ export const businessDeactivateResolver = async (
     entityid: sbi
   })
 
-  const organisationId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
+  const organisationId = await services.business.retrieveOrgIdBySbi(sbi)
 
   auditTrail?.recordAccount(info, 'organisationId', organisationId)
 

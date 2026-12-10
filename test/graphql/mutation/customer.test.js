@@ -1,20 +1,20 @@
 import nock from 'nock'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../app/config.js'
+import { CustomerService } from '../../../app/services/CustomerService.js'
 import { mockDefraIdJwks, signDefraIdToken } from '../helpers.js'
+import { makeTestQuery } from '../makeTestQuery.js'
 
-const mockCustomerCommonModule = {
-  retrievePersonIdByCRN: vi.fn().mockResolvedValue('personId'),
-  upsertPersonIdByCRN: vi.fn().mockResolvedValue('personId')
-}
-
-vi.doMock('../../../app/graphql/resolvers/customer/common.js', () => mockCustomerCommonModule)
-
-const { makeTestQuery } = await import('../makeTestQuery.js')
+// Spied afresh before each test, as some tests restore all mocks afterwards
+const mockCustomerService = {}
 
 beforeEach(() => {
-  mockCustomerCommonModule.retrievePersonIdByCRN.mockResolvedValue('personId')
-  mockCustomerCommonModule.upsertPersonIdByCRN.mockResolvedValue('personId')
+  mockCustomerService.retrievePersonIdByCRN = vi
+    .spyOn(CustomerService.prototype, 'retrievePersonIdByCRN')
+    .mockResolvedValue('personId')
+  mockCustomerService.upsertPersonIdByCRN = vi
+    .spyOn(CustomerService.prototype, 'upsertPersonIdByCRN')
+    .mockResolvedValue('personId')
   nock.disableNetConnect()
 })
 
@@ -1376,7 +1376,7 @@ describe('customer mutations', () => {
     test('creates the customer in KITS and returns its personId and crn', async () => {
       // arrange
       const kitsCreate = nockCreate()
-      mockCustomerCommonModule.upsertPersonIdByCRN.mockResolvedValueOnce('newPersonId')
+      mockCustomerService.upsertPersonIdByCRN.mockResolvedValueOnce('newPersonId')
 
       // act
       const result = await makeTestQuery(createMutation, null, true, { input: validInput })
@@ -1391,10 +1391,7 @@ describe('customer mutations', () => {
         }
       })
       expect(kitsCreate.isDone()).toBe(true)
-      expect(mockCustomerCommonModule.upsertPersonIdByCRN).toHaveBeenCalledWith(
-        '9234567890',
-        expect.objectContaining({ mongoCustomer: expect.anything() })
-      )
+      expect(mockCustomerService.upsertPersonIdByCRN).toHaveBeenCalledWith('9234567890')
     })
 
     test('creates a customer with only the required fields', async () => {
@@ -1457,7 +1454,7 @@ describe('customer mutations', () => {
       // assert
       expect(result.data.createCustomer).toBeNull()
       expect(result.errors).toHaveLength(1)
-      expect(mockCustomerCommonModule.upsertPersonIdByCRN).not.toHaveBeenCalled()
+      expect(mockCustomerService.upsertPersonIdByCRN).not.toHaveBeenCalled()
     })
 
     test('allows callers in the SINGLE_FRONT_DOOR group', async () => {

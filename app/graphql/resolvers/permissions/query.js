@@ -1,4 +1,3 @@
-import { retrieveOrgIdBySbi } from '../business/common.js'
 import { transformOrganisationAuthorisationToCustomerBusinessPermissionLevel } from '../../../transformers/rural-payments/permissions.js'
 
 export const Query = {
@@ -22,10 +21,10 @@ export const InternalUser = {
 }
 
 export const Permission = {
-  async active(permissionGroup, { crn, sbi }, { dataSources, defraIdContext }) {
+  async active(permissionGroup, { crn, sbi }, { dataSources, services }) {
     const [person, organisationId] = await Promise.all([
       dataSources.ruralPaymentsCustomer.getCustomerByCRN(crn),
-      retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
+      services.business.retrieveOrgIdBySbi(sbi)
     ])
 
     const orgCustomers =

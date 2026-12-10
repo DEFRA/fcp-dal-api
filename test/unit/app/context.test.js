@@ -2,6 +2,8 @@ import jwt from 'jsonwebtoken'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../app/config.js'
 import { Forbidden, Unauthorized } from '../../../app/errors/graphql.js'
+import { BusinessService } from '../../../app/services/BusinessService.js'
+import { CustomerService } from '../../../app/services/CustomerService.js'
 
 // A structurally valid JWT is enough here: with auth.disabled the Defra ID token is only
 // decoded (jose's decodeJwt), never signature-verified, so the signing secret doesn't matter.
@@ -98,6 +100,8 @@ describe('context', () => {
     expect(result.dataSources.mongoBusiness).toEqual({})
     expect(result.dataSources.mongoCustomer).toEqual({})
     expect(result.dataSources.serviceAccount.ruralPaymentsBusiness).toBeNull()
+    expect(result.services.customer).toBeInstanceOf(CustomerService)
+    expect(result.services.business).toBeInstanceOf(BusinessService)
   })
 
   test('binds the requesting service onto the request logger and the request itself, when one is identified', async () => {

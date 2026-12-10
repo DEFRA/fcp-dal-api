@@ -7,7 +7,6 @@ import {
   transformOrganisationToBusiness,
   transformPermissionGroupsToBusinessCustomerPrivileges
 } from '../../../transformers/rural-payments/business.js'
-import { retrievePersonIdByCRN } from '../customer/common.js'
 import {
   businessAdditionalDetailsUpdateResolver,
   businessAllFieldsUpdateResolver,
@@ -16,8 +15,6 @@ import {
   businessLockResolver,
   businessReactivateResolver,
   businessUnlockResolver,
-  retrieveFrnBySbi,
-  retrieveOrgIdBySbi,
   validatePhoneHasNumber
 } from './common.js'
 import { Query } from './query.js'
@@ -28,7 +25,7 @@ const buildCustomerAuthorisationRequest = async ({
   auditTrail,
   info,
   action,
-  defraIdContext
+  services
 }) => {
   // role and permissions are optional: omitting both builds a body that unlinks the customer
   // from the business when sent to the update endpoint
@@ -41,11 +38,11 @@ const buildCustomerAuthorisationRequest = async ({
     entityid: `${sbi}-${crn}`
   })
   const [organisationId, personId] = await Promise.all([
-    retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext }).then((id) => {
+    services.business.retrieveOrgIdBySbi(sbi).then((id) => {
       auditTrail?.recordAccount(info, 'organisationId', id)
       return id
     }),
-    retrievePersonIdByCRN(crn, dataSources).then((id) => {
+    services.customer.retrievePersonIdByCRN(crn).then((id) => {
       auditTrail?.recordAccount(info, 'personId', id)
       return id
     })
@@ -72,11 +69,15 @@ const buildCustomerAuthorisationRequest = async ({
   }
 }
 
-const validateBankChangeRequest = async (input, dataSources, { organisationId, frn }) => {
+const validateBankChangeRequest = async (
+  input,
+  { dataSources, services },
+  { organisationId, frn }
+) => {
   const { crn } = input
   const { ruralPaymentsBusiness } = dataSources
 
-  const personId = await retrievePersonIdByCRN(crn, dataSources)
+  const personId = await services.customer.retrievePersonIdByCRN(crn)
   const lockedStatus = await ruralPaymentsBusiness.getBankChangeLockedStatus(
     organisationId,
     `${personId}`
@@ -152,15 +153,15 @@ const validateBankChangeRequest = async (input, dataSources, { organisationId, f
  */
 const bankDetailsResolver =
   (auditAction, handleRequest) =>
-  async (_, { input }, { dataSources, auditTrail, defraIdContext }, info) => {
+  async (_, { input }, { dataSources, services, auditTrail }, info) => {
     auditTrail?.recordAccount(info, 'sbi', input.sbi)
     let organisationId
     let frn
     try {
       // Sequential on purpose: on a cold cache, the FRN lookup resolves the org id again, so
       // running it after the org id has been cached avoids a duplicate upstream search
-      organisationId = await retrieveOrgIdBySbi(input.sbi, { dataSources, defraIdContext })
-      frn = await retrieveFrnBySbi(input.sbi, { dataSources, defraIdContext })
+      organisationId = await services.business.retrieveOrgIdBySbi(input.sbi)
+      frn = await services.business.retrieveFrnBySbi(input.sbi)
     } finally {
       if (organisationId) {
         auditTrail?.recordAccount(info, 'organisationId', `${organisationId}`)
@@ -174,20 +175,24 @@ const bankDetailsResolver =
         entityid: frn
       })
     }
-    const result = await validateBankChangeRequest(input, dataSources, {
-      organisationId: `${organisationId}`,
-      frn
-    })
+    const result = await validateBankChangeRequest(
+      input,
+      { dataSources, services },
+      {
+        organisationId: `${organisationId}`,
+        frn
+      }
+    )
     return result.failure ?? handleRequest(result, dataSources)
   }
 
 export const Mutation = {
-  createBusiness: async (_, { input }, { dataSources, auditTrail }, info) => {
+  createBusiness: async (_, { input }, { dataSources, services, auditTrail }, info) => {
     const { crn, ...businessDetails } = input
     let business
     try {
       validatePhoneHasNumber(businessDetails.phone)
-      const personId = await retrievePersonIdByCRN(crn, dataSources)
+      const personId = await services.customer.retrievePersonIdByCRN(crn)
       const orgDetails = transformBusinessDetailsToOrgDetailsCreate(businessDetails)
       const response = await dataSources.ruralPaymentsBusiness.createOrganisationByPersonId(
         personId,
@@ -248,17 +253,12 @@ export const Mutation = {
   updateBusinessReactivate: businessReactivateResolver,
   updateBusinessDeactivate: businessDeactivateResolver,
 
-  addCustomerToBusiness: async (
-    _,
-    { input },
-    { dataSources, auditTrail, defraIdContext },
-    info
-  ) => {
+  addCustomerToBusiness: async (_, { input }, { dataSources, services, auditTrail }, info) => {
     const { organisationId, body } = await buildCustomerAuthorisationRequest({
       input,
       dataSources,
       auditTrail,
-      defraIdContext,
+      services,
       info,
       action: 'created'
     })
@@ -272,14 +272,14 @@ export const Mutation = {
   updateCustomerPermissionsAndRelationshipToBusiness: async (
     _,
     { input },
-    { dataSources, auditTrail, defraIdContext },
+    { dataSources, services, auditTrail },
     info
   ) => {
     const { organisationId, personId, body } = await buildCustomerAuthorisationRequest({
       input,
       dataSources,
       auditTrail,
-      defraIdContext,
+      services,
       info,
       action: 'updated'
     })
@@ -291,19 +291,14 @@ export const Mutation = {
     )
   },
 
-  deleteCustomerFromBusiness: async (
-    _,
-    { input },
-    { dataSources, auditTrail, defraIdContext },
-    info
-  ) => {
+  deleteCustomerFromBusiness: async (_, { input }, { dataSources, services, auditTrail }, info) => {
     // Rural Payments removes the customer from the business when the update is sent with
     // no roles and no privileges
     const { organisationId, personId, body } = await buildCustomerAuthorisationRequest({
       input: { sbi: input.sbi, crn: input.crn },
       dataSources,
       auditTrail,
-      defraIdContext,
+      services,
       info,
       action: 'deleted'
     })
