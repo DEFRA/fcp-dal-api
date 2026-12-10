@@ -35,6 +35,7 @@ Only tags on the default branch's first-parent history count as mainline release
 5. **Write the notes.** Use one section per release, newest first:
    - Start each release heading with an icon for the size of the version bump: 💥 major, ✨ minor, 🐛 patch, e.g. `## ✨ 2.72.0`. Work out the bump by comparing the release's version with the previous (older) release, not from commit prefixes: a change in the first number is major, a change in the second is minor, and anything else is patch. If there's a gap (e.g. 2.22.3 → 2.24.0), compare with the release that actually came before. For the oldest release in the range, get its predecessor from the tag list that `releases.sh` prints with no arguments. If there is no earlier release at all, go by the version's shape: `X.0.0` is major, `X.Y.0` is minor, otherwise patch. For a hotfix, compare with the mainline release it patches (usually 🐛).
    - If a commit's subject line (its title, not the body) contains a Jira ticket matching `FCPDAL-[0-9]+`, add it to the release heading in brackets, e.g. `## ✨ 2.72.0 (FCPDAL-123)`. If a release's commits mention several different tickets, list each once in the order they appear, comma-separated: `## ✨ 2.72.0 (FCPDAL-123, FCPDAL-130)`. With no ticket in any subject, leave the heading as just the icon and version. For a hotfix, put the ticket first: `## 🐛 2.31.2 (FCPDAL-123) (hotfix, not on main)`.
+   - If a release is a Dependabot change, add `(dependabot)` to the heading after any ticket, e.g. `## 🐛 2.71.6 (dependabot)`. A commit is from Dependabot when its message has a `Signed-off-by: dependabot[bot]` or `Co-authored-by: dependabot[bot]` line (or `git log -1 --format=%an <sha>` gives `dependabot[bot]`). Only mark the release if every commit in it, apart from left-out housekeeping, is from Dependabot. For a hotfix, it goes before the hotfix marker: `## 🐛 2.31.3 (dependabot) (hotfix, not on main)`.
    - Put a squash-merge subject line (usually with its PR number, e.g. `feat: add service version to response header (#282)`) as a line under the heading. If a release has several commits, give each commit's changes as bullets and leave out the subject line.
    - Turn the body's `* ...` lines into bullets. Keep the conventional-commit prefixes (`feat:`, `fix:`, `chore:`). Tidy the wording lightly, but don't invent detail that isn't in the messages.
    - Leave out pure housekeeping such as "version", "bumped version", "lint", "merge main", and version-bump-only commits. They say nothing about the release.
@@ -67,6 +68,10 @@ feat: add service version to response header (#282)
 
 - feat: read CDP-supplied `SERVICE_VERSION` env variable into config
 - feat: include `x-dal-service-version` header in all responses
+
+## 🐛 2.29.1 (dependabot)
+
+build(deps): bump mongodb from 7.9.1 to 7.10.0 (#281)
 ```
 
 A hotfix and a version gap look like this:
