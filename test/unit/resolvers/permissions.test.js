@@ -4,6 +4,7 @@ import {
   Permission,
   Query
 } from '../../../app/graphql/resolvers/permissions/query.js'
+import { withServices } from '../../test-helpers/services.js'
 
 const organisationPeopleData = {
   _data: [
@@ -237,9 +238,13 @@ const dataSources = {
 }
 
 test('Query.permissionGroups', async () => {
-  const response = await Query.permissionGroups(undefined, undefined, {
-    dataSources
-  })
+  const response = await Query.permissionGroups(
+    undefined,
+    undefined,
+    withServices({
+      dataSources
+    })
+  )
   expect(response).toEqual([
     {
       id: 'MOCK_PERMISSION_GROUP_ID',
@@ -261,9 +266,9 @@ test('Permission.active', async () => {
       privilegeNames: ['Amend - land']
     },
     { crn: '9102634220', sbi: '890000001' },
-    {
+    withServices({
       dataSources
-    }
+    })
   )
   expect(response).toEqual(true)
 })
@@ -291,7 +296,7 @@ describe('Permission.active organisation id lookup', () => {
   it('uses the cached orgId without searching or fetching the organisation upstream', async () => {
     lookupDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
 
-    await Permission.active(permissionGroup, args, { dataSources: lookupDataSources })
+    await Permission.active(permissionGroup, args, withServices({ dataSources: lookupDataSources }))
 
     expect(lookupDataSources.mongoBusiness.getOrgIdBySbi).toHaveBeenCalledWith('890000001')
     expect(lookupDataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
@@ -302,7 +307,7 @@ describe('Permission.active organisation id lookup', () => {
   })
 
   it('searches upstream and caches the orgId on a cache miss', async () => {
-    await Permission.active(permissionGroup, args, { dataSources: lookupDataSources })
+    await Permission.active(permissionGroup, args, withServices({ dataSources: lookupDataSources }))
 
     expect(lookupDataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith(
       '890000001'
@@ -318,10 +323,14 @@ describe('Permission.active organisation id lookup', () => {
   it('uses the orgId from the Defra ID token without touching mongo, when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
 
-    await Permission.active(permissionGroup, args, {
-      dataSources: lookupDataSources,
-      defraIdContext
-    })
+    await Permission.active(
+      permissionGroup,
+      args,
+      withServices({
+        dataSources: lookupDataSources,
+        defraIdContext
+      })
+    )
 
     expect(defraIdContext.orgId).toHaveBeenCalledWith('890000001')
     expect(lookupDataSources.mongoBusiness.getOrgIdBySbi).not.toHaveBeenCalled()
@@ -338,7 +347,11 @@ describe('Permission.active organisation id lookup', () => {
     }
 
     await expect(
-      Permission.active(permissionGroup, args, { dataSources: lookupDataSources, defraIdContext })
+      Permission.active(
+        permissionGroup,
+        args,
+        withServices({ dataSources: lookupDataSources, defraIdContext })
+      )
     ).rejects.toThrow('Defra ID token is not valid for the provided SBI')
     expect(
       lookupDataSources.ruralPaymentsBusiness.getOrganisationCustomersByOrganisationId
@@ -365,7 +378,7 @@ describe('InternalUser.permittedFunctions', () => {
     const result = await InternalUser.permittedFunctions(
       {},
       { functions: ['viewLand', 'amendBusinessDetails'] },
-      { dataSources: internalUserDataSources }
+      withServices({ dataSources: internalUserDataSources })
     )
 
     expect(getInternalUserAuthorisedFunctions).toHaveBeenCalledWith([
@@ -386,7 +399,7 @@ describe('InternalUser.permittedFunctions', () => {
     const result = await InternalUser.permittedFunctions(
       {},
       { functions: ['viewLand', 'someUnknownFunction'] },
-      { dataSources: internalUserDataSources }
+      withServices({ dataSources: internalUserDataSources })
     )
 
     expect(result).toEqual([
@@ -405,7 +418,7 @@ describe('InternalUser.permittedFunctions', () => {
       await InternalUser.permittedFunctions(
         {},
         { functions: ['viewLand'] },
-        { dataSources: internalUserDataSources, auditTrail },
+        withServices({ dataSources: internalUserDataSources, auditTrail }),
         info
       )
 
@@ -421,7 +434,7 @@ describe('InternalUser.permittedFunctions', () => {
       await InternalUser.permittedFunctions(
         {},
         { functions: ['viewLand'] },
-        { dataSources: internalUserDataSources },
+        withServices({ dataSources: internalUserDataSources }),
         info
       )
     })

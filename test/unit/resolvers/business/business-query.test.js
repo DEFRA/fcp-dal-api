@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Query } from '../../../../app/graphql/resolvers/business/query.js'
+import { withServices } from '../../../test-helpers/services.js'
 
 describe('Business Query Resolver', () => {
   let mockDataSources
@@ -25,7 +26,11 @@ describe('Business Query Resolver', () => {
 
     mockDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(mockOrganisation.id)
 
-    const result = await Query.business(null, { sbi }, { dataSources: mockDataSources })
+    const result = await Query.business(
+      null,
+      { sbi },
+      withServices({ dataSources: mockDataSources })
+    )
 
     expect(mockDataSources.mongoBusiness.getOrgIdBySbi).toHaveBeenCalledWith(sbi)
     expect(result).toEqual({
@@ -47,7 +52,12 @@ describe('Business Query Resolver', () => {
 
     mockDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(1)
 
-    await Query.business(null, { sbi }, { dataSources: mockDataSources, auditTrail }, info)
+    await Query.business(
+      null,
+      { sbi },
+      withServices({ dataSources: mockDataSources, auditTrail }),
+      info
+    )
 
     expect(auditTrail.recordAccount).toHaveBeenCalledTimes(2)
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 1)
@@ -62,7 +72,12 @@ describe('Business Query Resolver', () => {
     mockDataSources.mongoBusiness.getOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
 
     await expect(
-      Query.business(null, { sbi }, { dataSources: mockDataSources, auditTrail }, info)
+      Query.business(
+        null,
+        { sbi },
+        withServices({ dataSources: mockDataSources, auditTrail }),
+        info
+      )
     ).rejects.toThrow('upstream failure')
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', sbi)
@@ -77,7 +92,7 @@ describe('Business Query Resolver', () => {
     const sbi = '823456789'
     mockDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(1)
 
-    await Query.business(null, { sbi }, { dataSources: mockDataSources })
+    await Query.business(null, { sbi }, withServices({ dataSources: mockDataSources }))
   })
 
   it('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
@@ -87,7 +102,7 @@ describe('Business Query Resolver', () => {
     const result = await Query.business(
       null,
       { sbi },
-      { dataSources: mockDataSources, defraIdContext }
+      withServices({ dataSources: mockDataSources, defraIdContext })
     )
 
     expect(defraIdContext.orgId).toHaveBeenCalledWith(sbi)
@@ -126,7 +141,7 @@ describe('Business Query Resolver', () => {
         searchType: 'BUSINESS_NAME',
         pagination: { page: 1, perPage: 20 }
       },
-      { dataSources: mockDataSources }
+      withServices({ dataSources: mockDataSources })
     )
 
     expect(mockDataSources.ruralPaymentsBusiness.organisationSearch).toHaveBeenCalledWith(
@@ -170,7 +185,7 @@ describe('Business Query Resolver', () => {
       await Query.businessSearch(
         null,
         { searchString: '823456789', searchType: 'SBI', pagination: { page: 1, perPage: 20 } },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -192,7 +207,7 @@ describe('Business Query Resolver', () => {
           searchType: 'BUSINESS_NAME',
           pagination: { page: 1, perPage: 20 }
         },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 

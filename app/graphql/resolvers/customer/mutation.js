@@ -3,15 +3,14 @@ import { config } from '../../../config.js'
 import { BadRequest, Forbidden, Unauthorized } from '../../../errors/graphql.js'
 import { booleanise } from '../../../transformers/common.js'
 import { transformCustomerUpdateInputToPersonUpdate } from '../../../transformers/rural-payments/customer.js'
-import { retrievePersonIdByCRN, upsertPersonIdByCRN } from './common.js'
 
-async function createCustomerResolver(_, { input }, { dataSources, auditTrail }, info) {
+async function createCustomerResolver(_, { input }, { dataSources, services, auditTrail }, info) {
   let personCrn
   let personId
   try {
     const transformedPerson = transformCustomerUpdateInputToPersonUpdate({}, input)
     personCrn = await dataSources.ruralPaymentsCustomer.createPerson(transformedPerson)
-    personId = await upsertPersonIdByCRN(personCrn, dataSources)
+    personId = await services.customer.upsertPersonIdByCRN(personCrn)
 
     return {
       success: true,
@@ -149,7 +148,7 @@ function isProtectedCrn(crn) {
 async function updateLockCustomerResolver(
   _,
   { input: { crn, reason, note } },
-  { dataSources, auditTrail },
+  { dataSources, services, auditTrail },
   info
 ) {
   let personId
@@ -159,7 +158,7 @@ async function updateLockCustomerResolver(
     }
     const { reason: trimmedReason, note: trimmedNote } = validateReasonOrNote(reason, note)
 
-    personId = await retrievePersonIdByCRN(crn, dataSources)
+    personId = await services.customer.retrievePersonIdByCRN(crn)
     await dataSources.ruralPaymentsCustomer.lockPerson(personId, trimmedReason, trimmedNote)
   } finally {
     auditTrail?.recordAccount(info, 'personId', personId)
@@ -180,7 +179,7 @@ async function updateLockCustomerResolver(
 async function updateUnlockCustomerResolver(
   _,
   { input: { crn, reason, note } },
-  { dataSources, auditTrail },
+  { dataSources, services, auditTrail },
   info
 ) {
   let personId
@@ -190,7 +189,7 @@ async function updateUnlockCustomerResolver(
     }
     const { reason: trimmedReason, note: trimmedNote } = validateReasonOrNote(reason, note)
 
-    personId = await retrievePersonIdByCRN(crn, dataSources)
+    personId = await services.customer.retrievePersonIdByCRN(crn)
     await dataSources.ruralPaymentsCustomer.unlockPerson(personId, trimmedReason, trimmedNote)
   } finally {
     auditTrail?.recordAccount(info, 'personId', personId)
@@ -211,7 +210,7 @@ async function updateUnlockCustomerResolver(
 async function updateDeactivateCustomerResolver(
   _,
   { input: { crn, reason, note } },
-  { dataSources, auditTrail },
+  { dataSources, services, auditTrail },
   info
 ) {
   auditTrail?.recordAccount(info, 'crn', crn)
@@ -223,7 +222,7 @@ async function updateDeactivateCustomerResolver(
 
   const { reason: trimmedReason, note: trimmedNote } = validateReasonOrNote(reason, note)
 
-  const personId = await retrievePersonIdByCRN(crn, dataSources)
+  const personId = await services.customer.retrievePersonIdByCRN(crn)
   auditTrail?.recordAccount(info, 'personId', personId)
 
   await dataSources.ruralPaymentsCustomer.deactivatePerson(personId, trimmedReason, trimmedNote)
@@ -237,7 +236,7 @@ async function updateDeactivateCustomerResolver(
 async function updateCustomerAuthenticationQuestionsResolver(
   _,
   { input: { crn, memorableDate, memorableEvent, memorableLocation } },
-  { dataSources, auditTrail },
+  { dataSources, services, auditTrail },
   info
 ) {
   auditTrail?.recordAccount(info, 'crn', crn)
@@ -247,7 +246,7 @@ async function updateCustomerAuthenticationQuestionsResolver(
     entityid: crn
   })
 
-  const personId = await retrievePersonIdByCRN(crn, dataSources)
+  const personId = await services.customer.retrievePersonIdByCRN(crn)
   auditTrail?.recordAccount(info, 'personId', personId)
 
   await dataSources.ruralPaymentsCustomer.saveAuthenticateAnswersByCRN(crn, {
