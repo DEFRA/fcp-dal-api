@@ -43,7 +43,7 @@
     "@apollo/server": "5.5.1",
     "@as-integrations/hapi": "2.0.2",
     "@aws-sdk/client-sns": "3.1181.0",
-    "@aws-sdk/credential-providers": "3.1177.0",
+    "@aws-sdk/credential-providers": "3.1184.0",
     "@azure/msal-node": "7.2.4",
     "@defra/fcp-audit-publisher": "1.0.17",
     "@defra/hapi-secure-context": "0.4.2",
