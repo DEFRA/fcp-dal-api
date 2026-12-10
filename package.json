@@ -75,7 +75,7 @@
     "fcp-sfd-core": "github:DEFRA/fcp-sfd-core#95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939",
     "graphql-request": "7.4.0",
     "husky": "9.1.7",
-    "mongodb-memory-server": "10.4.3",
+    "mongodb-memory-server": "11.4.0",
     "nock": "15.0.6",
     "nodemon": "3.1.14",
     "prettier": "3.10.1",
