@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Business } from '../../../../app/graphql/resolvers/business/business.js'
+import { withServices } from '../../../test-helpers/services.js'
 
 describe('Business payments resolver', () => {
   let mockDataSources
@@ -20,14 +21,14 @@ describe('Business payments resolver', () => {
         getSupplierPayments: vi.fn()
       }
     }
-    mockContext = {
+    mockContext = withServices({
       dataSources: mockDataSources,
       auth: { email: 'test@defra.gov.uk' },
       request: {
         traceId: 'test-trace-id',
         info: { remoteAddress: '127.0.0.1' }
       }
-    }
+    })
   })
 
   describe('payments', () => {
@@ -255,7 +256,7 @@ describe('Business payments resolver', () => {
         Business.payments(
           { sbi: '823456789' },
           { userIP: '192.168.1.1' },
-          { ...mockContext, defraIdContext }
+          withServices({ ...mockContext, defraIdContext })
         )
       ).rejects.toThrow(BadRequest)
 

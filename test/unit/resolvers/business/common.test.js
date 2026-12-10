@@ -9,229 +9,9 @@ import {
   businessReactivateResolver,
   businessUnlockResolver,
   getRuralPaymentsBusinessDataSource,
-  retrieveFrnBySbi,
-  retrieveOrgIdBySbi,
   validatePhoneHasNumber
 } from '../../../../app/graphql/resolvers/business/common.js'
-
-describe('retrieveOrgIdBySbi', () => {
-  let dataSources
-
-  beforeEach(() => {
-    dataSources = {
-      mongoBusiness: {
-        getOrgIdBySbi: vi.fn(),
-        upsertMappingBySbi: vi.fn()
-      },
-      ruralPaymentsBusiness: {
-        organisationSearchBySbi: vi.fn()
-      }
-    }
-  })
-
-  it('returns the cached orgId from mongo without calling upstream, when no defraIdContext is present', async () => {
-    dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
-
-    const result = await retrieveOrgIdBySbi('123', { dataSources, defraIdContext: undefined })
-
-    expect(result).toBe('cachedOrgId')
-    expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
-  })
-
-  it('falls back to upstream and caches the result in mongo on a cache miss, when no defraIdContext is present', async () => {
-    dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(undefined)
-    dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({
-      id: 'upstreamOrgId'
-    })
-
-    const result = await retrieveOrgIdBySbi('123', { dataSources, defraIdContext: undefined })
-
-    expect(result).toBe('upstreamOrgId')
-    expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
-    expect(dataSources.mongoBusiness.upsertMappingBySbi).toHaveBeenCalledWith('123', {
-      orgId: 'upstreamOrgId'
-    })
-  })
-
-  it('reads the orgId from the Defra ID token, without touching mongo or upstream, when a defraIdContext is present', async () => {
-    const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
-
-    const result = await retrieveOrgIdBySbi('123', { dataSources, defraIdContext })
-
-    expect(result).toBe('orgIdFromToken')
-    expect(defraIdContext.orgId).toHaveBeenCalledWith('123')
-    expect(dataSources.mongoBusiness.getOrgIdBySbi).not.toHaveBeenCalled()
-    expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
-  })
-
-  it('propagates the token error without falling back to mongo or upstream when the SBI is not in the Defra ID token', async () => {
-    const tokenError = new BadRequest('Defra ID token is not valid for the provided SBI')
-    const defraIdContext = {
-      orgId: vi.fn(() => {
-        throw tokenError
-      })
-    }
-
-    await expect(retrieveOrgIdBySbi('123', { dataSources, defraIdContext })).rejects.toThrow(
-      tokenError
-    )
-    expect(dataSources.mongoBusiness.getOrgIdBySbi).not.toHaveBeenCalled()
-    expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
-    expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
-  })
-
-  it('does not cache anything when the upstream search fails', async () => {
-    const notFoundError = new NotFound('Rural payments organisation not found')
-    dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
-
-    await expect(retrieveOrgIdBySbi('123', { dataSources })).rejects.toThrow(notFoundError)
-    expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
-  })
-})
-
-describe('retrieveFrnBySbi', () => {
-  let dataSources
-
-  beforeEach(() => {
-    dataSources = {
-      mongoBusiness: {
-        getFrnBySbi: vi.fn(),
-        upsertMappingBySbi: vi.fn(),
-        getOrgIdBySbi: vi.fn()
-      },
-      ruralPaymentsBusiness: {
-        organisationSearchBySbi: vi.fn(),
-        getOrganisationById: vi.fn()
-      }
-    }
-  })
-
-  describe('without a defraIdContext (internal request)', () => {
-    it('returns the cached frn without calling upstream', async () => {
-      dataSources.mongoBusiness.getFrnBySbi.mockResolvedValue('cachedFrn')
-
-      const result = await retrieveFrnBySbi('123', { dataSources, defraIdContext: undefined })
-
-      expect(result).toBe('cachedFrn')
-      expect(dataSources.mongoBusiness.getFrnBySbi).toHaveBeenCalledWith('123')
-      expect(dataSources.ruralPaymentsBusiness.getOrganisationById).not.toHaveBeenCalled()
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
-    })
-
-    it('uses the cached orgId to fetch the organisation and caches the frn on a cache miss', async () => {
-      dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
-      dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
-        id: 'cachedOrgId',
-        businessReference: 'upstreamFrn'
-      })
-
-      const result = await retrieveFrnBySbi('123', { dataSources, defraIdContext: undefined })
-
-      expect(result).toBe('upstreamFrn')
-      expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
-      expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
-        'cachedOrgId'
-      )
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).toHaveBeenCalledWith('123', {
-        frn: 'upstreamFrn'
-      })
-    })
-
-    it('looks up and caches the orgId upstream when neither the frn nor the orgId is cached', async () => {
-      dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({
-        id: 'upstreamOrgId'
-      })
-      dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
-        id: 'upstreamOrgId',
-        businessReference: 'upstreamFrn'
-      })
-
-      const result = await retrieveFrnBySbi('123', { dataSources, defraIdContext: undefined })
-
-      expect(result).toBe('upstreamFrn')
-      expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).toHaveBeenCalledWith('123', {
-        orgId: 'upstreamOrgId'
-      })
-      expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
-        'upstreamOrgId'
-      )
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).toHaveBeenCalledWith('123', {
-        frn: 'upstreamFrn'
-      })
-    })
-
-    it('throws NotFound and caches nothing when the organisation has no frn', async () => {
-      dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
-      dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({ id: 'cachedOrgId' })
-
-      await expect(
-        retrieveFrnBySbi('123', { dataSources, defraIdContext: undefined })
-      ).rejects.toThrow(new NotFound('FRN not found for business'))
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
-    })
-
-    it('propagates upstream errors without caching', async () => {
-      dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
-      dataSources.ruralPaymentsBusiness.getOrganisationById.mockRejectedValue(
-        new Error('upstream failure')
-      )
-
-      await expect(
-        retrieveFrnBySbi('123', { dataSources, defraIdContext: undefined })
-      ).rejects.toThrow('upstream failure')
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('with a defraIdContext (external request)', () => {
-    it('checks the sbi against the token before returning a cached frn', async () => {
-      const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
-      dataSources.mongoBusiness.getFrnBySbi.mockResolvedValue('cachedFrn')
-
-      const result = await retrieveFrnBySbi('123', { dataSources, defraIdContext })
-
-      expect(result).toBe('cachedFrn')
-      expect(defraIdContext.orgId).toHaveBeenCalledWith('123')
-      expect(dataSources.ruralPaymentsBusiness.getOrganisationById).not.toHaveBeenCalled()
-    })
-
-    it('throws without reading the cache when the sbi is not in the token', async () => {
-      const defraIdContext = {
-        orgId: vi.fn(() => {
-          throw new BadRequest('Defra ID token is not valid for the provided SBI')
-        })
-      }
-      dataSources.mongoBusiness.getFrnBySbi.mockResolvedValue('someoneElsesFrn')
-
-      await expect(retrieveFrnBySbi('123', { dataSources, defraIdContext })).rejects.toThrow(
-        BadRequest
-      )
-      expect(dataSources.mongoBusiness.getFrnBySbi).not.toHaveBeenCalled()
-      expect(dataSources.ruralPaymentsBusiness.getOrganisationById).not.toHaveBeenCalled()
-    })
-
-    it('uses the orgId from the token, not mongo or search, on a cache miss', async () => {
-      const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
-      dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
-        id: 'orgIdFromToken',
-        businessReference: 'upstreamFrn'
-      })
-
-      const result = await retrieveFrnBySbi('123', { dataSources, defraIdContext })
-
-      expect(result).toBe('upstreamFrn')
-      expect(dataSources.mongoBusiness.getOrgIdBySbi).not.toHaveBeenCalled()
-      expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
-      expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
-        'orgIdFromToken'
-      )
-      expect(dataSources.mongoBusiness.upsertMappingBySbi).toHaveBeenCalledWith('123', {
-        frn: 'upstreamFrn'
-      })
-    })
-  })
-})
+import { withServices } from '../../../test-helpers/services.js'
 
 describe('validatePhoneHasNumber', () => {
   it.each([
@@ -296,7 +76,11 @@ describe('businessDetailsUpdateResolver', () => {
 
     const input = { sbi: '123', name: 'Test' }
 
-    const result = await businessDetailsUpdateResolver(null, { input }, { dataSources, logger })
+    const result = await businessDetailsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources, logger })
+    )
 
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
     expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith('orgId')
@@ -318,7 +102,7 @@ describe('businessDetailsUpdateResolver', () => {
     const input = { sbi: '999', details: { name: 'Missing' } }
 
     await expect(
-      businessDetailsUpdateResolver(null, { input }, { dataSources, logger })
+      businessDetailsUpdateResolver(null, { input }, withServices({ dataSources, logger }))
     ).rejects.toThrow(notFoundError)
   })
 
@@ -331,7 +115,12 @@ describe('businessDetailsUpdateResolver', () => {
     const info = { path: { key: 'updateBusinessName', typename: 'Mutation', prev: undefined } }
     const input = { sbi: '123', name: 'Test' }
 
-    await businessDetailsUpdateResolver(null, { input }, { dataSources, auditTrail }, info)
+    await businessDetailsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources, auditTrail }),
+      info
+    )
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
@@ -350,9 +139,9 @@ describe('businessDetailsUpdateResolver', () => {
     await businessDetailsUpdateResolver(
       null,
       { input: { sbi: '123', name: 'Test' } },
-      {
+      withServices({
         dataSources
-      }
+      })
     )
   })
 
@@ -363,7 +152,11 @@ describe('businessDetailsUpdateResolver', () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
     const input = { sbi: '123', name: 'Test' }
 
-    await businessDetailsUpdateResolver(null, { input }, { dataSources, defraIdContext })
+    await businessDetailsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources, defraIdContext })
+    )
 
     expect(defraIdContext.orgId).toHaveBeenCalledWith('123')
     expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
@@ -411,7 +204,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     const result = await businessAdditionalDetailsUpdateResolver(
       null,
       { input },
-      { dataSources, logger }
+      withServices({ dataSources, logger })
     )
 
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
@@ -434,7 +227,11 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     const input = { sbi: '999', details: { name: 'Missing' } }
 
     await expect(
-      businessAdditionalDetailsUpdateResolver(null, { input }, { dataSources, logger })
+      businessAdditionalDetailsUpdateResolver(
+        null,
+        { input },
+        withServices({ dataSources, logger })
+      )
     ).rejects.toThrow(notFoundError)
   })
 
@@ -454,7 +251,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     await businessAdditionalDetailsUpdateResolver(
       null,
       { input },
-      { dataSources, auditTrail },
+      withServices({ dataSources, auditTrail }),
       info
     )
 
@@ -477,7 +274,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     await businessAdditionalDetailsUpdateResolver(
       null,
       { input: { sbi: '123', dateStartedFarming: '01-01-2025' } },
-      { dataSources }
+      withServices({ dataSources })
     )
   })
 
@@ -490,7 +287,11 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
     const input = { sbi: '123', dateStartedFarming: '01-01-2025' }
 
-    await businessAdditionalDetailsUpdateResolver(null, { input }, { dataSources, defraIdContext })
+    await businessAdditionalDetailsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources, defraIdContext })
+    )
 
     expect(defraIdContext.orgId).toHaveBeenCalledWith('123')
     expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
@@ -536,7 +337,11 @@ describe('businessAllFieldsUpdateResolver', () => {
       dateStartedFarming: '2025-01-01'
     }
 
-    const result = await businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+    const result = await businessAllFieldsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources })
+    )
 
     const expectedPayload = {
       name: 'Test',
@@ -569,7 +374,7 @@ describe('businessAllFieldsUpdateResolver', () => {
   it('skips the additional details call when no additional details fields are provided', async () => {
     const input = { sbi: '123', name: 'Test' }
 
-    await businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+    await businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
 
     expect(dataSources.ruralPaymentsBusiness.updateOrganisationDetails).toHaveBeenCalledWith(
       'orgId',
@@ -583,7 +388,7 @@ describe('businessAllFieldsUpdateResolver', () => {
   it('skips the business details call when no business details fields are provided', async () => {
     const input = { sbi: '123', typeCode: 3 }
 
-    await businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+    await businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
 
     expect(dataSources.ruralPaymentsBusiness.updateOrganisationDetails).not.toHaveBeenCalled()
     expect(
@@ -598,7 +403,11 @@ describe('businessAllFieldsUpdateResolver', () => {
   it('makes no upstream update calls when only the sbi is provided', async () => {
     const input = { sbi: '123' }
 
-    const result = await businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+    const result = await businessAllFieldsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources })
+    )
 
     expect(dataSources.ruralPaymentsBusiness.updateOrganisationDetails).not.toHaveBeenCalled()
     expect(
@@ -618,9 +427,9 @@ describe('businessAllFieldsUpdateResolver', () => {
 
     const input = { sbi: '999', name: 'Missing' }
 
-    await expect(businessAllFieldsUpdateResolver(null, { input }, { dataSources })).rejects.toThrow(
-      notFoundError
-    )
+    await expect(
+      businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
+    ).rejects.toThrow(notFoundError)
   })
 
   it('propagates the error with update statuses in extensions when the additional details update fails', async () => {
@@ -632,7 +441,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     const input = { sbi: '123', name: 'Test', typeCode: 3 }
 
     await expect(
-      businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+      businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
     ).rejects.toMatchObject({
       message: 'Internal Server Error',
       extensions: expect.objectContaining({
@@ -654,7 +463,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     const input = { sbi: '123', name: 'Test', typeCode: 3 }
 
     await expect(
-      businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+      businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
     ).rejects.toMatchObject({
       message: 'Internal Server Error',
       extensions: expect.objectContaining({
@@ -678,7 +487,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     const input = { sbi: '123', typeCode: 3 }
 
     await expect(
-      businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+      businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
     ).rejects.toMatchObject({
       extensions: expect.objectContaining({
         businessDetailsUpdated: null,
@@ -694,7 +503,12 @@ describe('businessAllFieldsUpdateResolver', () => {
     const info = { path: { key: 'updateBusinessAllFields', typename: 'Mutation', prev: undefined } }
     const input = { sbi: '123', name: 'Test' }
 
-    await businessAllFieldsUpdateResolver(null, { input }, { dataSources, auditTrail }, info)
+    await businessAllFieldsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources, auditTrail }),
+      info
+    )
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
@@ -708,14 +522,18 @@ describe('businessAllFieldsUpdateResolver', () => {
   it('does not throw when no audit trail is supplied', async () => {
     const input = { sbi: '123', name: 'Test' }
 
-    await businessAllFieldsUpdateResolver(null, { input }, { dataSources })
+    await businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
   })
 
   it('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
     const input = { sbi: '123', name: 'Test' }
 
-    await businessAllFieldsUpdateResolver(null, { input }, { dataSources, defraIdContext })
+    await businessAllFieldsUpdateResolver(
+      null,
+      { input },
+      withServices({ dataSources, defraIdContext })
+    )
 
     expect(defraIdContext.orgId).toHaveBeenCalledWith('123')
     expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
@@ -752,7 +570,11 @@ describe('businessLockResolver', () => {
 
     const input = { sbi: '123', reason: 'test' }
 
-    const result = await businessLockResolver(null, { input }, { dataSources, logger })
+    const result = await businessLockResolver(
+      null,
+      { input },
+      withServices({ dataSources, logger })
+    )
 
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
@@ -767,7 +589,11 @@ describe('businessLockResolver', () => {
 
     const input = { sbi: '123', reason: 'test', note: 'test' }
 
-    const result = await businessLockResolver(null, { input }, { dataSources, logger })
+    const result = await businessLockResolver(
+      null,
+      { input },
+      withServices({ dataSources, logger })
+    )
 
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
@@ -783,18 +609,18 @@ describe('businessLockResolver', () => {
 
     const input = { sbi: '123', reason: 'test' }
 
-    await expect(businessLockResolver(null, { input }, { dataSources, logger })).rejects.toThrow(
-      notFoundError
-    )
+    await expect(
+      businessLockResolver(null, { input }, withServices({ dataSources, logger }))
+    ).rejects.toThrow(notFoundError)
   })
 
   it('returns error when neither reason or note are provided', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('orgId')
     const input = { sbi: '123' }
 
-    await expect(businessLockResolver(null, { input }, { dataSources, logger })).rejects.toThrow(
-      'Reason and/or note are required'
-    )
+    await expect(
+      businessLockResolver(null, { input }, withServices({ dataSources, logger }))
+    ).rejects.toThrow('Reason and/or note are required')
   })
 
   it('records the sbi/organisationId accounts and a locked business entity on the audit trail', async () => {
@@ -805,7 +631,7 @@ describe('businessLockResolver', () => {
     const info = { path: { key: 'lockBusiness', typename: 'Mutation', prev: undefined } }
     const input = { sbi: '123', reason: 'test' }
 
-    await businessLockResolver(null, { input }, { dataSources, auditTrail }, info)
+    await businessLockResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
@@ -824,7 +650,7 @@ describe('businessLockResolver', () => {
     const input = { sbi: '123' }
 
     await expect(
-      businessLockResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessLockResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('Reason and/or note are required')
 
     expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -845,7 +671,7 @@ describe('businessLockResolver', () => {
     const input = { sbi: '123', reason: 'test' }
 
     await expect(
-      businessLockResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessLockResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('upstream failure')
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
@@ -865,7 +691,11 @@ describe('businessLockResolver', () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.lockOrganisation.mockResolvedValue('true')
 
-    await businessLockResolver(null, { input: { sbi: '123', reason: 'test' } }, { dataSources })
+    await businessLockResolver(
+      null,
+      { input: { sbi: '123', reason: 'test' } },
+      withServices({ dataSources })
+    )
   })
 })
 
@@ -879,7 +709,9 @@ describe('getRuralPaymentsBusinessDataSource', () => {
       serviceAccount: { ruralPaymentsBusiness: serviceAccountDataSource }
     }
 
-    expect(getRuralPaymentsBusinessDataSource({ dataSources })).toBe(standardDataSource)
+    expect(getRuralPaymentsBusinessDataSource(withServices({ dataSources }))).toBe(
+      standardDataSource
+    )
   })
 
   it('returns the standard data source when useServiceAccountForExternal is false', () => {
@@ -889,10 +721,12 @@ describe('getRuralPaymentsBusinessDataSource', () => {
     }
 
     expect(
-      getRuralPaymentsBusinessDataSource({
-        dataSources,
-        useServiceAccountForExternal: false
-      })
+      getRuralPaymentsBusinessDataSource(
+        withServices({
+          dataSources,
+          useServiceAccountForExternal: false
+        })
+      )
     ).toBe(standardDataSource)
   })
 
@@ -903,10 +737,12 @@ describe('getRuralPaymentsBusinessDataSource', () => {
     }
 
     expect(
-      getRuralPaymentsBusinessDataSource({
-        dataSources,
-        useServiceAccountForExternal: true
-      })
+      getRuralPaymentsBusinessDataSource(
+        withServices({
+          dataSources,
+          useServiceAccountForExternal: true
+        })
+      )
     ).toBe(serviceAccountDataSource)
   })
 
@@ -917,10 +753,12 @@ describe('getRuralPaymentsBusinessDataSource', () => {
     }
 
     expect(
-      getRuralPaymentsBusinessDataSource({
-        dataSources,
-        useServiceAccountForExternal: true
-      })
+      getRuralPaymentsBusinessDataSource(
+        withServices({
+          dataSources,
+          useServiceAccountForExternal: true
+        })
+      )
     ).toBe(standardDataSource)
   })
 })
@@ -951,7 +789,11 @@ describe('businessUnlockResolver', () => {
 
     const input = { sbi: '123', reason: 'test' }
 
-    const result = await businessUnlockResolver(null, { input }, { dataSources, logger })
+    const result = await businessUnlockResolver(
+      null,
+      { input },
+      withServices({ dataSources, logger })
+    )
 
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
@@ -966,7 +808,11 @@ describe('businessUnlockResolver', () => {
 
     const input = { sbi: '123', reason: 'test', note: 'test' }
 
-    const result = await businessUnlockResolver(null, { input }, { dataSources, logger })
+    const result = await businessUnlockResolver(
+      null,
+      { input },
+      withServices({ dataSources, logger })
+    )
 
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
@@ -982,18 +828,18 @@ describe('businessUnlockResolver', () => {
 
     const input = { sbi: '123', reason: 'test' }
 
-    await expect(businessUnlockResolver(null, { input }, { dataSources, logger })).rejects.toThrow(
-      notFoundError
-    )
+    await expect(
+      businessUnlockResolver(null, { input }, withServices({ dataSources, logger }))
+    ).rejects.toThrow(notFoundError)
   })
 
   it('returns error when neither reason or note are provided', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('orgId')
     const input = { sbi: '123' }
 
-    await expect(businessUnlockResolver(null, { input }, { dataSources, logger })).rejects.toThrow(
-      'Reason and/or note are required'
-    )
+    await expect(
+      businessUnlockResolver(null, { input }, withServices({ dataSources, logger }))
+    ).rejects.toThrow('Reason and/or note are required')
   })
 
   it('records the sbi/organisationId accounts and an unlocked business entity on the audit trail', async () => {
@@ -1004,7 +850,7 @@ describe('businessUnlockResolver', () => {
     const info = { path: { key: 'unlockBusiness', typename: 'Mutation', prev: undefined } }
     const input = { sbi: '123', reason: 'test' }
 
-    await businessUnlockResolver(null, { input }, { dataSources, auditTrail }, info)
+    await businessUnlockResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
@@ -1023,7 +869,7 @@ describe('businessUnlockResolver', () => {
     const input = { sbi: '123' }
 
     await expect(
-      businessUnlockResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessUnlockResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('Reason and/or note are required')
 
     expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -1044,7 +890,7 @@ describe('businessUnlockResolver', () => {
     const input = { sbi: '123', reason: 'test' }
 
     await expect(
-      businessUnlockResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessUnlockResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('upstream failure')
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
@@ -1064,7 +910,11 @@ describe('businessUnlockResolver', () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.unlockOrganisation.mockResolvedValue('true')
 
-    await businessUnlockResolver(null, { input: { sbi: '123', reason: 'test' } }, { dataSources })
+    await businessUnlockResolver(
+      null,
+      { input: { sbi: '123', reason: 'test' } },
+      withServices({ dataSources })
+    )
   })
 })
 
@@ -1093,7 +943,12 @@ describe('businessReactivateResolver', () => {
     const input = { sbi: '123', reason: 'test reason', note: 'test note' }
 
     // act
-    const result = await businessReactivateResolver(null, { input }, { dataSources }, info)
+    const result = await businessReactivateResolver(
+      null,
+      { input },
+      withServices({ dataSources }),
+      info
+    )
 
     // assert
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
@@ -1111,7 +966,7 @@ describe('businessReactivateResolver', () => {
 
     // act / assert
     await expect(
-      businessReactivateResolver(null, { input }, { dataSources }, info)
+      businessReactivateResolver(null, { input }, withServices({ dataSources }), info)
     ).rejects.toThrow('Reason and/or note are required')
     expect(dataSources.ruralPaymentsBusiness.reactivateOrganisation).not.toHaveBeenCalled()
   })
@@ -1122,7 +977,12 @@ describe('businessReactivateResolver', () => {
     const input = { sbi: '123', reason: 'test' }
 
     // act
-    await businessReactivateResolver(null, { input }, { dataSources, auditTrail }, info)
+    await businessReactivateResolver(
+      null,
+      { input },
+      withServices({ dataSources, auditTrail }),
+      info
+    )
 
     // assert
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
@@ -1144,7 +1004,7 @@ describe('businessReactivateResolver', () => {
 
     // act / assert
     await expect(
-      businessReactivateResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessReactivateResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('Business is not deactivated')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
     expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -1163,7 +1023,7 @@ describe('businessReactivateResolver', () => {
 
     // act / assert
     await expect(
-      businessReactivateResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessReactivateResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('upstream failure')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
     expect(auditTrail.recordAccount).not.toHaveBeenCalledWith(
@@ -1197,7 +1057,12 @@ describe('businessDeactivateResolver', () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123', reason: 'test reason', note: 'test note' }
 
-    const result = await businessDeactivateResolver(null, { input }, { dataSources }, info)
+    const result = await businessDeactivateResolver(
+      null,
+      { input },
+      withServices({ dataSources }),
+      info
+    )
 
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
@@ -1212,7 +1077,7 @@ describe('businessDeactivateResolver', () => {
     const input = { sbi: '123' }
 
     await expect(
-      businessDeactivateResolver(null, { input }, { dataSources }, info)
+      businessDeactivateResolver(null, { input }, withServices({ dataSources }), info)
     ).rejects.toThrow('Reason and/or note are required')
     expect(dataSources.ruralPaymentsBusiness.deactivateOrganisation).not.toHaveBeenCalled()
   })
@@ -1221,7 +1086,12 @@ describe('businessDeactivateResolver', () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123', reason: 'test' }
 
-    await businessDeactivateResolver(null, { input }, { dataSources, auditTrail }, info)
+    await businessDeactivateResolver(
+      null,
+      { input },
+      withServices({ dataSources, auditTrail }),
+      info
+    )
 
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
@@ -1240,7 +1110,7 @@ describe('businessDeactivateResolver', () => {
     const input = { sbi: '123', reason: 'test' }
 
     await expect(
-      businessDeactivateResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessDeactivateResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('Business is not deactivated')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', 'orgId')
     expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -1257,7 +1127,7 @@ describe('businessDeactivateResolver', () => {
     const input = { sbi: '123', reason: 'test' }
 
     await expect(
-      businessDeactivateResolver(null, { input }, { dataSources, auditTrail }, info)
+      businessDeactivateResolver(null, { input }, withServices({ dataSources, auditTrail }), info)
     ).rejects.toThrow('upstream failure')
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', '123')
     expect(auditTrail.recordAccount).not.toHaveBeenCalledWith(
@@ -1306,7 +1176,7 @@ describe.each([
   it('uses the cached orgId without searching upstream', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
 
-    await resolver(null, { input }, { dataSources })
+    await resolver(null, { input }, withServices({ dataSources }))
 
     expect(dataSources.mongoBusiness.getOrgIdBySbi).toHaveBeenCalledWith('123')
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
@@ -1320,7 +1190,7 @@ describe.each([
       id: 'upstreamOrgId'
     })
 
-    await resolver(null, { input }, { dataSources })
+    await resolver(null, { input }, withServices({ dataSources }))
 
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith('123')
     expect(dataSources.mongoBusiness.upsertMappingBySbi).toHaveBeenCalledWith('123', {
@@ -1334,7 +1204,7 @@ describe.each([
   it('uses the orgId from the Defra ID token without touching mongo, when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
 
-    await resolver(null, { input }, { dataSources, defraIdContext })
+    await resolver(null, { input }, withServices({ dataSources, defraIdContext }))
 
     expect(defraIdContext.orgId).toHaveBeenCalledWith('123')
     expect(dataSources.mongoBusiness.getOrgIdBySbi).not.toHaveBeenCalled()
@@ -1351,9 +1221,9 @@ describe.each([
       })
     }
 
-    await expect(resolver(null, { input }, { dataSources, defraIdContext })).rejects.toThrow(
-      'Defra ID token is not valid for the provided SBI'
-    )
+    await expect(
+      resolver(null, { input }, withServices({ dataSources, defraIdContext }))
+    ).rejects.toThrow('Defra ID token is not valid for the provided SBI')
     expect(dataSources.mongoBusiness.getOrgIdBySbi).not.toHaveBeenCalled()
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
     expect(dataSources.ruralPaymentsBusiness[upstream]).not.toHaveBeenCalled()

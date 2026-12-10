@@ -13,6 +13,7 @@ import { RuralPaymentsReferenceData } from '../data-sources/rural-payments/Rural
 import { Permissions } from '../data-sources/static/permissions.js'
 import { logger } from '../logger/logger.js'
 import { db } from '../mongo.js'
+import { createServices } from '../services/index.js'
 import { publishContextFailureAudit } from './plugins/audit.js'
 import { logGraphQLError } from './plugins/error-logging.js'
 
@@ -118,6 +119,37 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
 
   const standardAuthRuralPaymentsBusiness = new RuralPaymentsBusiness(...datasourceOptions)
 
+  const dataSources = {
+    permissions: new Permissions({ logger: requestLogger }),
+    ruralPaymentsBusiness: standardAuthRuralPaymentsBusiness,
+    ruralPaymentsCustomer: new RuralPaymentsCustomer(...datasourceOptions),
+    ruralPaymentsReferenceData: new RuralPaymentsReferenceData(...datasourceOptions),
+    hitachiPayments: new HitachiPayments({
+      logger: requestLogger,
+      audit: {
+        requestedSystem: auth.entityId,
+        requesterId: request.headers.email,
+        correlationId: request.traceId
+      }
+    }),
+    mongoCustomer: new MongoCustomer({
+      modelOrCollection: db.collection('customers')
+    }),
+    mongoBusiness: new MongoBusiness({
+      modelOrCollection: db.collection('businesses'),
+      logger: requestLogger
+    }),
+    serviceAccount: {
+      // Service account only currently supported for ruralPaymentsBusiness.
+      // Other ruralPayments datasources should be added here too if the need arises,
+      // alongside a getXXXDataSource-style helper (see getRuralPaymentsBusinessDataSource in
+      // resolvers/business/common.js) for resolvers to pick the right instance.
+      ruralPaymentsBusiness: standardAuthRuralPaymentsBusiness.isExternalRoute()
+        ? new RuralPaymentsBusiness(...internalServiceAccountDatasourceOptions)
+        : null
+    }
+  }
+
   return {
     auth,
     deferredAuthError,
@@ -127,35 +159,7 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
     auditTrail,
     defraIdContext: defraIdCtx,
     db,
-    dataSources: {
-      permissions: new Permissions({ logger: requestLogger }),
-      ruralPaymentsBusiness: standardAuthRuralPaymentsBusiness,
-      ruralPaymentsCustomer: new RuralPaymentsCustomer(...datasourceOptions),
-      ruralPaymentsReferenceData: new RuralPaymentsReferenceData(...datasourceOptions),
-      hitachiPayments: new HitachiPayments({
-        logger: requestLogger,
-        audit: {
-          requestedSystem: auth.entityId,
-          requesterId: request.headers.email,
-          correlationId: request.traceId
-        }
-      }),
-      mongoCustomer: new MongoCustomer({
-        modelOrCollection: db.collection('customers')
-      }),
-      mongoBusiness: new MongoBusiness({
-        modelOrCollection: db.collection('businesses'),
-        logger: requestLogger
-      }),
-      serviceAccount: {
-        // Service account only currently supported for ruralPaymentsBusiness.
-        // Other ruralPayments datasources should be added here too if the need arises,
-        // alongside a getXXXDataSource-style helper (see getRuralPaymentsBusinessDataSource in
-        // resolvers/business/common.js) for resolvers to pick the right instance.
-        ruralPaymentsBusiness: standardAuthRuralPaymentsBusiness.isExternalRoute()
-          ? new RuralPaymentsBusiness(...internalServiceAccountDatasourceOptions)
-          : null
-      }
-    }
+    dataSources,
+    services: createServices({ dataSources, defraIdContext: defraIdCtx })
   }
 }

@@ -4,12 +4,11 @@ import {
   transformPersonDuplicateToCustomerDuplicate,
   transformPersonSearchResult
 } from '../../../transformers/rural-payments/customer.js'
-import { retrievePersonIdByCRN } from './common.js'
 
 export const Query = {
-  async customer(__, { crn }, { dataSources, auditTrail }, info) {
+  async customer(__, { crn }, { services, auditTrail }, info) {
     auditTrail?.recordAccount(info, 'crn', crn)
-    const personId = await retrievePersonIdByCRN(crn, dataSources)
+    const personId = await services.customer.retrievePersonIdByCRN(crn)
     auditTrail?.recordAccount(info, 'personId', personId)
     return { crn, personId }
   },
@@ -50,10 +49,10 @@ export const Query = {
     return emailDuplicated
   },
 
-  async customerDuplicate(__, { input }, { dataSources, auditTrail }, info) {
+  async customerDuplicate(__, { input }, { dataSources, services, auditTrail }, info) {
     let duplicate = null
     try {
-      const personId = input.crn ? await retrievePersonIdByCRN(input.crn, dataSources) : null
+      const personId = input.crn ? await services.customer.retrievePersonIdByCRN(input.crn) : null
       duplicate = await dataSources.ruralPaymentsCustomer.checkPersonDuplicates(
         transformCustomerDuplicateInputToPersonDuplicateRequest(input, personId)
       )

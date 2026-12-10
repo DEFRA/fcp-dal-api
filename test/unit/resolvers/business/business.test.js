@@ -7,6 +7,7 @@ import {
   transformOrganisationCustomer,
   transformOrganisationCustomers
 } from '../../../../app/transformers/rural-payments/business.js'
+import { withServices } from '../../../test-helpers/services.js'
 
 const permissionGroups = createRequire(import.meta.url)(
   '../../../../app/data-sources/static/permission-groups.json'
@@ -347,7 +348,7 @@ describe('Business', () => {
       ],
       mockBusiness.sbi
     )
-    const result = await Business.customers(mockBusiness, null, { dataSources })
+    const result = await Business.customers(mockBusiness, null, withServices({ dataSources }))
     expect(result).toEqual(transformedData)
     expect(result[0].sbi).toEqual(mockBusiness.sbi)
   })
@@ -373,7 +374,11 @@ describe('Business', () => {
     }
     const transformed = transformOrganisationCustomer(customer, mockBusiness.sbi)
 
-    const result = await Business.customer(mockBusiness, { crn: '9638563942' }, { dataSources })
+    const result = await Business.customer(
+      mockBusiness,
+      { crn: '9638563942' },
+      withServices({ dataSources })
+    )
     expect(result).toEqual(transformed)
     expect(result.sbi).toEqual(mockBusiness.sbi)
   })
@@ -384,7 +389,11 @@ describe('Business', () => {
 
     // act / assert
     await expect(() =>
-      Business.customer(mockBusiness, { crn: 'not-found' }, { dataSources, requestLogger })
+      Business.customer(
+        mockBusiness,
+        { crn: 'not-found' },
+        withServices({ dataSources, requestLogger })
+      )
     ).rejects.toEqual(new NotFound('Customer not found'))
   })
 
@@ -396,7 +405,7 @@ describe('Business', () => {
     await Business.customer(
       mockBusiness,
       { crn: '9123456789' },
-      { dataSources, requestLogger }
+      withServices({ dataSources, requestLogger })
     ).catch(() => {})
 
     // assert
@@ -414,7 +423,7 @@ describe('Business', () => {
     await Business.customer(
       mockBusiness,
       { crn: '9123456789' },
-      { dataSources, requestLogger }
+      withServices({ dataSources, requestLogger })
     ).catch(() => {})
 
     // assert
@@ -443,9 +452,13 @@ describe('Business', () => {
     )
 
     expect(
-      await Business.countyParishHoldings({ sbi: 'mockSbi' }, undefined, {
-        dataSources
-      })
+      await Business.countyParishHoldings(
+        { sbi: 'mockSbi' },
+        undefined,
+        withServices({
+          dataSources
+        })
+      )
     ).toEqual([
       {
         address: 'mockAddress',
@@ -494,9 +507,13 @@ describe('Business', () => {
       }
     ])
 
-    const agreements = await Business.agreements({ sbi: 'mockSbi' }, undefined, {
-      dataSources
-    })
+    const agreements = await Business.agreements(
+      { sbi: 'mockSbi' },
+      undefined,
+      withServices({
+        dataSources
+      })
+    )
 
     expect(agreements).toEqual([
       {
@@ -534,7 +551,11 @@ describe('Business', () => {
 
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue(mockOrganisation)
 
-    const result = await Business.info({ organisationId }, undefined, { dataSources, logger })
+    const result = await Business.info(
+      { organisationId },
+      undefined,
+      withServices({ dataSources, logger })
+    )
 
     expect(dataSources.ruralPaymentsBusiness.getOrganisationById).toHaveBeenCalledWith(
       mockOrganisation.id
@@ -598,7 +619,9 @@ describe('Business', () => {
     const error = new Error('Database error')
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockRejectedValue(error)
 
-    await expect(Business.info({ sbi }, undefined, { dataSources, logger })).rejects.toThrow(error)
+    await expect(
+      Business.info({ sbi }, undefined, withServices({ dataSources, logger }))
+    ).rejects.toThrow(error)
   })
 
   describe('applications', () => {
@@ -634,9 +657,13 @@ describe('Business', () => {
         }
       ])
 
-      const applications = await Business.applications({ sbi: 'mock-sbi' }, undefined, {
-        dataSources
-      })
+      const applications = await Business.applications(
+        { sbi: 'mock-sbi' },
+        undefined,
+        withServices({
+          dataSources
+        })
+      )
 
       expect(applications).toEqual([
         {
@@ -683,7 +710,7 @@ describe('Business', () => {
       const result = await Business.permittedFunctions(
         { organisationId: 'mockId' },
         { functions: ['viewLand', 'amendBusinessDetails'] },
-        { dataSources }
+        withServices({ dataSources })
       )
 
       expect(getAuthorisedFunctionsByOrganisationId).toHaveBeenCalledWith('mockId', [
@@ -704,7 +731,7 @@ describe('Business', () => {
       const result = await Business.permittedFunctions(
         { organisationId: 'mockId' },
         { functions: ['viewLand', 'someUnknownFunction'] },
-        { dataSources }
+        withServices({ dataSources })
       )
 
       expect(result).toEqual([
@@ -724,7 +751,7 @@ describe('Business', () => {
         name: 'Test Farm'
       })
 
-      await Business.info(mockBusiness, undefined, { dataSources, auditTrail }, info)
+      await Business.info(mockBusiness, undefined, withServices({ dataSources, auditTrail }), info)
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
         entity: 'business',
@@ -739,7 +766,7 @@ describe('Business', () => {
       await Business.info(
         { ...mockBusiness, info: { name: 'already resolved' } },
         undefined,
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -754,7 +781,7 @@ describe('Business', () => {
       await Business.countyParishHoldings(
         { sbi: 'mockSbi' },
         undefined,
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -768,7 +795,7 @@ describe('Business', () => {
     it('customers records a person-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
-      await Business.customers(mockBusiness, null, { dataSources, auditTrail }, info)
+      await Business.customers(mockBusiness, null, withServices({ dataSources, auditTrail }), info)
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
         entity: 'person-list',
@@ -781,7 +808,12 @@ describe('Business', () => {
       const auditTrail = { recordEntity: vi.fn() }
       dataSources.ruralPaymentsBusiness.getAgreementsBySBI.mockResolvedValueOnce([])
 
-      await Business.agreements({ sbi: 'mockSbi' }, undefined, { dataSources, auditTrail }, info)
+      await Business.agreements(
+        { sbi: 'mockSbi' },
+        undefined,
+        withServices({ dataSources, auditTrail }),
+        info
+      )
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
         entity: 'agreement-list',
@@ -794,7 +826,12 @@ describe('Business', () => {
       const auditTrail = { recordEntity: vi.fn() }
       dataSources.ruralPaymentsBusiness.getApplicationsBySBI.mockResolvedValueOnce([])
 
-      await Business.applications({ sbi: 'mockSbi' }, undefined, { dataSources, auditTrail }, info)
+      await Business.applications(
+        { sbi: 'mockSbi' },
+        undefined,
+        withServices({ dataSources, auditTrail }),
+        info
+      )
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
         entity: 'application-list',
@@ -813,7 +850,12 @@ describe('Business', () => {
         accounts: []
       })
 
-      await Business.bankAccounts(mockBusiness, undefined, { dataSources, auditTrail }, info)
+      await Business.bankAccounts(
+        mockBusiness,
+        undefined,
+        withServices({ dataSources, auditTrail }),
+        info
+      )
 
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'frn', 'mockFrn')
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -831,7 +873,12 @@ describe('Business', () => {
       })
 
       await expect(
-        Business.bankAccounts(mockBusiness, undefined, { dataSources, auditTrail }, info)
+        Business.bankAccounts(
+          mockBusiness,
+          undefined,
+          withServices({ dataSources, auditTrail }),
+          info
+        )
       ).rejects.toThrow('FRN not found for business')
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -849,7 +896,12 @@ describe('Business', () => {
       )
 
       await expect(
-        Business.bankAccounts(mockBusiness, undefined, { dataSources, auditTrail }, info)
+        Business.bankAccounts(
+          mockBusiness,
+          undefined,
+          withServices({ dataSources, auditTrail }),
+          info
+        )
       ).rejects.toThrow('upstream failure')
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -865,7 +917,7 @@ describe('Business', () => {
       const result = await Business.customer(
         mockBusiness,
         { crn: '9638563942' },
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -887,7 +939,7 @@ describe('Business', () => {
       await Business.permittedFunctions(
         mockBusiness,
         { functions: ['viewLand'] },
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -904,7 +956,7 @@ describe('Business', () => {
         name: 'Test Farm'
       })
 
-      await Business.info(mockBusiness, undefined, { dataSources }, info)
+      await Business.info(mockBusiness, undefined, withServices({ dataSources }), info)
     })
   })
 })
@@ -1034,9 +1086,9 @@ describe('BusinessCustomer', () => {
             privileges: customer.privileges
           },
           null,
-          {
+          withServices({
             dataSources
-          }
+          })
         )
       ).toEqual(transformed)
     }
@@ -1049,7 +1101,7 @@ describe('BusinessCustomer', () => {
     await BusinessCustomer.permissionGroups(
       { privileges: [], sbi: 'mockSbi', crn: 'mockCrn', personId: 'mockPersonId' },
       null,
-      { dataSources, auditTrail },
+      withServices({ dataSources, auditTrail }),
       info
     )
 
