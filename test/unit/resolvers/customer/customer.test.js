@@ -336,7 +336,7 @@ describe('Customer', () => {
   })
 
   test('Customer.authenticationQuestions - error', async () => {
-    expect(
+    await expect(
       Customer.authenticationQuestions({ id: 'mockCustomerId' }, { dataSources })
     ).rejects.toThrow(Error)
   })
@@ -463,7 +463,9 @@ describe('Customer', () => {
     it('does not throw when no audit trail is supplied', async () => {
       dataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(personFixture)
 
-      await Customer.info({ personId: personFixture.id }, undefined, { dataSources }, info)
+      await expect(
+        Customer.info({ personId: personFixture.id }, undefined, { dataSources }, info)
+      ).resolves.not.toThrow()
     })
   })
 })
