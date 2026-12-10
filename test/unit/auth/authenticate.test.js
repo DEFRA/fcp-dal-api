@@ -661,13 +661,21 @@ describe('authenticate', () => {
     const schema = buildSchema(`#graphql
     type Query {
       customer(crn: ID!): Customer
-      gatedQueryFieldDefault: String @auth(requires: [SINGLE_FRONT_DOOR])
-      gatedQueryFieldInternalOnly: String @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
-      open: String
+      gatedQueryFieldDefault: String @auth(consumers: [SINGLE_FRONT_DOOR])
+      gatedQueryFieldInternalOnly: String @auth(consumers: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
+      open: String @auth(consumers: [ALL_CONSUMERS])
+      unguarded: String
+      unguardedNested: Nested
+      guardedNested: Nested @auth(consumers: [SINGLE_FRONT_DOOR])
     }
 
     type Mutation {
-      gatedMutationFieldDefault: String @auth(requires: [SINGLE_FRONT_DOOR])
+      gatedMutationFieldDefault: String @auth(consumers: [SINGLE_FRONT_DOOR])
+      unguardedMutation: String
+    }
+
+    type Nested {
+      value: String
     }
 
     type Customer {
@@ -678,10 +686,11 @@ describe('authenticate', () => {
       """
       The CRN (Customer Reference Number) of the customer.
       """
-      crn: ID! @auth(requires: [TEST])
+      crn: ID! @auth(consumers: [TEST])
     }
 
     enum AuthRole {
+      ALL_CONSUMERS
       TEST
       ADMIN
       SINGLE_FRONT_DOOR
@@ -693,7 +702,7 @@ describe('authenticate', () => {
       ALL
     }
 
-    directive @auth(requires: [AuthRole!]! = [TEST], userType: [UserAccessType!]) on OBJECT | FIELD_DEFINITION
+    directive @auth(consumers: [AuthRole!]! = [TEST], userType: [UserAccessType!]) on OBJECT | FIELD_DEFINITION
   `)
 
     const originalConfig = { ...config }
@@ -720,7 +729,11 @@ describe('authenticate', () => {
         gatedQueryFieldExplicitlyClosed: 'b',
         gatedMutationFieldDefault: 'c',
         gatedMutationFieldExplicitlyOpen: 'd',
-        open: 'e'
+        open: 'e',
+        unguarded: 'f',
+        unguardedNested: { value: 'g' },
+        unguardedMutation: 'h',
+        guardedNested: { value: 'i' }
       }
 
       const run = (fieldName, contextValue, { mutation = false } = {}) =>
@@ -783,6 +796,89 @@ describe('authenticate', () => {
             }
           })
         ])
+      })
+
+      it('denies an authorised caller access to a root field without @auth', async () => {
+        const result = await run('unguarded', {
+          auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
+          authContext: {}
+        })
+
+        expect(result.data.unguarded).toBeNull()
+        expect(result.errors).toEqual([
+          expect.objectContaining({
+            message:
+              'Authorization failed, requester is not able to access this part of the schema',
+            path: ['unguarded'],
+            extensions: { code: 'UNAUTHORIZED', http: { status: 401 } }
+          })
+        ])
+      })
+
+      it('denies access to fields nested under a root field without @auth', async () => {
+        const result = await run('unguardedNested { value }', {
+          auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
+          authContext: {}
+        })
+
+        expect(result.data.unguardedNested).toBeNull()
+        expect(result.errors?.[0].path).toEqual(['unguardedNested'])
+      })
+
+      it('denies an authorised caller access to a mutation without @auth', async () => {
+        const result = await run(
+          'unguardedMutation',
+          {
+            auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
+            authContext: {}
+          },
+          { mutation: true }
+        )
+
+        expect(result.data.unguardedMutation).toBeNull()
+        expect(result.errors?.[0].message).toEqual(
+          'Authorization failed, requester is not able to access this part of the schema'
+        )
+      })
+
+      it('allows fields without @auth nested under a guarded root field', async () => {
+        const result = await run('guardedNested { value }', {
+          auth: {
+            entityId: sfdEntityId,
+            authName: 'SINGLE_FRONT_DOOR',
+            serviceName: 'single-front-door'
+          },
+          authContext: {}
+        })
+
+        expect(result.errors).toBeUndefined()
+        expect(result.data.guardedNested).toEqual({ value: 'i' })
+      })
+
+      it('allows any authorised consumer to access a field with @auth(consumers: [ALL_CONSUMERS])', async () => {
+        const result = await run('open', {
+          auth: {
+            entityId: sfdEntityId,
+            authName: 'SINGLE_FRONT_DOOR',
+            serviceName: 'single-front-door'
+          },
+          authContext: {}
+        })
+
+        expect(result.errors).toBeUndefined()
+        expect(result.data.open).toBe('e')
+      })
+
+      it('denies an unauthorised caller access to a field with @auth(consumers: [ALL_CONSUMERS])', async () => {
+        const result = await run('open', {
+          auth: { entityId: 'unknown-app', serviceName: 'unknown-unauthorised-service' },
+          authContext: {}
+        })
+
+        expect(result.data.open).toBeNull()
+        expect(result.errors?.[0].message).toEqual(
+          'Authorization failed, requester is not able to access this part of the schema'
+        )
       })
 
       it('allows a non-service-account caller with the required entity ID', async () => {

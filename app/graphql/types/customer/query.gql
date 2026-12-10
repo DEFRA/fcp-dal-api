@@ -3,7 +3,7 @@ extend type Query {
   Get a customer by CRN (Customer Reference Number, a 10-digit number).
   """
   customer(crn: ID! @validateVariable(pattern: "^[1-9][0-9]{9}$")): Customer
-    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI, LAND_APP_TECH_SPIKES])
+    @auth(consumers: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI, LAND_APP_TECH_SPIKES])
 
   """
   Search for customers by CRN, personal identifier, customer name, or customer postcode.
@@ -13,14 +13,14 @@ extend type Query {
     searchType: CustomerSearchFieldType!
     pagination: Pagination
   ): CustomerSearchResponse
-    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
+    @auth(consumers: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
 
   """
   Check whether an email address is already registered (i.e. already in use by another customer).
   Customers whose email address has not been verified are not included, so an unverified email
   in use by another customer will not be reported as registered.
   """
-  isCustomerEmailRegistered(email: String!): Boolean! @auth(requires: [SINGLE_FRONT_DOOR])
+  isCustomerEmailRegistered(email: String!): Boolean! @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Check whether a customer matching the supplied details already exists, e.g. before creating a
@@ -28,7 +28,7 @@ extend type Query {
   ignoring deactivated customers. Returns the matching customer, or null if there is no match.
   """
   customerDuplicate(input: CustomerDuplicateInput!): CustomerDuplicate
-    @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
+    @auth(consumers: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
 }
 
 input CustomerDuplicateInput {

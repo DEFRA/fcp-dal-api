@@ -90,12 +90,11 @@ describe('schema', () => {
     ])
   })
 
-  it('ensures all sensitive top-level fields have @auth directive', async () => {
+  it('ensures all top-level fields have @auth directive', async () => {
+    // a top-level field without @auth is not available to any caller, so this is a mistake
     const schema = await createSchema()
     const unprotectedFields = getUnprotectedFields(schema)
-    expect(unprotectedFields).toEqual(
-      expect.arrayContaining(['Query.referenceData', 'Query.wipExample'])
-    )
+    expect(unprotectedFields).toEqual([])
   })
 
   it('directives clean up schema as expected', async () => {
@@ -113,7 +112,7 @@ describe('schema', () => {
     expect(changes).toEqual(
       // loose array check, so ordering isn't important, length MUST match, see above
       expect.arrayContaining([
-        { type: 'TYPE_REMOVED', description: 'AuthGroup was removed.' },
+        { type: 'TYPE_REMOVED', description: 'DalConsumer was removed.' },
         { type: 'TYPE_REMOVED', description: 'UserAccessType was removed.' },
         { type: 'TYPE_REMOVED', description: 'Numeric was removed.' },
         { type: 'TYPE_REMOVED', description: 'Image was removed.' },

@@ -16,6 +16,8 @@ const unknownService = 'unknown-unauthorised-service'
 const missingTokenReason = 'missing-token'
 const invalidTokenReason = 'invalid-token'
 const expiredTokenReason = 'expired-token'
+const schemaAccessDeniedMessage =
+  'Authorization failed, requester is not able to access this part of the schema'
 
 /**
  * @typedef {object} AuthenticationResult
@@ -222,20 +224,28 @@ function isServiceAccountPermitted(schema, typeName) {
 }
 
 /**
+ * The `DalConsumer` that makes a field available to any authorised DAL consumer.
+ */
+const allConsumers = 'ALL_CONSUMERS'
+
+/**
  * Checks that the requester's authorised entity satisfies the given @auth allow-list.
+ * An allow-list including `ALL_CONSUMERS` permits any authorised DAL consumer.
  *
  * @param {string} authName the authorisation name from `getAuthorisedEntity`
  * @param {string[]} allowedServices the list of services that can access this data
  * @throws {Unauthorized} if access is not granted
  */
 export function checkAuthEntity(authName, allowedServices) {
+  if (authName && allowedServices.includes(allConsumers)) {
+    return
+  }
+
   if (['ADMIN', ...allowedServices].includes(authName)) {
     return
   }
 
-  throw new Unauthorized(
-    'Authorization failed, requester is not able to access this part of the schema'
-  )
+  throw new Unauthorized(schemaAccessDeniedMessage)
 }
 
 /**
@@ -289,8 +299,23 @@ export function checkUserAccess(authContext, allowedAccess) {
 }
 
 /**
+ * Denies access to a root field that has no `@auth` directive.
+ *
+ * @throws {Unauthorized} always
+ */
+export function denyUnguardedField() {
+  throw new Unauthorized(schemaAccessDeniedMessage)
+}
+
+/**
  * Transforms the GraphQL schema description to enforce the `@auth` directive behaviour on types
  * and fields.
+ *
+ * Access is denied by default: a root field (on `Query`, `Mutation` or `Subscription`) without an
+ * `@auth` directive, on either the field or its type, is not available to any caller (ADMIN
+ * included). All other fields can only be reached through a root field, so are protected by the
+ * `@auth` of at least one of their parents, as well as any `@auth` of their own.
+ * Use `@auth(consumers: [ALL_CONSUMERS])` to make a field available to any authorised DAL consumer.
  *
  * @param {*} schema the GraphQL schema
  * @returns the compiled/codified/runnable equivalent of the behaviour described in the schema
@@ -298,6 +323,11 @@ export function checkUserAccess(authContext, allowedAccess) {
 export function authDirectiveTransformer(schema) {
   const typeDirectiveArgumentMaps = {}
   const directiveName = 'auth'
+  const rootTypeNames = new Set(
+    [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
+      .filter(Boolean)
+      .map(({ name }) => name)
+  )
   return mapSchema(schema, {
     [MapperKind.TYPE](type) {
       const authDirective = getDirective(schema, type, directiveName)?.[0]
@@ -314,7 +344,7 @@ export function authDirectiveTransformer(schema) {
 
       if (authDirective) {
         fieldConfig.resolve = function (source, args, context, info) {
-          checkAuthEntity(context.auth.authName, authDirective.requires)
+          checkAuthEntity(context.auth.authName, authDirective.consumers)
           checkServiceAccountAccess(
             isServiceAccount(context.authContext),
             isServiceAccountPermitted(schema, typeName),
@@ -323,6 +353,8 @@ export function authDirectiveTransformer(schema) {
           checkUserAccess(context.authContext, authDirective.userType)
           return resolve(source, args, context, info)
         }
+      } else if (rootTypeNames.has(typeName)) {
+        fieldConfig.resolve = denyUnguardedField
       }
       return fieldConfig
     }

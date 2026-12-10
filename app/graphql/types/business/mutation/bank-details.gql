@@ -4,7 +4,7 @@ extend type Mutation {
   """
   createBusinessCustomerBankDetails(
     input: CreateBusinessCustomerBankDetailsInput!
-  ): CreateBusinessCustomerBankDetailsResult @auth(requires: [SINGLE_FRONT_DOOR])
+  ): CreateBusinessCustomerBankDetailsResult @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Validates a change of bank account details for a business without updating them.
@@ -14,7 +14,7 @@ extend type Mutation {
   """
   validateBusinessCustomerBankDetails(
     input: ValidateBusinessCustomerBankDetailsInput!
-  ): ValidateBusinessCustomerBankDetailsResult @auth(requires: [SINGLE_FRONT_DOOR])
+  ): ValidateBusinessCustomerBankDetailsResult @auth(consumers: [SINGLE_FRONT_DOOR])
 }
 
 input CreateBusinessCustomerBankDetailsInput {
