@@ -237,7 +237,7 @@ async function updateDeactivateCustomerResolver(
 async function updateCustomerAuthenticationQuestionsResolver(
   _,
   { input: { crn, memorableDate, memorableEvent, memorableLocation } },
-  { dataSources, auditTrail, defraIdContext },
+  { dataSources, auditTrail },
   info
 ) {
   auditTrail?.recordAccount(info, 'crn', crn)
@@ -246,11 +246,6 @@ async function updateCustomerAuthenticationQuestionsResolver(
     action: 'updated',
     entityid: crn
   })
-
-  // A defraIdContext is only built for external users, who may only update their own answers
-  if (defraIdContext && defraIdContext.crn() !== crn) {
-    throw new Forbidden('Defra ID token is not valid for the provided CRN')
-  }
 
   const personId = await retrievePersonIdByCRN(crn, dataSources)
   auditTrail?.recordAccount(info, 'personId', personId)
