@@ -109,5 +109,23 @@ describe('retrievePersonIdByCRN', () => {
         'mongoPersonId'
       )
     })
+
+    it('falls back to return personId from upstream request when not found in Mongo', async () => {
+      const personId = 'rpPersonId'
+      dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(undefined)
+      dataSources.mongoCustomer.upsertPersonIdByCRN.mockResolvedValue(undefined)
+      dataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue(personId)
+
+      await expect(retrievePersonIdByCRN(externalUserCrn, dataSources)).resolves.toBe(personId)
+
+      expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(externalUserCrn)
+      expect(dataSources.ruralPaymentsCustomer.getPersonIdByCRN).toHaveBeenCalledWith(
+        externalUserCrn
+      )
+      expect(dataSources.mongoCustomer.upsertPersonIdByCRN).toHaveBeenCalledWith(
+        externalUserCrn,
+        personId
+      )
+    })
   })
 })
