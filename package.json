@@ -68,7 +68,7 @@
   "devDependencies": {
     "@graphql-eslint/eslint-plugin": "4.4.2",
     "@graphql-inspector/cli": "7.0.10",
-    "@vitest/coverage-v8": "4.1.12",
+    "@vitest/coverage-v8": "5.1.2",
     "dotenv": "17.2.3",
     "eslint": "8.57.1",
     "eslint-plugin-import": "2.31.0",
@@ -79,7 +79,7 @@
     "nock": "15.0.6",
     "nodemon": "3.1.14",
     "prettier": "3.10.2",
-    "vitest": "4.1.12",
+    "vitest": "5.1.2",
     "winston-transport": "4.9.0"
   },
   "eslintConfig": {
