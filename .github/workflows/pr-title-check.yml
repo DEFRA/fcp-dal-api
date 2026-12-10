@@ -1,4 +1,4 @@
-name: Version bump check
+name: PR title check
 
 on:
   pull_request:
@@ -14,7 +14,7 @@ permissions:
 # result always reflects the latest commits, and two runs can't both miss the
 # existing comment and post a duplicate.
 concurrency:
-  group: version-bump-check-${{ github.event.pull_request.number }}
+  group: pr-title-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -105,4 +105,80 @@ jobs:
         if: steps.check.outputs.ok != 'true'
         run: |
           echo "::error::Missing or invalid version bump token (see PR comment or job summary)."
+          exit 1
+
+  check-jira-ticket:
+    # Branch protection matches on this name; keep it in step if it changes
+    name: PR title has Jira ticket
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the PR title for a Jira ticket or opt-out
+        id: check
+        env:
+          # Passed via env, not interpolated into the script, as they are user input
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+
+          ticketPattern='FCPDAL-[0-9]+'
+          optOut='#no-ticket'
+
+          if [[ "$PR_AUTHOR" == 'dependabot[bot]' ]]; then
+            msg=":white_check_mark: Dependabot PR, no Jira ticket needed."
+            ok=true
+          elif [[ "$PR_TITLE" =~ $ticketPattern ]]; then
+            ticket="${BASH_REMATCH[0]}"
+            if [[ "$PR_TITLE" == *"$optOut"* ]]; then
+              msg=":x: The PR title has both a Jira ticket (\`${ticket}\`) and \`${optOut}\`. Remove one of them."
+              ok=false
+            else
+              msg=":white_check_mark: Jira ticket: **${ticket}**"
+              ok=true
+            fi
+          elif [[ "$PR_TITLE" == *"$optOut"* ]]; then
+            msg=":white_check_mark: No Jira ticket (opted out with \`${optOut}\`)."
+            ok=true
+          else
+            # Suggest the current title with the opt-out added.
+            example="${PR_TITLE//\`/} ${optOut}"
+            msg=":x: The PR title doesn't contain a Jira ticket (e.g. \`FCPDAL-123\`) or \`${optOut}\`. Add the ticket, e.g. \`feat(FCPDAL-123): ...\`, or if there isn't one, opt out, e.g. \`${example}\`."
+            ok=false
+          fi
+
+          # Step outputs, as in the version bump job; the marker identifies this
+          # job's PR comment.
+          {
+            echo "ok=${ok}"
+            echo "body<<EOF"
+            echo "<!-- jira-ticket-check -->"
+            echo "$msg"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
+      # As above: don't fail the check if commenting isn't allowed (fork PRs).
+      - name: Find existing comment
+        id: find
+        continue-on-error: true
+        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
+        with:
+          issue-number: ${{ github.event.pull_request.number }}
+          comment-author: 'github-actions[bot]'
+          body-includes: '<!-- jira-ticket-check -->'
+
+      - name: Create or update comment
+        continue-on-error: true
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4
+        with:
+          token: ${{ github.token }}
+          issue-number: ${{ github.event.pull_request.number }}
+          comment-id: ${{ steps.find.outputs.comment-id }}
+          edit-mode: replace
+          body: ${{ steps.check.outputs.body }}
+
+      - name: Fail if no Jira ticket or opt-out
+        if: steps.check.outputs.ok != 'true'
+        run: |
+          echo "::error::PR title is missing a Jira ticket or #no-ticket (see PR comment or job summary)."
           exit 1

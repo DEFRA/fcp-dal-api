@@ -406,6 +406,29 @@ Modifications can be made by submitting a PR with changes to the relevant spec f
 The project is setup with SonarCloud to ensure certain important code quality standards are met.
 More information can be found [here](https://sonarcloud.io/project/overview?id=DEFRA_fcp-dal-api).
 
+### Pull request titles
+
+PRs are squash merged, and the PR title becomes the commit title on `main`. The title must contain:
+
+- **A version bump token**: `#major`, `#minor` or `#patch` (see [Versioning](#versioning)).
+- **A Jira ticket number** in the form `FCPDAL-123`. If there's no ticket for the change, add `#no-ticket` instead.
+  Don't use both.
+
+For example:
+
+- `#minor feat(FCPDAL-123): Feature xxxx`
+- `#patch docs(#no-ticket) : Fix typos in README`
+
+The [`pr-title-check`](./.github/workflows/pr-title-check.yml) workflow checks both, and must pass before a PR can be
+merged. It posts a comment on the PR with the result and runs again when the title is edited, so fixing the title is
+enough; no new commit is needed.
+
+The workflow also fails if a commit message in the PR contains a higher version bump token than the title (e.g. title
+`#patch`, commit `#minor`), because commit messages are included in the squash commit and the higher token would win.
+Either change the title or reword the commit.
+
+Dependabot PRs are exempt from the Jira ticket check, and Dependabot is configured to start its titles with `#patch`.
+
 ### Versioning
 
 We make use of the default versioning provided by [`cdp-build-action`](https://github.com/DEFRA/cdp-build-action), which
@@ -413,18 +436,18 @@ uses [`github-tag-action`](https://github.com/anothrNick/github-tag-action) unde
 based on existing git tags and commit messages. As such, there is no need to increment the version in `package.json` or
 `package-lock.json`, both of which should remain at `0.0.0`.
 
-By default, a minor version bump will be performed, however we can control this by including one of the following tokens
-in the commit message:
+The version bump is controlled by including one of the following tokens in the PR title (see
+[Pull request titles](#pull-request-titles)):
 
 - `#major` - Breaking changes.
 - `#minor` - Backwards compatible additions to functionality.
 - `#patch` - Backwards compatible fixes.
 
-For example, a commit message of `Fix customer validation #patch` would result in a patch version bump.
+For example, a PR titled `Fix customer validation #patch` would result in a patch version bump. Without a token,
+`github-tag-action` would default to a minor bump, which is why the title check requires one.
 
 It's worth noting that `github-tag-action` looks at all commit messages since the last release tag, not just the latest
-commit. Where multiple tokens are present, the largest version bump takes precedence. When squash merging a PR, we need
-to ensure that the intended token is present in the resulting commit message.
+commit. Where multiple tokens are present, the largest version bump takes precedence.
 
 Whilst `github-tag-action` also supports `#none`, this prevents the version from being incremented but does not prevent
 CDP from attempting to publish a build using the existing version.
