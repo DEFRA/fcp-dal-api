@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, customFetch, errors } from 'jose'
+import StatusCodes from 'http-status-codes'
 import { getEntraIssuer, getEntraWellKnownUrl } from '../auth/entra.js'
 import { config } from '../config.js'
 import { validateUuid } from '../utils/config-validators.js'
@@ -17,7 +18,7 @@ function createEntraJwksFetch(tenantId) {
 
   return async (url, options) => {
     const response = await fetch(url, options)
-    if (response.status !== 200) {
+    if (response.status !== StatusCodes.OK) {
       return response
     }
 
