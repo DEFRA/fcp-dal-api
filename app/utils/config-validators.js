@@ -41,7 +41,7 @@ export function validateUuid(value) {
  */
 export function validateHttpUrl(value) {
   if (typeof value !== 'string') {
-    throw new Error('Must be a valid HTTP or HTTPS URL')
+    throw new TypeError('Must be a valid HTTP or HTTPS URL')
   }
 
   const url = URL.parse(value)
@@ -61,7 +61,7 @@ export function validateHttpUrl(value) {
  */
 export function parseAudiences(value) {
   if (typeof value !== 'string') {
-    throw new Error('Must be a comma-separated list of audiences')
+    throw new TypeError('Must be a comma-separated list of audiences')
   }
 
   const audiences = value.split(',').map((audience) => audience.trim())

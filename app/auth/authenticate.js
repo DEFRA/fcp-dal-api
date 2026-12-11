@@ -3,7 +3,7 @@ import { Unit } from 'aws-embedded-metrics'
 import { defaultFieldResolver } from 'graphql'
 import { errors, jwtVerify } from 'jose'
 import StatusCodes from 'http-status-codes'
-import { getEntraIssuer } from './entra.js'
+import { getEntraIssuer, validateEntraClaims } from './entra.js'
 import { authorisedEntities, config } from '../config.js'
 import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
@@ -97,7 +97,7 @@ function identifyService({ appid, oid, groups, scp, idtyp }) {
 
     const groupIds = new Set(groups.map(normaliseUuid).filter(Boolean))
     const matchingEntities = Object.values(authorisedEntities).filter(
-      (entity) => entity.authType === 'group' && groupIds.has(entity.entityId)
+      (candidate) => candidate.authType === 'group' && groupIds.has(candidate.entityId)
     )
 
     if (matchingEntities.length !== 1) {
@@ -132,6 +132,46 @@ function getAuthenticationErrorDetails(error) {
 }
 
 /**
+ * Handles an unsuccessful access token verification.
+ *
+ * @param {*} error The authentication error.
+ * @param {*} request The incoming HTTP request.
+ * @param {boolean} signingKeyRetrievalFailed Whether signing key retrieval failed.
+ * @returns {AuthenticationResult}
+ */
+function handleAuthenticationError(error, request, signingKeyRetrievalFailed) {
+  const errorDetails = getAuthenticationErrorDetails(error)
+
+  if (signingKeyRetrievalFailed) {
+    logger.error('#DAL - request authentication - Error retrieving signing key', {
+      error: errorDetails,
+      code: DAL_REQUEST_AUTHENTICATION_001,
+      traceId: request?.traceId,
+      request: { remoteAddress: request?.info?.remoteAddress }
+    })
+    return authenticationFailure(signingKeyRetrievalFailedReason)
+  }
+
+  const tokenExpired = error instanceof errors.JWTExpired
+  if (tokenExpired) {
+    logger.warn('#DAL - request authentication - token expired', {
+      error: errorDetails,
+      code: DAL_REQUEST_AUTHENTICATION_001,
+      traceId: request?.traceId,
+      request: { remoteAddress: request?.info?.remoteAddress }
+    })
+  } else {
+    logger.error('#DAL - request authentication - Error verifying jwt', {
+      error: errorDetails,
+      code: DAL_REQUEST_AUTHENTICATION_001,
+      traceId: request?.traceId,
+      request: { remoteAddress: request?.info?.remoteAddress }
+    })
+  }
+  return authenticationFailure(tokenExpired ? expiredTokenReason : invalidTokenReason)
+}
+
+/**
  * Gets the authorised entity info from Authorization header contents in the `request` object.
  *
  * Verifies the supplied access token and resolves the consumer identity against the configured
@@ -155,7 +195,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
 
     const token =
       typeof authorization === 'string'
-        ? /^Bearer +([A-Za-z0-9._~+/-]+=*)$/i.exec(authorization)?.[1]
+        ? /^Bearer +([a-z0-9._~+/-]+=*)$/i.exec(authorization)?.[1]
         : undefined
 
     if (!token) {
@@ -192,30 +232,8 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     )
 
     const requestTimeMs = Date.now() - requestStart
-    if (normaliseUuid(verified.tid) !== tenantId) {
-      throw new errors.JWTClaimValidationFailed(
-        'Unexpected tenant ID',
-        verified,
-        'tid',
-        'check_failed'
-      )
-    }
-    if (verified.ver !== '1.0') {
-      throw new errors.JWTClaimValidationFailed(
-        'Unsupported access token version',
-        verified,
-        'ver',
-        'check_failed'
-      )
-    }
-    if (typeof verified.aud !== 'string') {
-      throw new errors.JWTClaimValidationFailed(
-        'Invalid audience claim',
-        verified,
-        'aud',
-        'invalid'
-      )
-    }
+
+    validateEntraClaims(verified, tenantId)
 
     void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
       code: DAL_REQUEST_AUTHENTICATION_001
@@ -247,35 +265,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       ...entity
     }
   } catch (error) {
-    const errorDetails = getAuthenticationErrorDetails(error)
-
-    if (signingKeyRetrievalFailed) {
-      logger.error('#DAL - request authentication - Error retrieving signing key', {
-        error: errorDetails,
-        code: DAL_REQUEST_AUTHENTICATION_001,
-        traceId: request?.traceId,
-        request: { remoteAddress: request?.info?.remoteAddress }
-      })
-      return authenticationFailure(signingKeyRetrievalFailedReason)
-    }
-
-    const tokenExpired = error instanceof errors.JWTExpired
-    if (tokenExpired) {
-      logger.warn('#DAL - request authentication - token expired', {
-        error: errorDetails,
-        code: DAL_REQUEST_AUTHENTICATION_001,
-        traceId: request?.traceId,
-        request: { remoteAddress: request?.info?.remoteAddress }
-      })
-    } else {
-      logger.error('#DAL - request authentication - Error verifying jwt', {
-        error: errorDetails,
-        code: DAL_REQUEST_AUTHENTICATION_001,
-        traceId: request?.traceId,
-        request: { remoteAddress: request?.info?.remoteAddress }
-      })
-    }
-    return authenticationFailure(tokenExpired ? expiredTokenReason : invalidTokenReason)
+    return handleAuthenticationError(error, request, signingKeyRetrievalFailed)
   }
 }
 
