@@ -1,14 +1,14 @@
 extend type Mutation {
   updateBusinessName(input: UpdateBusinessNameInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
   updateBusinessEmail(input: UpdateBusinessEmailInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
   updateBusinessPhone(input: UpdateBusinessPhoneInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
   updateBusinessAddress(input: UpdateBusinessAddressInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
   updateBusinessVAT(input: UpdateBusinessVATInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 }
 
 input UpdateBusinessNameInput {

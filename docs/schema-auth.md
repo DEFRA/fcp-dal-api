@@ -7,21 +7,24 @@ once a caller is identified, which parts of the GraphQL schema is it actually al
 ## The `@auth` directive
 
 ```graphql
-directive @auth(requires: [AuthGroup!]!, userType: [UserAccessType!]) on OBJECT | FIELD_DEFINITION
+directive @auth(
+  consumers: [DalConsumer!]!
+  userType: [UserAccessType!]
+) on OBJECT | FIELD_DEFINITION
 ```
 
 `@auth` is applied to fields and types throughout the schema, e.g.:
 
 ```graphql
-business(sbi: ID!): Business @auth(requires: [SINGLE_FRONT_DOOR, CONSOLIDATED_VIEW])
+business(sbi: ID!): Business @auth(consumers: [SINGLE_FRONT_DOOR, CONSOLIDATED_VIEW])
 ```
 
 It is implemented as a schema transformer (`authDirectiveTransformer`) in
 [`app/auth/authenticate.js`](../app/auth/authenticate.js).
 
-### `requires` - which consumer entities can call this field
+### `consumers` - which consumer systems can call this field
 
-`requires` names one or more services (configured in `app/config.js`, under
+`consumers` names one or more `DalConsumer` services (configured in `app/config.js`, under
 `auth.entities.{ADMIN,CONSOLIDATED_VIEW,...}`). Each entity groups its Entra app-reg or AD group ID
 (`entityId`), the name used by `@auth` (`authName`), and the consuming system name (`serviceName`).
 
@@ -37,31 +40,45 @@ Every field-level `@auth` check is made against the authorization name (`context
 while `context.auth.serviceName` identifies the service in audit and metrics data.
 
 A caller with the configured `ADMIN` app-reg (or group) ID is ALWAYS allowed, irrespective of the
-services listed by `requires`.
+services listed by `consumers`.
 
-A field with no `@auth` directive at all has no group restriction - anyone who can reach the DAL
-can call it (e.g. `Query.referenceData`).
-A schema test (`test/graphql/schema.test.js` -
-`'ensures all sensitive top-level fields have @auth directive'`) guards against a new top-level
-field accidentally being left unprotected. 🔒
+`consumers: [ALL_CONSUMERS]` allows any authorised DAL consumer, e.g. `Query.referenceData`,
+whose data is public domain:
+
+```graphql
+referenceData: ReferenceData @auth(consumers: [ALL_CONSUMERS])
+```
+
+### Locked by default 🔒
+
+Access is denied by default. A top-level field (on `Query` or `Mutation`) without an `@auth`
+directive is not available to **any** caller, `ADMIN` included. The field resolves to `null` with
+an `UNAUTHORIZED` error.
+
+Every other field can only be reached through a top-level field, so a nested field without its own
+`@auth` (or one inherited from its type) is protected by the `@auth` of its parent. Nothing in the
+schema is open just because an `@auth` directive was left off.
+
+A schema test (`test/graphql/schema.test.js` - `'ensures all top-level fields have @auth
+directive'`) catches a new top-level field that has been left locked by mistake.
 
 ### `userType` - which end-user type can call this field
 
 `userType` optionally restricts a field to `INTERNAL` or `EXTERNAL` end users (or both). This is a
-**different** check again, orthogonal to `requires`: it isn't about which system is calling, but
+**different** check again, orthogonal to `consumers`: it isn't about which system is calling, but
 about which of the [end-user identification headers](./auth) the current request carried -
 `email` (internal, Rural Payments portal user) or `x-forwarded-authorization` (external, Defra ID
 customer). It's read from `context.authContext.{internalAuthHeader,externalAuthHeader}`, populated
 by `endUserAuthContext()` in `app/auth/end-user-auth-context.js`.
 
 ```graphql
-internalUser: InternalUser @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
+internalUser: InternalUser @auth(consumers: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
 ```
 
-A field with no `userType` argument has no end-user-type restriction (only the `requires` check
+A field with no `userType` argument has no end-user-type restriction (only the `consumers` check
 applies).
 `userType: [ALL]` is equivalent, but lets a field state explicitly that it's intended for both
-internal and external users rather than relying on that default. Unlike `requires`, the `ADMIN`
+internal and external users rather than relying on that default. Unlike `consumers`, the `ADMIN`
 app-reg/group does **not** bypass the `userType` check - it restricts the type of end user, not the
 calling system, so an `ADMIN` caller must still carry the matching header.
 A service account carries neither header, so it never satisfies an `INTERNAL` or `EXTERNAL`
@@ -73,9 +90,9 @@ restriction.
 that does not carry its own `@auth`:
 
 ```graphql
-type Business @auth(requires: [SINGLE_FRONT_DOOR]) {
+type Business @auth(consumers: [SINGLE_FRONT_DOOR]) {
   sbi: ID!
-  info: BusinessInfo # inherits @auth(requires: [SINGLE_FRONT_DOOR])
+  info: BusinessInfo # inherits @auth(consumers: [SINGLE_FRONT_DOOR])
 }
 ```
 
@@ -100,7 +117,7 @@ An admin service account can call any `@auth`-protected field, mutations include
 `authDirectiveTransformer` wraps the field's resolver with three checks, in order:
 
 1. `checkAuthEntity(serviceName, allowedServices)` - throws `Unauthorized` if the `serviceName`
-   does not match one listed by `requires` in the schema, and the caller is not an `ADMIN`.
+   does not match one listed by `consumers` in the schema, and the caller is not an `ADMIN`.
 2. `checkServiceAccountAccess(isServiceAccount, serviceAccountPermitted, isAdmin)` - throws
    `Unauthorized` if the caller is a service account, `serviceAccountPermitted` is `false`, and the
    caller is not `ADMIN`.

@@ -106,7 +106,7 @@ describe('referenceData', () => {
     expect(result.data.referenceData).toEqual({ __typename: 'ReferenceData' })
   })
 
-  test('authentication is not necessary', async () => {
+  test('is available to any authorised consumer', async () => {
     configMockPath['auth.disabled'] = false
     v1.get('/reference/legalstatus').reply(200, {
       _data: [
@@ -115,7 +115,9 @@ describe('referenceData', () => {
       ]
     })
 
-    const result = await makeTestQuery(refDataQuery, null, false)
+    const result = await makeTestQuery(refDataQuery, null, false, {}, [
+      config.get('auth.entities.LAND_GRANTS_API.entityId')
+    ])
 
     expect(nock.isDone()).toBe(true)
     expect(result.errors).toBeUndefined()
@@ -123,5 +125,17 @@ describe('referenceData', () => {
       { code: 1, description: 'Limited Company' },
       { code: 2, description: 'Public Limited Company' }
     ])
+  })
+
+  test('is not available to an unauthorised caller', async () => {
+    configMockPath['auth.disabled'] = false
+
+    const result = await makeTestQuery(refDataQuery, null, false)
+
+    expect(nock.isDone()).toBe(true)
+    expect(result.data.referenceData).toBeNull()
+    expect(result.errors?.[0].message).toEqual(
+      'Authorization failed, requester is not able to access this part of the schema'
+    )
   })
 })

@@ -7,7 +7,7 @@ extend type Mutation {
     # shared with update; type name cannot match both mutations
     # eslint-disable-next-line @graphql-eslint/input-name
     input: CustomerPermissionsAndRelationshipToBusinessInput!
-  ): CustomerPermissionsAndRelationshipToBusinessResponse @auth(requires: [SINGLE_FRONT_DOOR])
+  ): CustomerPermissionsAndRelationshipToBusinessResponse @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Updates a customer's relationship to the business (role) and any permissions that the
@@ -27,7 +27,7 @@ extend type Mutation {
     # shared with add; type name cannot match both mutations
     # eslint-disable-next-line @graphql-eslint/input-name
     input: CustomerPermissionsAndRelationshipToBusinessInput!
-  ): CustomerPermissionsAndRelationshipToBusinessResponse @auth(requires: [SINGLE_FRONT_DOOR])
+  ): CustomerPermissionsAndRelationshipToBusinessResponse @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Removes the customer from the business, along with their role and all of their permissions on it.
@@ -37,7 +37,7 @@ extend type Mutation {
   """
   deleteCustomerFromBusiness(
     input: DeleteCustomerFromBusinessInput!
-  ): CustomerPermissionsAndRelationshipToBusinessResponse @auth(requires: [SINGLE_FRONT_DOOR])
+  ): CustomerPermissionsAndRelationshipToBusinessResponse @auth(consumers: [SINGLE_FRONT_DOOR])
 }
 
 input DeleteCustomerFromBusinessInput {

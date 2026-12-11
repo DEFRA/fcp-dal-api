@@ -1,5 +1,8 @@
 directive @wip on FIELD_DEFINITION
-directive @auth(requires: [AuthGroup!]!, userType: [UserAccessType!]) on OBJECT | FIELD_DEFINITION
+directive @auth(
+  consumers: [DalConsumer!]!
+  userType: [UserAccessType!]
+) on OBJECT | FIELD_DEFINITION
 directive @excludeFromList on FIELD_DEFINITION
 directive @validateVariable(
   pattern: String!

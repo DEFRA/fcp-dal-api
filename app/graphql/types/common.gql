@@ -178,7 +178,13 @@ input Pagination {
   page: Int!
 }
 
-enum AuthGroup {
+"""
+Authorised DAL consumers, used by the `@auth` directive to restrict access to parts of the schema.
+A root (Query/Mutation) field without `@auth` is not available to any consumer.
+"""
+enum DalConsumer {
+  "Any authorised DAL consumer - use to make a field explicitly available to every consumer."
+  ALL_CONSUMERS
   CONSOLIDATED_VIEW
   SINGLE_FRONT_DOOR
   GRANTS_UI
