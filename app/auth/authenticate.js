@@ -336,28 +336,34 @@ export function authDirectiveTransformer(schema) {
       }
       return undefined
     },
-    [MapperKind.OBJECT_FIELD](fieldConfig, _fieldName, typeName) {
+    [MapperKind.OBJECT_FIELD](fieldConfig, fieldName, typeName) {
       const authDirective =
         getDirective(schema, fieldConfig, directiveName)?.[0] ?? typeDirectiveArgumentMaps[typeName]
 
       const { resolve = defaultFieldResolver } = fieldConfig
 
-      if (authDirective) {
-        fieldConfig.resolve = function (source, args, context, info) {
-          checkAuthEntity(context.auth.authName, authDirective.consumers)
-          checkServiceAccountAccess(
-            isServiceAccount(context.authContext),
-            isServiceAccountPermitted(schema, typeName),
-            context.auth.authName === 'ADMIN'
+      if (!authDirective) {
+        if (rootTypeNames.has(typeName)) {
+          fieldConfig.resolve = denyUnguardedField
+          logger.info(
+            `@auth directive not found for root field ${typeName}.${fieldName}, access denied`
           )
-          checkUserAccess(context.authContext, authDirective.userType)
-          return resolve(source, args, context, info)
+          throw new Error('test')
         }
-      } else if (rootTypeNames.has(typeName)) {
-        fieldConfig.resolve = denyUnguardedField
-      } else {
         return fieldConfig
       }
+
+      fieldConfig.resolve = function (source, args, context, info) {
+        checkAuthEntity(context.auth.authName, authDirective.consumers)
+        checkServiceAccountAccess(
+          isServiceAccount(context.authContext),
+          isServiceAccountPermitted(schema, typeName),
+          context.auth.authName === 'ADMIN'
+        )
+        checkUserAccess(context.authContext, authDirective.userType)
+        return resolve(source, args, context, info)
+      }
+      return fieldConfig
     }
   })
 }
