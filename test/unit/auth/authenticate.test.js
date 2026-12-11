@@ -66,6 +66,24 @@ const createConsumerToken = (claims) =>
     expiresIn: '1h',
     keyid: 'mock-key-id-123'
   })
+const getVersionClaims = (version) =>
+  version === '1.0'
+    ? {}
+    : {
+        appid: undefined,
+        appidacr: undefined,
+        azp: tokenPayload.appid,
+        azpacr: '1',
+        aud: '70000000-0000-4000-8000-000000000001',
+        iss: `https://login.microsoftonline.com/${tokenPayload.tid}/v2.0`,
+        ver: '2.0'
+      }
+
+const createVersionedToken = (version, claims = {}) =>
+  createConsumerToken({
+    ...getVersionClaims(version),
+    ...claims
+  })
 const requestInfo = { remoteAddress: '0.0.0.0' }
 const mockRequest = (token) => ({
   headers: {
@@ -122,7 +140,7 @@ describe('authenticate', () => {
             authName: 'SINGLE_FRONT_DOOR',
             serviceName: 'single-front-door'
           })
-          expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+          expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', '1.0')
           expect(info).toHaveBeenCalledTimes(1)
 
           const { iat, exp } = jwt.decode(token)
@@ -197,7 +215,7 @@ describe('authenticate', () => {
               serviceName: 'single-front-door'
             })
 
-            expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+            expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', '1.0')
           }
         )
 
@@ -241,7 +259,7 @@ describe('authenticate', () => {
           })
         })
 
-        test.each(['api://appid', 'api://dal'])(
+        test.each(['api://appid', 'api://dal', '70000000-0000-4000-8000-000000000001'])(
           'accepts a token with a configured audience: %s',
           async (aud) => {
             mockPublicKeyFunc.mockResolvedValue(publicKey)
@@ -258,17 +276,26 @@ describe('authenticate', () => {
         )
       })
 
-      describe('with discovered Entra signing keys', () => {
+      describe.each([
+        ['1.0', '/.well-known/openid-configuration', '/common/discovery/keys'],
+        ['2.0', '/v2.0/.well-known/openid-configuration', '/common/discovery/v2.0/keys']
+      ])('with discovered Entra %s signing keys', (version, discoverySuffix, jwksPath) => {
         const tenantId = config.get('oidc.tenantId')
         const origin = 'https://login.microsoftonline.com'
-        const discoveryPath = `/${tenantId}/.well-known/openid-configuration`
-        const jwksPath = '/common/discovery/keys'
+        const discoveryPath = `/${tenantId}${discoverySuffix}`
+
+        const issuer =
+          version === '1.0' ? `https://sts.windows.net/${tenantId}/` : `${origin}/${tenantId}/v2.0`
+
+        const issuerTemplate =
+          version === '1.0' ? 'https://sts.windows.net/{tenantid}/' : `${origin}/{tenantid}/v2.0`
 
         const publicJwk = {
           ...publicKey.export({ format: 'jwk' }),
           kid: 'mock-key-id-123',
           alg: 'RS256',
           use: 'sig',
+          issuer: issuerTemplate,
           cloud_instance_name: 'microsoftonline.com'
         }
 
@@ -276,7 +303,7 @@ describe('authenticate', () => {
           nock(origin)
             .get(discoveryPath)
             .reply(200, {
-              issuer: `https://sts.windows.net/${tenantId}/`,
+              issuer,
               jwks_uri: `${origin}${jwksPath}`
             })
 
@@ -303,18 +330,18 @@ describe('authenticate', () => {
           const discovery = mockDiscovery()
           const keys = mockKeys()
 
-          const appid = config.get('auth.entities.GRANTS_UI.entityId')
+          const applicationId = config.get('auth.entities.GRANTS_UI.entityId')
           const oid = config.get('auth.entities.GRANTS_UI.servicePrincipalId')
 
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [version === '1.0' ? 'appid' : 'azp']: applicationId,
             oid,
             groups: undefined
           })
 
           expect(await getAuthorisedEntity(mockRequest(token), new JWKS())).toStrictEqual({
             authenticated: true,
-            entityId: appid,
+            entityId: applicationId,
             authName: 'GRANTS_UI',
             serviceName: 'sfi-reform'
           })
@@ -323,18 +350,21 @@ describe('authenticate', () => {
           expect(keys.isDone()).toBe(true)
         })
 
-        test('rejects a token signed with a different private key', async () => {
+        test('rejects a token with an invalid signature', async () => {
           const discovery = mockDiscovery()
           const keys = mockKeys()
 
-          expect(await getAuthorisedEntity(mockRequest(tokenDiffSecret), new JWKS())).toStrictEqual(
-            {
-              authenticated: false,
-              failureReason: 'invalid-token',
-              entityId: 'no-entityId--token-verification-failed',
-              serviceName: 'unknown-unauthorised-service'
-            }
-          )
+          const [header, payload, signature] = createVersionedToken(version).split('.')
+          const invalidSignature = (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1)
+
+          const invalidToken = `${header}.${payload}.${invalidSignature}`
+
+          expect(await getAuthorisedEntity(mockRequest(invalidToken), new JWKS())).toStrictEqual({
+            authenticated: false,
+            failureReason: 'invalid-token',
+            entityId: 'no-entityId--token-verification-failed',
+            serviceName: 'unknown-unauthorised-service'
+          })
 
           expect(discovery.isDone()).toBe(true)
           expect(keys.isDone()).toBe(true)
@@ -345,11 +375,13 @@ describe('authenticate', () => {
           const keys = mockKeys([
             {
               ...publicJwk,
-              issuer: 'https://sts.windows.net/untrusted-tenant/'
+              issuer: issuerTemplate.replace('{tenantid}', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
             }
           ])
 
-          expect(await getAuthorisedEntity(mockRequest(token), new JWKS())).toStrictEqual({
+          expect(
+            await getAuthorisedEntity(mockRequest(createVersionedToken(version)), new JWKS())
+          ).toStrictEqual({
             authenticated: false,
             failureReason: 'invalid-token',
             entityId: 'no-entityId--token-verification-failed',
@@ -363,7 +395,9 @@ describe('authenticate', () => {
         test('returns signing key retrieval failure when discovery is unavailable', async () => {
           const discovery = nock(origin).get(discoveryPath).reply(503)
 
-          expect(await getAuthorisedEntity(mockRequest(token), new JWKS())).toStrictEqual({
+          expect(
+            await getAuthorisedEntity(mockRequest(createVersionedToken(version)), new JWKS())
+          ).toStrictEqual({
             authenticated: false,
             failureReason: 'signing-key-retrieval-failed',
             entityId: 'no-entityId--token-verification-failed',
@@ -377,7 +411,9 @@ describe('authenticate', () => {
           const discovery = mockDiscovery()
           const keys = nock(origin).get(jwksPath).reply(503)
 
-          expect(await getAuthorisedEntity(mockRequest(token), new JWKS())).toStrictEqual({
+          expect(
+            await getAuthorisedEntity(mockRequest(createVersionedToken(version)), new JWKS())
+          ).toStrictEqual({
             authenticated: false,
             failureReason: 'signing-key-retrieval-failed',
             entityId: 'no-entityId--token-verification-failed',
@@ -392,7 +428,9 @@ describe('authenticate', () => {
           const discovery = mockDiscovery()
           const keys = nock(origin).get(jwksPath).reply(200, { keys: null })
 
-          expect(await getAuthorisedEntity(mockRequest(token), new JWKS())).toStrictEqual({
+          expect(
+            await getAuthorisedEntity(mockRequest(createVersionedToken(version)), new JWKS())
+          ).toStrictEqual({
             authenticated: false,
             failureReason: 'signing-key-retrieval-failed',
             entityId: 'no-entityId--token-verification-failed',
@@ -401,45 +439,6 @@ describe('authenticate', () => {
 
           expect(discovery.isDone()).toBe(true)
           expect(keys.isDone()).toBe(true)
-        })
-      })
-
-      test('does not authorise a v1 token using the azp claim', async () => {
-        const entityId = config.get('auth.entities.ADMIN.entityId')
-        mockPublicKeyFunc.mockResolvedValue(publicKey)
-
-        const token = createConsumerToken({
-          appid: undefined,
-          groups: undefined,
-          azp: entityId,
-          ver: '1.0',
-          oid: config.get('auth.entities.ADMIN.servicePrincipalId')
-        })
-
-        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
-          authenticated: true,
-          entityId: 'no-entityId--no-approved-app-or-groups',
-          serviceName: 'unknown-unauthorised-service'
-        })
-      })
-
-      test('rejects a correctly signed v2 access token', async () => {
-        const tenantId = config.get('oidc.tenantId')
-        mockPublicKeyFunc.mockResolvedValue(publicKey)
-
-        const token = createConsumerToken({
-          appid: undefined,
-          groups: undefined,
-          azp: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId'),
-          iss: `https://login.microsoftonline.com/${tenantId}/v2.0`,
-          ver: '2.0'
-        })
-
-        expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
-          authenticated: false,
-          failureReason: 'invalid-token',
-          entityId: 'no-entityId--token-verification-failed',
-          serviceName: 'unknown-unauthorised-service'
         })
       })
 
@@ -461,8 +460,11 @@ describe('authenticate', () => {
         })
       })
 
-      describe('application-based authorisation', () => {
-        const appid = config.get('auth.entities.GRANTS_UI.entityId')
+      describe.each([
+        ['1.0', 'appid'],
+        ['2.0', 'azp']
+      ])('application-based authorisation (Entra %s)', (version, applicationIdClaim) => {
+        const applicationId = config.get('auth.entities.GRANTS_UI.entityId')
         const oid = config.get('auth.entities.GRANTS_UI.servicePrincipalId')
         const legacyGroupId = config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')
 
@@ -477,23 +479,61 @@ describe('authenticate', () => {
         })
 
         test('authorises an application with the expected service principal subject', async () => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid,
             groups: undefined
           })
 
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
             authenticated: true,
-            entityId: appid,
+            entityId: applicationId,
+            authName: 'GRANTS_UI',
+            serviceName: 'sfi-reform'
+          })
+
+          expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', version)
+        })
+
+        test('uses the version-specific application ID claim when both are present', async () => {
+          const otherClaim = version === '1.0' ? 'azp' : 'appid'
+
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
+            [otherClaim]: config.get('auth.entities.ADMIN.entityId'),
+            oid,
+            groups: undefined
+          })
+
+          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+            authenticated: true,
+            entityId: applicationId,
             authName: 'GRANTS_UI',
             serviceName: 'sfi-reform'
           })
         })
 
+        test.each([undefined, null, 'not-a-uuid', tokenPayload.appid])(
+          'does not fall back to the other application ID claim: %j',
+          async (claimValue) => {
+            const otherClaim = version === '1.0' ? 'azp' : 'appid'
+
+            const token = createVersionedToken(version, {
+              [applicationIdClaim]: claimValue,
+              [otherClaim]: applicationId,
+              oid,
+              groups: undefined
+            })
+
+            expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
+              unrecognised
+            )
+          }
+        )
+
         test('authorises an application with an explicit application token type', async () => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid,
             idtyp: 'app',
             groups: undefined
@@ -501,41 +541,41 @@ describe('authenticate', () => {
 
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
             authenticated: true,
-            entityId: appid,
+            entityId: applicationId,
             authName: 'GRANTS_UI',
             serviceName: 'sfi-reform'
           })
         })
 
         test('authorises an application irrespective of UUID case', async () => {
-          const token = createConsumerToken({
-            appid: appid.toUpperCase(),
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId.toUpperCase(),
             oid: oid.toUpperCase(),
             groups: undefined
           })
 
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
             authenticated: true,
-            entityId: appid,
+            entityId: applicationId,
             authName: 'GRANTS_UI',
             serviceName: 'sfi-reform'
           })
         })
 
         test.each([
-          undefined,
-          null,
-          '',
-          123,
-          [oid],
-          '50000000-0000-4000-8000-000000000002',
-          'not-a-uuid',
-          'service-principal-name',
-          `${oid} `,
-          {}
+          [undefined],
+          [null],
+          [''],
+          [123],
+          [[oid]],
+          ['50000000-0000-4000-8000-000000000002'],
+          ['not-a-uuid'],
+          ['service-principal-name'],
+          [`${oid} `],
+          [{}]
         ])('rejects an application with an incorrect subject: %j', async (subject) => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid: subject,
             groups: undefined
           })
@@ -546,8 +586,8 @@ describe('authenticate', () => {
         })
 
         test('does not grant application permissions to a delegated user token', async () => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid: '50000000-0000-4000-8000-000000000002',
             scp: 'user_impersonation',
             groups: undefined
@@ -572,8 +612,8 @@ describe('authenticate', () => {
           { idtyp: ['app'] },
           { idtyp: 'app', scp: 'user_impersonation' }
         ])('rejects application tokens with incompatible claims: %j', async (claims) => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid,
             groups: undefined,
             ...claims
@@ -585,8 +625,8 @@ describe('authenticate', () => {
         })
 
         test('does not fall back to group authorisation when application subject validation fails', async () => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid: '50000000-0000-4000-8000-000000000002',
             groups: [legacyGroupId]
           })
@@ -603,8 +643,8 @@ describe('authenticate', () => {
         ])(
           'does not fall back to group authorisation for incompatible application claims: %j',
           async (claims) => {
-            const token = createConsumerToken({
-              appid,
+            const token = createVersionedToken(version, {
+              [applicationIdClaim]: applicationId,
               oid,
               groups: [legacyGroupId],
               ...claims
@@ -617,22 +657,22 @@ describe('authenticate', () => {
         )
 
         test('prefers a valid application identity over group membership', async () => {
-          const token = createConsumerToken({
-            appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: applicationId,
             oid,
             groups: [legacyGroupId]
           })
 
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
             authenticated: true,
-            entityId: appid,
+            entityId: applicationId,
             authName: 'GRANTS_UI',
             serviceName: 'sfi-reform'
           })
         })
 
         test('does not authorise an application through its retained legacy group', async () => {
-          const token = createConsumerToken({
+          const token = createVersionedToken(version, {
             groups: [config.get('auth.entities.GRANTS_UI.adGroupId')]
           })
 
@@ -642,8 +682,8 @@ describe('authenticate', () => {
         })
 
         test('does not authorise a different application with a recognised service principal ID', async () => {
-          const token = createConsumerToken({
-            appid: tokenPayload.appid,
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: tokenPayload.appid,
             oid,
             groups: undefined
           })
@@ -654,7 +694,10 @@ describe('authenticate', () => {
         })
       })
 
-      describe('legacy group-based authorisation', () => {
+      describe.each([
+        ['1.0', 'appid'],
+        ['2.0', 'azp']
+      ])('legacy group-based authorisation (Entra %s)', (version, applicationIdClaim) => {
         const groupId = config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')
 
         const unrecognised = {
@@ -667,9 +710,9 @@ describe('authenticate', () => {
           mockPublicKeyFunc.mockResolvedValue(publicKey)
         })
 
-        test('does not authorise a group ID through the appid claim', async () => {
-          const token = createConsumerToken({
-            appid: groupId,
+        test('does not authorise a group ID through the application ID claim', async () => {
+          const token = createVersionedToken(version, {
+            [applicationIdClaim]: groupId,
             oid: config.get('auth.entities.SINGLE_FRONT_DOOR.servicePrincipalId'),
             groups: undefined
           })
@@ -679,18 +722,23 @@ describe('authenticate', () => {
           )
         })
 
-        test('matches legacy group membership irrespective of UUID case', async () => {
-          const token = createConsumerToken({
-            groups: [groupId.toUpperCase()]
-          })
+        test.each([groupId, groupId.toUpperCase()])(
+          'matches legacy group membership irrespective of UUID case: %s',
+          async (group) => {
+            const token = createVersionedToken(version, {
+              groups: [group]
+            })
 
-          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
-            authenticated: true,
-            entityId: groupId,
-            authName: 'SINGLE_FRONT_DOOR',
-            serviceName: 'single-front-door'
-          })
-        })
+            expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+              authenticated: true,
+              entityId: groupId,
+              authName: 'SINGLE_FRONT_DOOR',
+              serviceName: 'single-front-door'
+            })
+
+            expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', version)
+          }
+        )
 
         test.each([false, true])(
           'rejects multiple authorised group matches irrespective of claim order: %s',
@@ -712,7 +760,7 @@ describe('authenticate', () => {
                 groups.reverse()
               }
 
-              const token = createConsumerToken({ groups })
+              const token = createVersionedToken(version, { groups })
 
               expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
                 unrecognised
@@ -724,7 +772,7 @@ describe('authenticate', () => {
         )
 
         test('authorises repeated occurrences of the same legacy group', async () => {
-          const token = createConsumerToken({
+          const token = createVersionedToken(version, {
             groups: [groupId, groupId.toUpperCase(), groupId]
           })
 
@@ -737,7 +785,7 @@ describe('authenticate', () => {
         })
 
         test('ignores unrecognised group identifiers when matching legacy groups', async () => {
-          const token = createConsumerToken({
+          const token = createVersionedToken(version, {
             groups: [
               'unrecognised-group',
               null,
@@ -756,10 +804,24 @@ describe('authenticate', () => {
           })
         })
 
-        test.each([undefined, null, [], groupId, { groupId }])(
+        test.each([[undefined], [null], [[]], [groupId], [{ groupId }]])(
           'does not authorise malformed or missing group membership: %j',
           async (groups) => {
-            const token = createConsumerToken({ groups })
+            const token = createVersionedToken(version, { groups })
+
+            expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
+              unrecognised
+            )
+          }
+        )
+
+        test.each([[undefined], [null], [''], [123], [{}], [[tokenPayload.appid]], ['not-a-uuid']])(
+          'does not authorise a group token with an invalid application ID: %j',
+          async (applicationId) => {
+            const token = createVersionedToken(version, {
+              [applicationIdClaim]: applicationId,
+              groups: [groupId]
+            })
 
             expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
               unrecognised
@@ -768,35 +830,16 @@ describe('authenticate', () => {
         )
 
         test.each([
-          undefined,
-          null,
-          '',
-          123,
-          {},
-          ['40000000-0000-4000-8000-000000000001'],
-          'not-a-uuid'
-        ])('does not authorise a group token with an invalid appid: %j', async (appid) => {
-          const token = createConsumerToken({
-            appid,
-            groups: [groupId]
-          })
-
-          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
-            unrecognised
-          )
-        })
-
-        test.each([
-          undefined,
-          null,
-          '',
-          123,
-          {},
-          ['50000000-0000-4000-8000-000000000001'],
-          'not-a-uuid',
-          'user-name'
+          [undefined],
+          [null],
+          [''],
+          [123],
+          [{}],
+          [[tokenPayload.oid]],
+          ['not-a-uuid'],
+          ['user-name']
         ])('does not authorise a group token with an invalid oid: %j', async (oid) => {
-          const token = createConsumerToken({
+          const token = createVersionedToken(version, {
             oid,
             groups: [groupId]
           })
@@ -807,7 +850,7 @@ describe('authenticate', () => {
         })
 
         test('does not authorise an application entity through group membership alone', async () => {
-          const token = createConsumerToken({
+          const token = createVersionedToken(version, {
             groups: [config.get('auth.entities.ADMIN.entityId')]
           })
 
@@ -817,37 +860,46 @@ describe('authenticate', () => {
         })
       })
 
-      test('returns authenticated but unrecognised auth details when no appid, azp or group is authorised', async () => {
-        mockPublicKeyFunc.mockResolvedValue(publicKey)
+      test.each(['1.0', '2.0'])(
+        'returns authenticated but unrecognised auth details when no Entra %s application ID or group is authorised',
+        async (version) => {
+          mockPublicKeyFunc.mockResolvedValue(publicKey)
 
-        expect(
-          await getAuthorisedEntity(
-            mockRequest(
-              createConsumerToken({
-                appid: '40000000-0000-4000-8000-000000000099',
-                azp: 'unknown-azp',
-                groups: ['x']
-              })
-            ),
-            mockJWKSDataSource
-          )
-        ).toEqual({
-          authenticated: true,
-          entityId: 'no-entityId--no-approved-app-or-groups',
-          serviceName: 'unknown-unauthorised-service'
-        })
-        expect(info).toHaveBeenCalledTimes(1)
-        expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
-          serviceName: 'unknown-unauthorised-service',
-          appid: '40000000-0000-4000-8000-000000000099',
-          aud: tokenPayload.aud,
-          tid: tokenPayload.tid,
-          azp: 'unknown-azp',
-          iat: expect.any(Number),
-          exp: expect.any(Number),
-          ver: tokenPayload.ver
-        })
-      })
+          expect(
+            await getAuthorisedEntity(
+              mockRequest(
+                createVersionedToken(version, {
+                  [version === '1.0' ? 'appid' : 'azp']: '40000000-0000-4000-8000-000000000099',
+                  groups: ['x']
+                })
+              ),
+              mockJWKSDataSource
+            )
+          ).toEqual({
+            authenticated: true,
+            entityId: 'no-entityId--no-approved-app-or-groups',
+            serviceName: 'unknown-unauthorised-service'
+          })
+          expect(info).toHaveBeenCalledTimes(1)
+          expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
+            serviceName: 'unknown-unauthorised-service',
+            tid: tokenPayload.tid,
+            iat: expect.any(Number),
+            exp: expect.any(Number),
+            ...(version === '1.0'
+              ? {
+                  appid: '40000000-0000-4000-8000-000000000099',
+                  azp: 'azp-id',
+                  aud: 'api://appid'
+                }
+              : {
+                  azp: '40000000-0000-4000-8000-000000000099',
+                  aud: '70000000-0000-4000-8000-000000000001'
+                }),
+            ver: version
+          })
+        }
+      )
 
       test('returns unauthorised auth details if token cannot be decoded', async () => {
         expect(await getAuthorisedEntity(mockRequest('WRONG'), mockJWKSDataSource)).toEqual({
@@ -876,16 +928,32 @@ describe('authenticate', () => {
         expect(mockPublicKeyFunc).not.toHaveBeenCalled()
       })
 
+      test.each([[undefined], [null], [''], [1], [2], ['3.0'], [[]], [{}]])(
+        'rejects an unsupported access token version without retrieving a signing key: %j',
+        async (ver) => {
+          const token = createConsumerToken({ ver })
+
+          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+            authenticated: false,
+            failureReason: 'invalid-token',
+            entityId: 'no-entityId--token-verification-failed',
+            serviceName: 'unknown-unauthorised-service'
+          })
+
+          expect(mockPublicKeyFunc).not.toHaveBeenCalled()
+        }
+      )
+
       test.each([
-        undefined,
-        null,
-        '',
-        ' ',
-        123,
-        true,
-        [],
-        ['mock-key-id-123'],
-        { kid: 'mock-key-id-123' }
+        [undefined],
+        [null],
+        [''],
+        [' '],
+        [123],
+        [true],
+        [[]],
+        [['mock-key-id-123']],
+        [{ kid: 'mock-key-id-123' }]
       ])('rejects an invalid signing key ID without retrieving a signing key: %j', async (kid) => {
         const token = jwt.sign(tokenPayload, privateKey, {
           algorithm: 'RS256',
@@ -915,7 +983,7 @@ describe('authenticate', () => {
             serviceName: 'unknown-unauthorised-service'
           }
         )
-        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', '1.0')
         expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
           error: { name: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' },
           code: 'DAL_REQUEST_AUTHENTICATION_001',
@@ -924,69 +992,93 @@ describe('authenticate', () => {
         })
       })
 
-      test.each([
-        ['exp', undefined, 'missing'],
-        ['exp', 'sensitive-value', 'invalid'],
-        ['exp', null, 'invalid'],
-        ['nbf', 'sensitive-value', 'invalid'],
-        ['nbf', null, 'invalid'],
-        ['nbf', Math.floor(Date.now() / 1000) + 3600, 'check_failed'],
-        ['iss', undefined, 'missing'],
-        ['iss', null, 'check_failed'],
-        ['iss', 'https://sts.windows.net/untrusted-tenant/', 'check_failed'],
-        ['tid', undefined, 'missing'],
-        ['tid', null, 'check_failed'],
-        ['tid', 123, 'check_failed'],
-        ['tid', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'check_failed'],
-        ['ver', undefined, 'missing'],
-        ['ver', null, 'check_failed'],
-        ['ver', 1, 'check_failed'],
-        ['ver', '', 'check_failed'],
-        ['ver', '2.0', 'check_failed'],
-        ['ver', '3.0', 'check_failed'],
-        ['aud', undefined, 'missing'],
-        ['aud', null, 'check_failed'],
-        ['aud', '', 'check_failed'],
-        ['aud', 123, 'check_failed'],
-        ['aud', {}, 'check_failed'],
-        ['aud', [], 'check_failed'],
-        ['aud', 'api://another-service', 'check_failed'],
-        ['aud', 'API://appid', 'check_failed'],
-        ['aud', ['api://another-service'], 'check_failed'],
-        ['aud', ['api://appid'], 'invalid'],
-        ['aud', ['api://appid', 'api://another-service'], 'invalid']
-      ])('logs the claim and reason when validation of %s fails', async (claim, value, reason) => {
-        const invalidToken = jwt.sign(
-          JSON.stringify({
-            ...tokenPayload,
-            exp: Math.floor(Date.now() / 1000) + 3600,
-            [claim]: value
-          }),
-          privateKey,
-          {
-            algorithm: 'RS256',
-            keyid: 'mock-key-id-123'
+      describe.each(['1.0', '2.0'])('Entra %s claim validation', (version) => {
+        const audience =
+          version === '1.0' ? tokenPayload.aud : '70000000-0000-4000-8000-000000000001'
+
+        const otherIssuer =
+          version === '1.0'
+            ? `https://login.microsoftonline.com/${tokenPayload.tid}/v2.0`
+            : tokenPayload.iss
+        test.each([
+          ['exp', undefined, 'missing'],
+          ['exp', 'sensitive-value', 'invalid'],
+          ['exp', null, 'invalid'],
+          ['nbf', 'sensitive-value', 'invalid'],
+          ['nbf', null, 'invalid'],
+          ['nbf', Math.floor(Date.now() / 1000) + 3600, 'check_failed'],
+          ['iss', undefined, 'missing'],
+          ['iss', null, 'check_failed'],
+          ['iss', 'https://sts.windows.net/untrusted-tenant/', 'check_failed'],
+          ['iss', otherIssuer, 'check_failed'],
+          ['tid', undefined, 'missing'],
+          ['tid', null, 'check_failed'],
+          ['tid', 123, 'check_failed'],
+          ['tid', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'check_failed'],
+          ['ver', undefined, 'missing'],
+          ['ver', null, 'check_failed'],
+          ['ver', 1, 'check_failed'],
+          ['ver', '', 'check_failed'],
+          ['ver', '3.0', 'check_failed'],
+          ['aud', undefined, 'missing'],
+          ['aud', null, 'check_failed'],
+          ['aud', '', 'check_failed'],
+          ['aud', 123, 'check_failed'],
+          ['aud', {}, 'check_failed'],
+          ['aud', [], 'check_failed'],
+          ['aud', 'api://another-service', 'check_failed'],
+          ['aud', 'API://appid', 'check_failed'],
+          ['aud', ['api://another-service'], 'check_failed'],
+          ['aud', [audience], 'invalid'],
+          ['aud', [audience, 'api://another-service'], 'invalid'],
+          ...(version === '2.0'
+            ? [
+                ['aud', 'api://appid', 'invalid'],
+                ['aud', '70000000-0000-4000-8000-000000000099', 'check_failed']
+              ]
+            : [])
+        ])(
+          'logs the claim and reason when validation of %s fails',
+          async (claim, value, reason) => {
+            const invalidToken = jwt.sign(
+              JSON.stringify({
+                ...tokenPayload,
+                ...getVersionClaims(version),
+                exp: Math.floor(Date.now() / 1000) + 3600,
+                [claim]: value
+              }),
+              privateKey,
+              {
+                algorithm: 'RS256',
+                keyid: 'mock-key-id-123'
+              }
+            )
+
+            mockPublicKeyFunc.mockResolvedValue(publicKey)
+
+            expect(
+              await getAuthorisedEntity(mockRequest(invalidToken), mockJWKSDataSource)
+            ).toEqual({
+              authenticated: false,
+              failureReason: 'invalid-token',
+              entityId: 'no-entityId--token-verification-failed',
+              serviceName: 'unknown-unauthorised-service'
+            })
+
+            expect(error).toHaveBeenCalledWith(
+              '#DAL - request authentication - Error verifying jwt',
+              {
+                error: {
+                  name: 'ERR_JWT_CLAIM_VALIDATION_FAILED',
+                  message: `JWT claim validation failed: ${claim} (${reason})`
+                },
+                code: 'DAL_REQUEST_AUTHENTICATION_001',
+                traceId: 'trace-id',
+                request: requestInfo
+              }
+            )
           }
         )
-
-        mockPublicKeyFunc.mockResolvedValue(publicKey)
-
-        expect(await getAuthorisedEntity(mockRequest(invalidToken), mockJWKSDataSource)).toEqual({
-          authenticated: false,
-          failureReason: 'invalid-token',
-          entityId: 'no-entityId--token-verification-failed',
-          serviceName: 'unknown-unauthorised-service'
-        })
-
-        expect(error).toHaveBeenCalledWith('#DAL - request authentication - Error verifying jwt', {
-          error: {
-            name: 'ERR_JWT_CLAIM_VALIDATION_FAILED',
-            message: `JWT claim validation failed: ${claim} (${reason})`
-          },
-          code: 'DAL_REQUEST_AUTHENTICATION_001',
-          traceId: 'trace-id',
-          request: requestInfo
-        })
       })
 
       test.each([null, '', 'invalid-tenant'])(
@@ -1057,30 +1149,40 @@ describe('authenticate', () => {
         }
       )
 
-      test('returns unauthorised auth details if the token has expired', async () => {
-        const expiredToken = jwt.sign(tokenPayload, privateKey, {
-          algorithm: 'RS256',
-          expiresIn: -60,
-          keyid: 'mock-key-id-123'
-        })
+      test.each(['1.0', '2.0'])(
+        'returns unauthorised auth details if the Entra %s token has expired',
+        async (version) => {
+          const expiredToken = jwt.sign(
+            {
+              ...tokenPayload,
+              ...getVersionClaims(version)
+            },
+            privateKey,
+            {
+              algorithm: 'RS256',
+              expiresIn: -60,
+              keyid: 'mock-key-id-123'
+            }
+          )
 
-        mockPublicKeyFunc.mockResolvedValue(publicKey)
+          mockPublicKeyFunc.mockResolvedValue(publicKey)
 
-        expect(await getAuthorisedEntity(mockRequest(expiredToken), mockJWKSDataSource)).toEqual({
-          authenticated: false,
-          failureReason: 'expired-token',
-          entityId: 'no-entityId--token-verification-failed',
-          serviceName: 'unknown-unauthorised-service'
-        })
+          expect(await getAuthorisedEntity(mockRequest(expiredToken), mockJWKSDataSource)).toEqual({
+            authenticated: false,
+            failureReason: 'expired-token',
+            entityId: 'no-entityId--token-verification-failed',
+            serviceName: 'unknown-unauthorised-service'
+          })
 
-        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
-        expect(warn).toHaveBeenCalledWith('#DAL - request authentication - token expired', {
-          error: { name: 'ERR_JWT_EXPIRED' },
-          code: 'DAL_REQUEST_AUTHENTICATION_001',
-          traceId: 'trace-id',
-          request: requestInfo
-        })
-      })
+          expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', version)
+          expect(warn).toHaveBeenCalledWith('#DAL - request authentication - token expired', {
+            error: { name: 'ERR_JWT_EXPIRED' },
+            code: 'DAL_REQUEST_AUTHENTICATION_001',
+            traceId: 'trace-id',
+            request: requestInfo
+          })
+        }
+      )
 
       test('returns invalid token auth details for an expired token with an invalid signature', async () => {
         const expiredToken = jwt.sign(tokenPayload, wrongPrivateKey, {
@@ -1098,7 +1200,7 @@ describe('authenticate', () => {
           serviceName: 'unknown-unauthorised-service'
         })
 
-        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', '1.0')
       })
 
       test.each([
@@ -1119,7 +1221,7 @@ describe('authenticate', () => {
           serviceName: 'unknown-unauthorised-service'
         })
 
-        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123')
+        expect(mockPublicKeyFunc).toHaveBeenCalledWith('mock-key-id-123', '1.0')
         expect(error).toHaveBeenCalledWith(
           '#DAL - request authentication - Error retrieving signing key',
           {

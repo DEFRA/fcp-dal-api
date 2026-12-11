@@ -1,9 +1,14 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
 import { Unit } from 'aws-embedded-metrics'
 import { defaultFieldResolver } from 'graphql'
-import { errors, jwtVerify } from 'jose'
+import { decodeJwt, errors, jwtVerify } from 'jose'
 import StatusCodes from 'http-status-codes'
-import { getEntraIssuer, validateEntraClaims } from './entra.js'
+import {
+  getEntraApplicationId,
+  getEntraIssuer,
+  getEntraTokenVersion,
+  validateEntraClaims
+} from './entra.js'
 import { authorisedEntities, config } from '../config.js'
 import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
@@ -67,13 +72,14 @@ function authenticationFailure(failureReason) {
  * @returns {Pick<AuthenticationResult, 'entityId' | 'authName' | 'serviceName'>} The matched
  *   consumer identity or an unrecognised identity.
  */
-function identifyService({ appid, oid, groups, scp, idtyp }) {
+function identifyService(claims) {
+  const { oid, groups, scp, idtyp } = claims
   const unknownEntity = {
     entityId: 'no-entityId--no-approved-app-or-groups',
     serviceName: unknownService
   }
 
-  const applicationId = normaliseUuid(appid)
+  const applicationId = normaliseUuid(getEntraApplicationId(claims))
   const subjectId = normaliseUuid(oid)
 
   if (!applicationId || !subjectId) {
@@ -132,43 +138,104 @@ function getAuthenticationErrorDetails(error) {
 }
 
 /**
+ * Indicates that a signing key could not be retrieved from the JWKS data source.
+ */
+class SigningKeyRetrievalError extends Error {
+  /**
+   * @param {unknown} cause the underlying signing key retrieval error
+   */
+  constructor(cause) {
+    super('Unable to retrieve consumer signing key', { cause })
+    this.name = 'SigningKeyRetrievalError'
+  }
+}
+
+/**
  * Handles an unsuccessful access token verification.
  *
- * @param {*} error The authentication error.
+ * @param {unknown} error The authentication error.
  * @param {*} request The incoming HTTP request.
- * @param {boolean} signingKeyRetrievalFailed Whether signing key retrieval failed.
  * @returns {AuthenticationResult}
  */
-function handleAuthenticationError(error, request, signingKeyRetrievalFailed) {
-  const errorDetails = getAuthenticationErrorDetails(error)
+function handleAuthenticationError(error, request) {
+  const signingKeyRetrievalFailed = error instanceof SigningKeyRetrievalError
+  const errorDetails = getAuthenticationErrorDetails(
+    signingKeyRetrievalFailed ? error.cause : error
+  )
+
+  const details = {
+    error: errorDetails,
+    code: DAL_REQUEST_AUTHENTICATION_001,
+    traceId: request?.traceId,
+    request: { remoteAddress: request?.info?.remoteAddress }
+  }
 
   if (signingKeyRetrievalFailed) {
-    logger.error('#DAL - request authentication - Error retrieving signing key', {
-      error: errorDetails,
-      code: DAL_REQUEST_AUTHENTICATION_001,
-      traceId: request?.traceId,
-      request: { remoteAddress: request?.info?.remoteAddress }
-    })
+    logger.error('#DAL - request authentication - Error retrieving signing key', details)
     return authenticationFailure(signingKeyRetrievalFailedReason)
   }
 
-  const tokenExpired = error instanceof errors.JWTExpired
-  if (tokenExpired) {
-    logger.warn('#DAL - request authentication - token expired', {
-      error: errorDetails,
-      code: DAL_REQUEST_AUTHENTICATION_001,
-      traceId: request?.traceId,
-      request: { remoteAddress: request?.info?.remoteAddress }
-    })
-  } else {
-    logger.error('#DAL - request authentication - Error verifying jwt', {
-      error: errorDetails,
-      code: DAL_REQUEST_AUTHENTICATION_001,
-      traceId: request?.traceId,
-      request: { remoteAddress: request?.info?.remoteAddress }
-    })
+  if (error instanceof errors.JWTExpired) {
+    logger.warn('#DAL - request authentication - token expired', details)
+    return authenticationFailure(expiredTokenReason)
   }
-  return authenticationFailure(tokenExpired ? expiredTokenReason : invalidTokenReason)
+
+  logger.error('#DAL - request authentication - Error verifying jwt', details)
+  return authenticationFailure(invalidTokenReason)
+}
+
+/**
+ * Resolves a signing key for the specified Entra access token version.
+ *
+ * @param {unknown} kid the signing key ID
+ * @param {import('./entra.js').EntraTokenVersion} version the access token version
+ * @param {*} jwkDatasource the JWKS data source
+ */
+async function resolveSigningKey(kid, version, jwkDatasource) {
+  if (typeof kid !== 'string' || !kid.trim()) {
+    throw new errors.JWSInvalid('Missing or invalid signing key ID')
+  }
+
+  try {
+    return await jwkDatasource.getPublicKey(kid, version)
+  } catch (error) {
+    if (
+      error instanceof errors.JWKSNoMatchingKey ||
+      error instanceof errors.JWKSMultipleMatchingKeys
+    ) {
+      throw error
+    }
+
+    throw new SigningKeyRetrievalError(error)
+  }
+}
+
+/**
+ * Verifies an Entra consumer access token against the configured trust information.
+ *
+ * @param {string} token the consumer access token
+ * @param {*} jwkDatasource the JWKS data source
+ * @returns {Promise<import('jose').JWTPayload>} the verified access token claims
+ */
+async function verifyConsumerToken(token, jwkDatasource) {
+  const audiences = parseAudiences(config.get('oidc.audiences'))
+  const tenantId = validateUuid(config.get('oidc.tenantId'))
+  const version = getEntraTokenVersion(decodeJwt(token))
+
+  const { payload: verified } = await jwtVerify(
+    token,
+    ({ kid }) => resolveSigningKey(kid, version, jwkDatasource),
+    {
+      algorithms: ['RS256'],
+      issuer: getEntraIssuer(tenantId, version),
+      audience: audiences,
+      requiredClaims: ['exp', 'iss', 'aud', 'tid', 'ver']
+    }
+  )
+
+  validateEntraClaims(verified, tenantId)
+
+  return verified
 }
 
 /**
@@ -186,7 +253,6 @@ function handleAuthenticationError(error, request, signingKeyRetrievalFailed) {
  *  was unsuccessful, if applicable.
  */
 export async function getAuthorisedEntity(request, jwkDatasource) {
-  let signingKeyRetrievalFailed = false
   try {
     const authorization = request?.headers?.authorization
     if (authorization === undefined) {
@@ -202,38 +268,9 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       return authenticationFailure(invalidTokenReason)
     }
 
-    const audiences = parseAudiences(config.get('oidc.audiences'))
-    const tenantId = validateUuid(config.get('oidc.tenantId'))
     const requestStart = Date.now()
-
-    const { payload: verified } = await jwtVerify(
-      token,
-      async ({ kid }) => {
-        if (typeof kid !== 'string' || !kid.trim()) {
-          throw new errors.JWSInvalid('Missing or invalid signing key ID')
-        }
-
-        try {
-          return await jwkDatasource.getPublicKey(kid)
-        } catch (error) {
-          signingKeyRetrievalFailed = !(
-            error instanceof errors.JWKSNoMatchingKey ||
-            error instanceof errors.JWKSMultipleMatchingKeys
-          )
-          throw error
-        }
-      },
-      {
-        algorithms: ['RS256'],
-        issuer: getEntraIssuer(tenantId),
-        audience: audiences,
-        requiredClaims: ['exp', 'iss', 'aud', 'tid', 'ver']
-      }
-    )
-
+    const verified = await verifyConsumerToken(token, jwkDatasource)
     const requestTimeMs = Date.now() - requestStart
-
-    validateEntraClaims(verified, tenantId)
 
     void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
       code: DAL_REQUEST_AUTHENTICATION_001
@@ -265,7 +302,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       ...entity
     }
   } catch (error) {
-    return handleAuthenticationError(error, request, signingKeyRetrievalFailed)
+    return handleAuthenticationError(error, request)
   }
 }
 

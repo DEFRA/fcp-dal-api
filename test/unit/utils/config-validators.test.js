@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   normaliseUuid,
+  parseAudiences,
   validateHttpUrl,
-  validateUuid,
-  parseAudiences
+  validateUuid
 } from '../../../app/utils/config-validators.js'
 
 describe('validateUuid', () => {
@@ -73,19 +73,19 @@ describe('parseAudiences', () => {
   })
 
   it.each([
-    null,
-    undefined,
-    123,
-    {},
-    [],
-    '',
-    ' ',
-    ',',
-    'api://dal,',
-    ',api://dal',
-    'api://dal,,api://other',
-    'api://dal, ,api://other',
-    'api://invalid audience'
+    [null],
+    [undefined],
+    [123],
+    [{}],
+    [[]],
+    [''],
+    [' '],
+    [','],
+    ['api://dal,'],
+    [',api://dal'],
+    ['api://dal,,api://other'],
+    ['api://dal, ,api://other'],
+    ['api://invalid audience']
   ])('rejects invalid audience configuration: %j', (value) => {
     expect(() => parseAudiences(value)).toThrow('Must be a comma-separated list of audiences')
   })

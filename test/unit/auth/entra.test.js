@@ -1,22 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import { getEntraIssuer, getEntraWellKnownUrl } from '../../../app/auth/entra.js'
 
-describe('Entra v1.0', () => {
+describe('Entra access token versions', () => {
   const tenantId = '11111111-2222-4333-8444-555555555555'
 
   describe('getEntraIssuer', () => {
-    it('returns the tenant-specific v1 issuer', () => {
-      expect(getEntraIssuer(tenantId)).toBe(
-        'https://sts.windows.net/11111111-2222-4333-8444-555555555555/'
-      )
+    it.each([
+      ['1.0', 'https://sts.windows.net/11111111-2222-4333-8444-555555555555/'],
+      ['2.0', 'https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/v2.0']
+    ])('returns the tenant-specific issuer for version %s', (version, issuer) => {
+      expect(getEntraIssuer(tenantId, version)).toBe(issuer)
+    })
+
+    it.each([undefined, null, '', '3.0', 1, 2])('rejects an unsupported version: %s', (version) => {
+      expect(() => getEntraIssuer(tenantId, version)).toThrow(RangeError)
     })
   })
 
   describe('getEntraWellKnownUrl', () => {
-    it('returns the tenant-specific v1 discovery URL', () => {
-      expect(getEntraWellKnownUrl(tenantId)).toBe(
+    it.each([
+      [
+        '1.0',
         'https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/.well-known/openid-configuration'
-      )
+      ],
+      [
+        '2.0',
+        'https://login.microsoftonline.com/11111111-2222-4333-8444-555555555555/v2.0/.well-known/openid-configuration'
+      ]
+    ])('returns the tenant-specific discovery URL for version %s', (version, url) => {
+      expect(getEntraWellKnownUrl(tenantId, version)).toBe(url)
+    })
+
+    it.each([undefined, null, '', '3.0', 1, 2])('rejects an unsupported version: %s', (version) => {
+      expect(() => getEntraWellKnownUrl(tenantId, version)).toThrow(RangeError)
     })
   })
 })
