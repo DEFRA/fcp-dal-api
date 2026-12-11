@@ -24,8 +24,8 @@ _disabled_ so will return a response to all requests**
 
   Under the current Entra configuration, the resource is the consumer's own application ID.
 
-  Note that the OAuth token endpoint version does not determine the access token version. DAL currently supports v1.0
-  access tokens only.
+  Note that the OAuth token endpoint version does not determine the access token version. DAL supports both v1.0 and
+  v2.0 access tokens.
 
 ## Consumer access token verification
 
@@ -36,16 +36,30 @@ The following requirements apply:
 
 - The token must have a valid RS256 signature from a trusted Entra signing key.
 - The JWT header must contain a non-empty signing key identifier (`kid`).
-- The `iss` claim must identify the configured tenant's v1.0 token issuer.
+- The `iss` claim must identify the configured tenant's issuer for the access token version.
 - The `tid` claim must match the configured tenant ID.
-- The `aud` claim must be a string matching a configured audience.
+- The `aud` claim must be a string matching a configured audience. For v2.0 access tokens, it must also be a valid UUID.
 - The `exp` claim must be present and the token must not have expired.
 - The `nbf` claim, where present, must be satisfied.
-- The `ver` claim must be `1.0`.
+- The `ver` claim must be `1.0` or `2.0`.
 
-Signing keys are obtained using tenant-specific OpenID Connect discovery. The discovery metadata and signing key
-endpoint are validated against the configured Entra trust information. Signing keys are cached and refreshed
-automatically.
+The expected issuer, OpenID Connect discovery endpoint and application identity claim depend on the access token
+version:
+
+| Version | Expected issuer                                      | Discovery endpoint path                              | Application ID claim |
+| ------- | ---------------------------------------------------- | ---------------------------------------------------- | -------------------- |
+| `1.0`   | `https://sts.windows.net/{tenant_id}/`               | `/{tenant_id}/.well-known/openid-configuration`      | `appid`              |
+| `2.0`   | `https://login.microsoftonline.com/{tenant_id}/v2.0` | `/{tenant_id}/v2.0/.well-known/openid-configuration` | `azp`                |
+
+Discovery endpoints use `https://login.microsoftonline.com` and the configured tenant ID. The unverified token version
+is used only to select the applicable verification configuration.
+
+The discovery metadata, signing key endpoint and signing key issuer metadata, where present, are validated against the
+configured Entra trust information. Signing keys are cached and refreshed independently for each supported token
+version.
+
+When consumer authentication is enabled, startup health checks verify that signing keys can be discovered and resolved
+for both versions.
 
 The audience identifies the resource for which the token was issued. It is validated independently of the identity of
 the calling application.
@@ -59,13 +73,13 @@ for further information.
 A successfully verified access token does not automatically grant access to DAL.
 
 DAL supports application-based authorisation and legacy group-based authorisation. Both require valid application
-(`appid`) and subject (`oid`) identifiers.
+(`appid` for v1.0 or `azp` for v2.0) and subject (`oid`) identifiers.
 
 ### Application-based authorisation
 
 The token must satisfy all of the following requirements:
 
-- `appid` matches a configured consumer's application ID.
+- The application ID claim (`appid` for v1.0 or `azp` for v2.0) matches a configured consumer's application ID.
 - `oid` matches that application's configured service principal Object ID.
 - The delegated permissions claim (`scp`) is absent.
 - The token type claim (`idtyp`), where present, is `app`.
@@ -99,7 +113,8 @@ The following environment variables configure consumer authentication.
 | `OIDC_AUDIENCES`     | Comma-separated list of permitted token audiences.            |
 | `OIDC_TIMEOUT_MS`    | Timeout in milliseconds for OIDC discovery and JWKS requests. |
 
-The expected issuer and discovery endpoint are derived from `OIDC_TENANT_ID`. They are not independently configurable.
+The expected issuer and discovery endpoint are derived from `OIDC_TENANT_ID` and the supported access token version.
+They are not independently configurable.
 
 Each consumer is configured using the following environment variables, where `<CONSUMER>` is the consumer's
 configuration prefix.
@@ -148,8 +163,8 @@ Currently, consumers obtain tokens using their own application registrations as 
 A dedicated DAL resource registration would allow consumers to request access tokens for a common DAL audience,
 providing stronger assurance that tokens were issued specifically for DAL.
 
-The audience validation implementation supports this approach without requiring application code changes, provided the
-supported token format remains unchanged.
+The audience validation implementation supports this approach without requiring application code changes for either
+supported access token version.
 
 Until such a registration is introduced, DAL cannot independently establish that a token with an accepted audience was
 acquired specifically for DAL. The configured audiences must therefore be restricted to resources intended for DAL

@@ -5,16 +5,17 @@ import { config } from '../config.js'
 import { validateUuid } from '../utils/config-validators.js'
 import { discoverJwksUri } from '../utils/oidc.js'
 
-let jwksSet = null
+const jwksSets = new Map()
 
 /**
  * Restricts Entra signing keys to the supported cloud and issuer.
  *
  * @param {string} tenantId the trusted tenant ID
+ * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
  * @returns {import('jose').FetchImplementation}
  */
-function createEntraJwksFetch(tenantId) {
-  const expectedIssuer = getEntraIssuer(tenantId)
+function createEntraJwksFetch(tenantId, version) {
+  const expectedIssuer = getEntraIssuer(tenantId, version)
 
   return async (url, options) => {
     const response = await fetch(url, options)
@@ -49,12 +50,15 @@ function createEntraJwksFetch(tenantId) {
   }
 }
 
-async function createEntraJwksSet() {
+/**
+ * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
+ */
+async function createEntraJwksSet(version) {
   const tenantId = validateUuid(config.get('oidc.tenantId'))
   const timeoutMs = config.get('oidc.timeoutMs')
 
-  const wellKnownUrl = getEntraWellKnownUrl(tenantId)
-  const jwksUri = await discoverJwksUri(wellKnownUrl, getEntraIssuer(tenantId), timeoutMs)
+  const wellKnownUrl = getEntraWellKnownUrl(tenantId, version)
+  const jwksUri = await discoverJwksUri(wellKnownUrl, getEntraIssuer(tenantId, version), timeoutMs)
 
   if (jwksUri.origin !== new URL(wellKnownUrl).origin) {
     throw new Error('Unexpected Entra JWKS origin')
@@ -62,28 +66,39 @@ async function createEntraJwksSet() {
 
   return createRemoteJWKSet(jwksUri, {
     timeoutDuration: timeoutMs,
-    [customFetch]: createEntraJwksFetch(tenantId)
+    [customFetch]: createEntraJwksFetch(tenantId, version)
   })
 }
 
 export class JWKS {
-  async getRemoteJwksSet() {
+  /**
+   * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
+   */
+  async getRemoteJwksSet(version) {
+    let jwksSet = jwksSets.get(version)
+
     if (!jwksSet) {
-      jwksSet = createEntraJwksSet().catch((error) => {
-        jwksSet = null
+      jwksSet = createEntraJwksSet(version).catch((error) => {
+        jwksSets.delete(version)
         throw error
       })
+
+      jwksSets.set(version, jwksSet)
     }
 
     return jwksSet
   }
 
-  async getPublicKey(kid) {
-    const getKey = await this.getRemoteJwksSet()
+  /**
+   * @param {string} kid the signing key ID
+   * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
+   */
+  async getPublicKey(kid, version) {
+    const getKey = await this.getRemoteJwksSet(version)
     return getKey({ kid, alg: 'RS256' })
   }
 
   clearJwksSet() {
-    jwksSet = null
+    jwksSets.clear()
   }
 }
