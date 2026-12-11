@@ -355,8 +355,9 @@ export function authDirectiveTransformer(schema) {
         }
       } else if (rootTypeNames.has(typeName)) {
         fieldConfig.resolve = denyUnguardedField
+      } else {
+        return fieldConfig
       }
-      return fieldConfig
     }
   })
 }
