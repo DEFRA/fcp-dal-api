@@ -1,10 +1,12 @@
 import jwt from 'jsonwebtoken'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { CRN_MISMATCH_MESSAGE } from '../../../../app/auth/defra-id.js'
+import { upstreamAuth } from '../../../../app/auth/upstream-auth.js'
 import { RuralPaymentsCustomer } from '../../../../app/data-sources/rural-payments/RuralPaymentsCustomer.js'
 import { BadRequest, Forbidden, HttpError, NotFound } from '../../../../app/errors/graphql.js'
 import { SENSITIVE_PATH_SEGMENTS } from '../../../../app/data-sources/BaseRESTDataSource.js'
 import { fakeDefraIdContext } from '../../../test-helpers/defra-id.js'
+import { withUpstreamAuth } from '../../../test-helpers/rural-payments.js'
 
 describe('Rural Payments Customer', () => {
   const logger = {
@@ -14,14 +16,14 @@ describe('Rural Payments Customer', () => {
   }
   const datasourceOptions = [
     { logger },
-    {
+    withUpstreamAuth({
       request: { headers: { email: 'test@test.test' } }
-    }
+    })
   ]
   const ruralPaymentsCustomer = new RuralPaymentsCustomer(...datasourceOptions)
   const ruralPaymentsCustomerExt = new RuralPaymentsCustomer(
     { logger },
-    {
+    withUpstreamAuth({
       request: {
         headers: {
           'x-forwarded-authorization': jwt.sign({ contactId: '11111111' }, 'secret', {
@@ -30,7 +32,7 @@ describe('Rural Payments Customer', () => {
         }
       },
       defraIdContext: fakeDefraIdContext('11111111')
-    }
+    })
   )
   const httpGet = vi.spyOn(ruralPaymentsCustomer, 'get')
   const httpPost = vi.spyOn(ruralPaymentsCustomer, 'post')
@@ -201,7 +203,7 @@ describe('Rural Payments Customer', () => {
   test('should reject any CRN on the external gateway when there is no Defra ID context', async () => {
     const withoutDefraIdContext = new RuralPaymentsCustomer(
       { logger },
-      {
+      withUpstreamAuth({
         request: {
           headers: {
             'x-forwarded-authorization': jwt.sign({ contactId: '11111111' }, 'secret', {
@@ -209,7 +211,7 @@ describe('Rural Payments Customer', () => {
             })
           }
         }
-      }
+      })
     )
     const httpGetNoCtx = vi.spyOn(withoutDefraIdContext, 'get')
 
@@ -222,17 +224,13 @@ describe('Rural Payments Customer', () => {
   })
 
   describe('when the DAL service account takes over routing for an external request', () => {
-    // A service-account header alongside the Defra ID token sends the request internally, but
-    // the end user is still external, so they are still limited to their own CRN
+    // Calling upstream as the DAL service account sends the request internally, but the end user
+    // is still external, so they are still limited to their own CRN
     const takeover = new RuralPaymentsCustomer(
       { logger },
       {
-        request: {
-          headers: {
-            'service-account': 'dal@service.account',
-            'x-forwarded-authorization': 'token'
-          }
-        },
+        request: { headers: { 'x-forwarded-authorization': 'token' } },
+        upstreamAuth: upstreamAuth({ externalAuthHeader: 'token' }, { useDalServiceAccount: true }),
         defraIdContext: fakeDefraIdContext('11111111')
       }
     )

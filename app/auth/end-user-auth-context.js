@@ -1,38 +1,38 @@
 import { Unauthorized } from '../errors/graphql.js'
-import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
-import { logger } from '../logger/logger.js'
 
-export const endUserAuthContext = (request) => {
-  const emailHeader = request.headers.email
+const END_USER_AUTH_HEADERS = ['email', 'service-account', 'x-forwarded-authorization']
 
-  if (emailHeader?.toLowerCase().includes('robot-account.')) {
+/**
+ * Establishes the end-user authentication context supplied by the consumer.
+ *
+ * A consumer identifies the end user with exactly one of:
+ * - `email` - an internal (Rural Payments portal) user
+ * - `service-account` - a consumer service account
+ * - `x-forwarded-authorization` - an external (Defra ID) user
+ *
+ * Supplying more than one is rejected, so that authorisation checks and upstream calls can never
+ * be made against different identities. Any credentials the DAL itself uses to call upstream
+ * services (e.g. the DAL service account) are not part of this context.
+ *
+ * @param {{ headers: Record<string, string> }} request
+ * @returns {{ internalAuthHeader?: string, externalAuthHeader?: string, serviceAccount?: string }}
+ *   at most one property is set
+ * @throws {Unauthorized} if the headers do not identify a single end user
+ */
+export const endUserAuthContext = ({ headers }) => {
+  if (END_USER_AUTH_HEADERS.filter((name) => headers[name]).length > 1) {
+    throw new Unauthorized(
+      `Only one of ${END_USER_AUTH_HEADERS.join(', ')} headers may be supplied`
+    )
+  }
+
+  if (headers.email?.toLowerCase().includes('robot-account.')) {
     throw new Unauthorized('Service accounts must not use email header')
   }
 
-  const serviceAccountHeader = request.headers['service-account']
-
-  if (emailHeader && serviceAccountHeader) {
-    throw new Unauthorized('Cannot supply both email and service-account headers')
-  }
-
-  const externalAuthHeader = request.headers['x-forwarded-authorization']
-
-  // Note: this does not flag externalAuthHeader alongside serviceAccountHeader - the DAL itself
-  // legitimately injects a service-account header onto an already-external request to take over
-  // routing (see the dal-service-account authType in RuralPayments.js), so that combination is
-  // expected and not logged here.
-  if (externalAuthHeader && emailHeader) {
-    logger.error('#DAL - Request authentication - conflicting auth headers', {
-      code: DAL_REQUEST_AUTHENTICATION_001,
-      traceId: request.traceId,
-      message: 'Both email and x-forwarded-authorization headers were supplied on the same request'
-    })
-  }
-
   return {
-    upstreamEmailHeader: emailHeader || serviceAccountHeader,
-    internalAuthHeader: emailHeader,
-    externalAuthHeader,
-    serviceAccount: serviceAccountHeader
+    internalAuthHeader: headers.email,
+    externalAuthHeader: headers['x-forwarded-authorization'],
+    serviceAccount: headers['service-account']
   }
 }

@@ -518,7 +518,12 @@ describe('auditPlugin', () => {
       const contextValue = {
         ...baseContextValue,
         request,
-        authContext: endUserAuthContext(request),
+        // Built directly: endUserAuthContext rejects this header combination, but the plugin's
+        // precedence over the Defra ID token is still worth pinning down.
+        authContext: {
+          internalAuthHeader: 'internal@example.com',
+          externalAuthHeader: 'the-defra-id-token'
+        },
         auditTrail: fakeAuditTrail({
           business: { entities: [{ entity: 'payment-list', action: 'read', entityid: 'frn-1' }] }
         })
@@ -548,7 +553,12 @@ describe('auditPlugin', () => {
       const contextValue = {
         ...baseContextValue,
         request,
-        authContext: endUserAuthContext(request),
+        // Built directly: endUserAuthContext rejects this header combination, but the plugin's
+        // precedence over the Defra ID token is still worth pinning down.
+        authContext: {
+          serviceAccount: 'service-account@example.com',
+          externalAuthHeader: 'the-defra-id-token'
+        },
         auditTrail: fakeAuditTrail({
           business: { entities: [{ entity: 'payment-list', action: 'read', entityid: 'frn-1' }] }
         })

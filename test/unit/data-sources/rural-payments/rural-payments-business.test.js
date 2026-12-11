@@ -5,6 +5,7 @@ import {
 } from '../../../../app/data-sources/rural-payments/RuralPaymentsBusiness.js'
 import { BadRequest, NotFound } from '../../../../app/errors/graphql.js'
 import { transformBusinessDetailsToOrgDetailsUpdate } from '../../../../app/transformers/rural-payments/business.js'
+import { withUpstreamAuth } from '../../../test-helpers/rural-payments.js'
 
 const businessDetailsUpdatePayload = {
   name: 'EXAMPLE FARMS LTD 2',
@@ -74,9 +75,9 @@ describe('Rural Payments Business', () => {
   }
   const datasourceOptions = [
     { logger },
-    {
+    withUpstreamAuth({
       request: { headers: { email: 'test@test.test' } }
-    }
+    })
   ]
   const ruralPaymentsBusiness = new RuralPaymentsBusiness(...datasourceOptions)
 

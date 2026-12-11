@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { RuralPaymentsReferenceData } from '../../../../app/data-sources/rural-payments/RuralPaymentsReferenceData.js'
+import { withUpstreamAuth } from '../../../test-helpers/rural-payments.js'
 
 describe('RuralPaymentsReferenceData', () => {
   const ruralPaymentsReferenceData = new RuralPaymentsReferenceData(
     { logger: console },
-    { request: { headers: { email: 'test@test.test' } } }
+    withUpstreamAuth({ request: { headers: { email: 'test@test.test' } } })
   )
   const httpGet = vi.spyOn(ruralPaymentsReferenceData, 'get')
 
