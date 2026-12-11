@@ -47,6 +47,29 @@ Consumers should use HTTP status codes and GraphQL error codes rather than relyi
 These responses do not change existing field-level authorisation behaviour, authentication-disabled environments or
 anonymous introspection where the GraphQL dashboard is enabled.
 
+## Identifying the end user
+
+Each request identifies its end user with **exactly one** of the headers below: `email` for an
+internal user, `x-forwarded-authorization` for an external user, or `service-account` for a service
+account. The DAL checks authorisation against this end user, so it must be the same identity the
+DAL uses when calling upstream services.
+
+| Request                                                                    | HTTP status | GraphQL error code | Message                                                                               |
+| -------------------------------------------------------------------------- | ----------- | ------------------ | ------------------------------------------------------------------------------------- |
+| More than one of `email`, `service-account` or `x-forwarded-authorization` | 401         | `UNAUTHORIZED`     | Only one of email, service-account, x-forwarded-authorization headers may be supplied |
+| A service account (`robot-account.`) address in the `email` header         | 401         | `UNAUTHORIZED`     | Service accounts must not use email header                                            |
+
+Any combination of these headers is rejected, including `email` with `x-forwarded-authorization`,
+which was previously accepted (the request was treated as an internal user).
+
+A request with none of these headers is not rejected outright, so the schema can still be
+introspected. Fields restricted to internal or external users are refused, and anything that needs
+to call Rural Payments fails with a 422.
+
+Some fields are always fetched from Rural Payments using the DAL's own service account, even for an
+external user. This is done inside the DAL; consumers must not add a `service-account` header to do
+it, and authorisation still applies to the external user.
+
 ## Internal User requests
 
 - The email address of the user making the request, sent in the `email` header.

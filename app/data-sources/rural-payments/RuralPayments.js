@@ -4,7 +4,6 @@ import { config as appConfig } from '../../config.js'
 import { HttpError } from '../../errors/graphql.js'
 import { RURALPAYMENTS_API_REQUEST_001 } from '../../logger/codes.js'
 import { BaseRESTDataSource } from '../BaseRESTDataSource.js'
-import { endUserAuthContext } from '../../auth/end-user-auth-context.js'
 import { getGatewayDispatcher } from './gateway-dispatcher.js'
 
 const internalGatewayUrl = appConfig.get('kits.internal.gatewayUrl')
@@ -20,13 +19,22 @@ export const SELF_SERVICE_PORTAL_MODULE = 'CUST_SS_PORTAL'
 export class RuralPayments extends BaseRESTDataSource {
   // Note this gets overridden by the customFetch
   request = null
-  constructor(config, { request, defraIdContext }) {
+  /**
+   * @param {object} config datasource config (`{ logger }`)
+   * @param {object} options
+   * @param {object} options.request the incoming request
+   * @param {object} [options.defraIdContext] the Defra ID context, for external upstream calls
+   * @param {import('../../auth/upstream-auth.js').UpstreamAuth} options.upstreamAuth the
+   *   credentials to call upstream with (see auth/upstream-auth.js). Never derived from the
+   *   request headers here, so authorisation and upstream calls can't use different identities
+   */
+  constructor(config, { request, defraIdContext, upstreamAuth }) {
     super(config, {
       name: 'Rural payments',
       code: RURALPAYMENTS_API_REQUEST_001
     })
 
-    this.endUserAuthContext = endUserAuthContext(request)
+    this.upstreamAuth = upstreamAuth
     this.initialiseRequest(request)
     this.defraIdContext = defraIdContext
 
@@ -51,17 +59,15 @@ export class RuralPayments extends BaseRESTDataSource {
   }
 
   async addAuthentication(request) {
-    const headers = this.request.headers
-
-    if (headers.healthcheck) {
+    if (this.upstreamAuth.healthcheck) {
       // Health check calls intentionally carry no user credentials. Sending the request
       // unauthenticated still proves the upstream is reachable, typically via a 403 response.
       return
     }
 
     if (!this.gatewayRoute) {
-      // No routing header was present when this datasource was constructed.  An upstream call will
-      // not be possible
+      // There is no end user to call upstream as (see upstreamAuth's 'no-auth'), so an upstream
+      // call is not possible
       throw new HttpError(StatusCodes.UNPROCESSABLE_ENTITY, {
         extensions: {
           message:
@@ -73,10 +79,10 @@ export class RuralPayments extends BaseRESTDataSource {
     const additionalHeaders = {}
 
     // Note: these headers won't be logged. See https://portal.cdp-int.defra.cloud/documentation/how-to/logging.md
-    if (this.endUserAuthContext.upstreamEmailHeader) {
-      additionalHeaders.email = this.endUserAuthContext.upstreamEmailHeader
+    if (this.upstreamAuth.email) {
+      additionalHeaders.email = this.upstreamAuth.email
     } else {
-      additionalHeaders.Authorization = this.endUserAuthContext.externalAuthHeader
+      additionalHeaders.Authorization = this.upstreamAuth.authorization
       additionalHeaders.crn = this.defraIdContext.crn()
     }
 
@@ -97,33 +103,11 @@ export class RuralPayments extends BaseRESTDataSource {
   initialiseRequest(request) {
     this.request = request
 
-    let authType
-    if (this.endUserAuthContext.internalAuthHeader) {
-      this.gatewayRoute = 'internal'
-      authType = 'internal'
-    } else if (
-      this.endUserAuthContext.serviceAccount &&
-      this.endUserAuthContext.externalAuthHeader
-    ) {
-      // Service account supplied alongside the caller's own external auth header - this is an
-      // otherwise-external request that the DAL service account is taking over routing for.
-      this.gatewayRoute = 'internal'
-      authType = 'dal-service-account'
-    } else if (this.endUserAuthContext.serviceAccount) {
-      // Consumer has supplied a service account email vis the service-account header
-      this.gatewayRoute = 'internal'
-      authType = 'client-service-account'
-    } else if (this.endUserAuthContext.externalAuthHeader) {
-      this.gatewayRoute = 'external'
-      authType = 'external'
-    } else {
-      // No routing header present. Upstream calls will not be possible, but this data source is
-      // constructed even for introspection queries - these do not require upstream calls.
-      // Deferring any failures until auth is actually needed
-      authType = 'no-auth'
-    }
-
-    this.gatewayType = `rural-payments-${authType}`
+    // No gatewayRoute means there is no end user. Upstream calls will not be possible, but this
+    // data source is constructed even for introspection queries - these do not require upstream
+    // calls. Deferring any failures until auth is actually needed (see addAuthentication)
+    this.gatewayRoute = this.upstreamAuth.gatewayRoute
+    this.gatewayType = `rural-payments-${this.upstreamAuth.authType}`
     this.baseURL = this.getBaseURL()
   }
 }

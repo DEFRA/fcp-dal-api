@@ -32,7 +32,9 @@ the standard `Authorization: Bearer <token>` header, verified by `getAuthorisedE
 Authorization first compares the token's `appid`/`azp` claim to the configured IDs, then falls back
 to checking the `groups` claim for the first match.
 This identifies _which system_ is calling the DAL.
-The end user is identified by one-of `email`/`x-forwarded-authorization`/`service-account` headers.
+The end user is identified by exactly one of the `email`/`x-forwarded-authorization`/`service-account`
+headers. A request with more than one is rejected with a 401 before any field is resolved (see
+[Identifying the end user](./auth#identifying-the-end-user)).
 Every field-level `@auth` check is made against the authorization name (`context.auth.authName`),
 while `context.auth.serviceName` identifies the service in audit and metrics data.
 
@@ -52,7 +54,9 @@ field accidentally being left unprotected. 🔒
 about which of the [end-user identification headers](./auth) the current request carried -
 `email` (internal, Rural Payments portal user) or `x-forwarded-authorization` (external, Defra ID
 customer). It's read from `context.authContext.{internalAuthHeader,externalAuthHeader}`, populated
-by `endUserAuthContext()` in `app/auth/end-user-auth-context.js`.
+by `endUserAuthContext()` in `app/auth/end-user-auth-context.js`. As only one end-user header is
+accepted per request, at most one of these is set, so a request can't be treated as both an
+internal and an external user.
 
 ```graphql
 internalUser: InternalUser @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
@@ -91,6 +95,11 @@ Whether the _current_ caller is a service account is derived from the same reque
 `authContext` that [DAL Authentication](./auth) describes (`context.authContext.serviceAccount`,
 truthy when a `service-account` header was supplied) - see `app/graphql/context.js` and
 `app/auth/end-user-auth-context.js`.
+
+The DAL's own service account, which some resolvers use to call Rural Payments on behalf of an
+external user (see `upstreamAuth()` in `app/auth/upstream-auth.js`), is not part of `authContext`.
+Using it never makes the request a service account request for these checks; they still run
+against the external user.
 
 As with the `@auth` directive, an `ADMIN` caller bypasses the service account check too.
 An admin service account can call any `@auth`-protected field, mutations included.

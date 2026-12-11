@@ -151,7 +151,7 @@ describe('context', () => {
   })
 
   describe('serviceAccount', () => {
-    test('constructs a service-account RuralPaymentsBusiness instance, injecting the configured DAL email as the "service-account" header, when the standard instance is on the external route', async () => {
+    test('constructs a service-account RuralPaymentsBusiness instance, calling upstream as the configured DAL service account, when the standard instance is on the external route', async () => {
       getAuthorisedEntityMock.mockResolvedValue({ user: 'test-user' })
       loggerChild.mockReturnValue({ log: vi.fn() })
       const configGetSpy = vi.spyOn(config, 'get').mockImplementation((path) => {
@@ -172,15 +172,31 @@ describe('context', () => {
 
       expect(RuralPaymentsBusinessMock).toHaveBeenCalledTimes(2)
       expect(RuralPaymentsBusinessMock).toHaveBeenNthCalledWith(
-        2,
+        1,
         { logger: expect.anything() },
         expect.objectContaining({
-          request: {
-            ...request,
-            headers: { ...request.headers, 'service-account': 'dal-service-account@example.com' }
+          request,
+          upstreamAuth: {
+            gatewayRoute: 'external',
+            authType: 'external',
+            authorization: validDefraIdToken
           }
         })
       )
+      expect(RuralPaymentsBusinessMock).toHaveBeenNthCalledWith(
+        2,
+        { logger: expect.anything() },
+        expect.objectContaining({
+          // The request is passed through unchanged; no service-account header is injected
+          request,
+          upstreamAuth: {
+            gatewayRoute: 'internal',
+            authType: 'dal-service-account',
+            email: 'dal-service-account@example.com'
+          }
+        })
+      )
+      expect(request.headers).toEqual({ 'x-forwarded-authorization': validDefraIdToken })
       expect(result.dataSources.serviceAccount.ruralPaymentsBusiness).toEqual({
         marker: 'service-account-instance'
       })
@@ -231,7 +247,7 @@ describe('context', () => {
   })
 
   describe('hitachiPayments', () => {
-    test('Audit requesterId is extracted from request email header', async () => {
+    test('Audit requesterId is the internal user email from the end-user auth context', async () => {
       getAuthorisedEntityMock.mockResolvedValue({ user: 'test-user' })
       const request = {
         headers: {
@@ -243,7 +259,7 @@ describe('context', () => {
       expect(result.dataSources.hitachiPayments.audit.requesterId).toBe('email@example.com')
     })
 
-    test('Audit requesterId is undefined if no email header found', async () => {
+    test('Audit requesterId is undefined when the end user is not an internal user', async () => {
       getAuthorisedEntityMock.mockResolvedValue({ user: 'test-user' })
       const request = {
         headers: { 'x-forwarded-authorization': validDefraIdToken }
@@ -481,7 +497,7 @@ describe('context', () => {
       }
 
       await expect(context({ request })).rejects.toThrow(
-        'Cannot supply both email and service-account headers'
+        'Only one of email, service-account, x-forwarded-authorization headers may be supplied'
       )
 
       expect(publishContextFailureAuditMock).toHaveBeenCalledExactlyOnceWith({
