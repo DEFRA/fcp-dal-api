@@ -1,5 +1,5 @@
 import nock from 'nock'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { discoverJwksUri } from '../../../app/utils/oidc.js'
 
 describe('discoverJwksUri', () => {
@@ -9,6 +9,14 @@ describe('discoverJwksUri', () => {
   const issuer = `${origin}/issuer`
   const jwksUri = `${origin}/keys`
   const timeoutMs = 3000
+
+  beforeAll(() => {
+    nock.disableNetConnect()
+  })
+
+  afterAll(() => {
+    nock.enableNetConnect()
+  })
 
   afterEach(() => {
     nock.cleanAll()
@@ -86,10 +94,20 @@ describe('discoverJwksUri', () => {
   })
 
   it('does not follow discovery redirects', async () => {
-    nock(origin).get(path).reply(302, '', {
+    const redirectedDiscovery = nock('https://another-issuer.example.com')
+      .get('/discovery')
+      .reply(200, {
+        issuer,
+        jwks_uri: jwksUri
+      })
+
+    const discovery = nock(origin).get(path).reply(302, '', {
       location: 'https://another-issuer.example.com/discovery'
     })
 
     await expect(discoverJwksUri(wellKnownUrl, issuer, timeoutMs)).rejects.toThrow()
+
+    expect(discovery.isDone()).toBe(true)
+    expect(redirectedDiscovery.isDone()).toBe(false)
   })
 })

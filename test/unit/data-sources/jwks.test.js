@@ -143,6 +143,24 @@ describe('getJwtPublicKey', () => {
     )
   })
 
+  it('does not follow JWKS redirects to an unexpected origin', async () => {
+    const discovery = mockDiscovery()
+
+    const redirectedKeys = nock('https://unexpected-host.example.com')
+      .get('/keys')
+      .reply(200, { keys: [publicJwk] })
+
+    const keys = nock(wellKnownUrl.origin).get('/common/discovery/keys').reply(302, '', {
+      location: 'https://unexpected-host.example.com/keys'
+    })
+
+    await expect(new JWKS().getPublicKey(publicJwk.kid)).rejects.toThrow()
+
+    expect(discovery.isDone()).toBe(true)
+    expect(keys.isDone()).toBe(true)
+    expect(redirectedKeys.isDone()).toBe(false)
+  })
+
   it('retrieves signing keys from the discovered JWKS endpoint', async () => {
     const path = '/alternative/discovery/keys'
     const discovery = mockDiscovery({
