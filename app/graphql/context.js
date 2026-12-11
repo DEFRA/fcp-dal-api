@@ -44,9 +44,9 @@ export async function context({ request }) {
  *
  * @param {import('../auth/authenticate.js').AuthenticationResult} auth
  *  the result of `getAuthorisedEntity`
- * @returns {Error|undefined} the 401/403 error to defer to the anonymous-introspection plugin, if
- *  the caller is unauthorised and the dashboard is enabled
- * @throws {Unauthorized|Forbidden} if the caller is unauthorised and the dashboard is disabled
+ * @returns {Error|undefined} the authentication or authorisation error to defer to the
+ *  anonymous-introspection plugin, if the caller is unauthorised and the dashboard is enabled
+ * @throws {Error} if authentication or authorisation fails and the dashboard is disabled
  */
 function applyAuthGate(auth) {
   try {

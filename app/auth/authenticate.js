@@ -1,21 +1,36 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
 import { Unit } from 'aws-embedded-metrics'
 import { defaultFieldResolver } from 'graphql'
-import { decodeProtectedHeader, errors, jwtVerify } from 'jose'
+import { decodeJwt, errors, jwtVerify } from 'jose'
+import StatusCodes from 'http-status-codes'
+import {
+  getEntraApplicationId,
+  getEntraIssuer,
+  getEntraTokenVersion,
+  validateEntraClaims
+} from './entra.js'
 import { authorisedEntities, config } from '../config.js'
-import { Forbidden, Unauthorized } from '../errors/graphql.js'
+import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
 import { logger } from '../logger/logger.js'
 import { sendMetric } from '../logger/sendMetric.js'
 import { getErrorDetails } from '../logger/utils.js'
+import { normaliseUuid, parseAudiences, validateUuid } from '../utils/config-validators.js'
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
   : 'no-entityId--no-auth-provided'
 const unknownService = 'unknown-unauthorised-service'
+
+/**
+ * @typedef {'missing-token' | 'invalid-token' | 'expired-token' |
+ *   'signing-key-retrieval-failed'} AuthenticationFailureReason
+ */
+
 const missingTokenReason = 'missing-token'
 const invalidTokenReason = 'invalid-token'
 const expiredTokenReason = 'expired-token'
+const signingKeyRetrievalFailedReason = 'signing-key-retrieval-failed'
 
 /**
  * @typedef {object} AuthenticationResult
@@ -23,25 +38,83 @@ const expiredTokenReason = 'expired-token'
  * @property {string} entityId The matched entity ID or an identifier for an unsuccessful match.
  * @property {string} [authName] The authorised entity name used by the `@auth` directive.
  * @property {string} serviceName The service identifier used for auditing and metrics.
- * @property {typeof missingTokenReason|typeof invalidTokenReason|typeof expiredTokenReason}
- *  [failureReason] The reason authentication was unsuccessful, if applicable.
+ * @property {AuthenticationFailureReason} [failureReason] The reason authentication was
+ *   unsuccessful, if applicable.
  */
 
-const identifyService = (appid, groups) => {
-  const entityFromAppId = authorisedEntities[appid]
-  if (entityFromAppId) {
-    return entityFromAppId
+/**
+ * Constructs an unsuccessful authentication result.
+ *
+ * @param {AuthenticationFailureReason} failureReason The reason authentication was unsuccessful.
+ * @returns {AuthenticationResult}
+ */
+function authenticationFailure(failureReason) {
+  return {
+    authenticated: false,
+    failureReason,
+    entityId:
+      failureReason === missingTokenReason
+        ? unauthedAppid
+        : 'no-entityId--token-verification-failed',
+    serviceName: unknownService
+  }
+}
+
+/**
+ * Identifies an authorised DAL consumer from verified Entra access token claims.
+ *
+ * Application-based authorisation requires a matching application ID and service principal Object
+ * ID, without claims indicating delegated user access. Legacy group-based authorisation requires
+ * exactly one matching configured group. Failed application authorisation does not fall back to
+ * group-based authorisation.
+ *
+ * @param {import('jose').JWTPayload} claims The verified access token claims.
+ * @returns {Pick<AuthenticationResult, 'entityId' | 'authName' | 'serviceName'>} The matched
+ *   consumer identity or an unrecognised identity.
+ */
+function identifyService(claims) {
+  const { oid, groups, scp, idtyp } = claims
+  const unknownEntity = {
+    entityId: 'no-entityId--no-approved-app-or-groups',
+    serviceName: unknownService
   }
 
-  const entityMatchingGroup =
-    Array.isArray(groups) &&
-    groups.length &&
-    Object.keys(authorisedEntities).find((allowedId) => groups.includes(allowedId))
-  if (entityMatchingGroup) {
-    return authorisedEntities[entityMatchingGroup]
+  const applicationId = normaliseUuid(getEntraApplicationId(claims))
+  const subjectId = normaliseUuid(oid)
+
+  if (!applicationId || !subjectId) {
+    return unknownEntity
   }
 
-  return { entityId: 'no-entityId--no-approved-app-or-groups', serviceName: unknownService }
+  let entity = authorisedEntities[applicationId]
+
+  if (entity?.authType === 'application') {
+    if (
+      subjectId !== entity.servicePrincipalId ||
+      scp !== undefined ||
+      (idtyp !== undefined && idtyp !== 'app')
+    ) {
+      return unknownEntity
+    }
+  } else {
+    if (!Array.isArray(groups)) {
+      return unknownEntity
+    }
+
+    const groupIds = new Set(groups.map(normaliseUuid).filter(Boolean))
+    const matchingEntities = Object.values(authorisedEntities).filter(
+      (candidate) => candidate.authType === 'group' && groupIds.has(candidate.entityId)
+    )
+
+    if (matchingEntities.length !== 1) {
+      return unknownEntity
+    }
+
+    entity = matchingEntities[0]
+  }
+
+  const { entityId, authName, serviceName } = entity
+  return { entityId, authName, serviceName }
 }
 
 /**
@@ -65,10 +138,111 @@ function getAuthenticationErrorDetails(error) {
 }
 
 /**
+ * Indicates that a signing key could not be retrieved from the JWKS data source.
+ */
+class SigningKeyRetrievalError extends Error {
+  /**
+   * @param {unknown} cause the underlying signing key retrieval error
+   */
+  constructor(cause) {
+    super('Unable to retrieve consumer signing key', { cause })
+    this.name = 'SigningKeyRetrievalError'
+  }
+}
+
+/**
+ * Handles an unsuccessful access token verification.
+ *
+ * @param {unknown} error The authentication error.
+ * @param {*} request The incoming HTTP request.
+ * @returns {AuthenticationResult}
+ */
+function handleAuthenticationError(error, request) {
+  const signingKeyRetrievalFailed = error instanceof SigningKeyRetrievalError
+  const errorDetails = getAuthenticationErrorDetails(
+    signingKeyRetrievalFailed ? error.cause : error
+  )
+
+  const details = {
+    error: errorDetails,
+    code: DAL_REQUEST_AUTHENTICATION_001,
+    traceId: request?.traceId,
+    request: { remoteAddress: request?.info?.remoteAddress }
+  }
+
+  if (signingKeyRetrievalFailed) {
+    logger.error('#DAL - request authentication - Error retrieving signing key', details)
+    return authenticationFailure(signingKeyRetrievalFailedReason)
+  }
+
+  if (error instanceof errors.JWTExpired) {
+    logger.warn('#DAL - request authentication - token expired', details)
+    return authenticationFailure(expiredTokenReason)
+  }
+
+  logger.error('#DAL - request authentication - Error verifying jwt', details)
+  return authenticationFailure(invalidTokenReason)
+}
+
+/**
+ * Resolves a signing key for the specified Entra access token version.
+ *
+ * @param {unknown} kid the signing key ID
+ * @param {import('./entra.js').EntraTokenVersion} version the access token version
+ * @param {*} jwkDatasource the JWKS data source
+ */
+async function resolveSigningKey(kid, version, jwkDatasource) {
+  if (typeof kid !== 'string' || !kid.trim()) {
+    throw new errors.JWSInvalid('Missing or invalid signing key ID')
+  }
+
+  try {
+    return await jwkDatasource.getPublicKey(kid, version)
+  } catch (error) {
+    if (
+      error instanceof errors.JWKSNoMatchingKey ||
+      error instanceof errors.JWKSMultipleMatchingKeys
+    ) {
+      throw error
+    }
+
+    throw new SigningKeyRetrievalError(error)
+  }
+}
+
+/**
+ * Verifies an Entra consumer access token against the configured trust information.
+ *
+ * @param {string} token the consumer access token
+ * @param {*} jwkDatasource the JWKS data source
+ * @returns {Promise<import('jose').JWTPayload>} the verified access token claims
+ */
+async function verifyConsumerToken(token, jwkDatasource) {
+  const audiences = parseAudiences(config.get('oidc.audiences'))
+  const tenantId = validateUuid(config.get('oidc.tenantId'))
+  const version = getEntraTokenVersion(decodeJwt(token))
+
+  const { payload: verified } = await jwtVerify(
+    token,
+    ({ kid }) => resolveSigningKey(kid, version, jwkDatasource),
+    {
+      algorithms: ['RS256'],
+      issuer: getEntraIssuer(tenantId, version),
+      audience: audiences,
+      requiredClaims: ['exp', 'iss', 'aud', 'tid', 'ver']
+    }
+  )
+
+  validateEntraClaims(verified, tenantId)
+
+  return verified
+}
+
+/**
  * Gets the authorised entity info from Authorization header contents in the `request` object.
- * Matches the `appid` (or `azp`), then `groups` claims from the JWT against the authorised
- * entities from the config (in that order, until the first matching ID) - otherwise the request
- * is considered unauthorised (and the `entityId` and `serviceName` are set accordingly).
+ *
+ * Verifies the supplied access token and resolves the consumer identity against the configured
+ * authorised entities.
  *
  * @param {*} request the incoming HTTP request
  * @param {*} jwkDatasource the JWKS keystore for verifying the JWT
@@ -80,26 +254,29 @@ function getAuthenticationErrorDetails(error) {
  */
 export async function getAuthorisedEntity(request, jwkDatasource) {
   try {
-    const token = request?.headers?.authorization?.split(' ')[1]
-    if (!token) {
-      return {
-        authenticated: false,
-        failureReason: missingTokenReason,
-        entityId: unauthedAppid,
-        serviceName: unknownService
-      }
+    const authorization = request?.headers?.authorization
+    if (authorization === undefined) {
+      return authenticationFailure(missingTokenReason)
     }
 
-    const decodedToken = decodeProtectedHeader(token)
+    const token =
+      typeof authorization === 'string'
+        ? /^Bearer +([a-z0-9._~+/-]+=*)$/i.exec(authorization)?.[1]
+        : undefined
+
+    if (!token) {
+      return authenticationFailure(invalidTokenReason)
+    }
+
     const requestStart = Date.now()
-    const signingKey = await jwkDatasource.getPublicKey(decodedToken.kid)
-    const { payload: verified } = await jwtVerify(token, signingKey, { algorithms: ['RS256'] })
+    const verified = await verifyConsumerToken(token, jwkDatasource)
     const requestTimeMs = Date.now() - requestStart
+
     void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
       code: DAL_REQUEST_AUTHENTICATION_001
     })
 
-    const entity = identifyService(verified.appid ?? verified.azp, verified.groups)
+    const entity = identifyService(verified)
     logger.info('#DAL Request authentication - JWT verified', {
       type: 'http',
       code: DAL_REQUEST_AUTHENTICATION_001,
@@ -125,30 +302,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       ...entity
     }
   } catch (error) {
-    const errorDetails = getAuthenticationErrorDetails(error)
-    const tokenExpired = error instanceof errors.JWTExpired
-
-    if (tokenExpired) {
-      logger.warn('#DAL - request authentication - token expired', {
-        error: errorDetails,
-        code: DAL_REQUEST_AUTHENTICATION_001,
-        traceId: request?.traceId,
-        request: { remoteAddress: request?.info?.remoteAddress }
-      })
-    } else {
-      logger.error('#DAL - request authentication - Error verifying jwt', {
-        error: errorDetails,
-        code: DAL_REQUEST_AUTHENTICATION_001,
-        traceId: request?.traceId,
-        request: { remoteAddress: request?.info?.remoteAddress }
-      })
-    }
-    return {
-      authenticated: false,
-      failureReason: tokenExpired ? expiredTokenReason : invalidTokenReason,
-      entityId: 'no-entityId--token-verification-failed',
-      serviceName: unknownService
-    }
+    return handleAuthenticationError(error, request)
   }
 }
 
@@ -164,6 +318,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
  * @param {AuthenticationResult} [auth] the result of `getAuthorisedEntity`
  * @throws {Unauthorized} if no token was supplied, or it could not be verified
  * @throws {Forbidden} if the token is valid but does not identify an authorised entity
+ * @throws {HttpError} if signing key retrieval fails
  */
 export function requireAuthorisedEntity(auth) {
   if (config.get('auth.disabled')) {
@@ -171,6 +326,9 @@ export function requireAuthorisedEntity(auth) {
   }
 
   if (!auth?.authenticated) {
+    if (auth?.failureReason === signingKeyRetrievalFailedReason) {
+      throw new HttpError(StatusCodes.SERVICE_UNAVAILABLE)
+    }
     const invalidToken = [invalidTokenReason, expiredTokenReason].includes(auth?.failureReason)
     const challenge = invalidToken ? 'Bearer error="invalid_token"' : 'Bearer'
     const options = {

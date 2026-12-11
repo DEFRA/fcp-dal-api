@@ -1,5 +1,6 @@
 import hapi from '@hapi/hapi'
 import hapiApollo from '@as-integrations/hapi'
+import { errors } from 'jose'
 import jwt from 'jsonwebtoken'
 import { getIntrospectionQuery } from 'graphql'
 import { generateKeyPairSync } from 'node:crypto'
@@ -10,10 +11,11 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 20
 const { privateKey: wrongPrivateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 
 // only the key lookup is mocked - the JWT itself is verified for real
+const getPublicKeyMock = vi.fn()
 vi.doMock('../../../../../app/data-sources/JWKS.js', () => ({
   JWKS: class {
-    getPublicKey() {
-      return publicKey
+    getPublicKey(kid, version) {
+      return getPublicKeyMock(kid, version)
     }
   }
 }))
@@ -25,23 +27,72 @@ vi.doMock('../../../../../app/audit/sns-publisher.js', () => ({ snsPublish: snsP
 const { context } = await import('../../../../../app/graphql/context.js')
 const { apolloServer } = await import('../../../../../app/graphql/server.js')
 
+const tokenPayload = {
+  aud: 'api://dal',
+  iss: `https://sts.windows.net/${config.get('oidc.tenantId')}/`,
+  tid: config.get('oidc.tenantId'),
+  ver: '1.0'
+}
 const signToken = (claims, options = {}) =>
-  jwt.sign({ aud: 'api://dal', ...claims }, privateKey, {
+  jwt.sign({ ...tokenPayload, ...claims }, privateKey, {
     algorithm: 'RS256',
     expiresIn: '1h',
     keyid: 'test-key-id',
     ...options
   })
+const signV2Token = ({ appid, ...claims }, options = {}) =>
+  signToken(
+    {
+      aud: '70000000-0000-4000-8000-000000000001',
+      iss: `https://login.microsoftonline.com/${config.get('oidc.tenantId')}/v2.0`,
+      ver: '2.0',
+      azp: appid,
+      ...claims
+    },
+    options
+  )
 
-const authorisedToken = signToken({ appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') })
-const noDalAccessToken = signToken({ appid: 'not-a-dal-consumer', groups: ['not-a-dal-group'] })
-const noGroupsToken = signToken({ appid: 'not-a-dal-consumer' })
-const expiredToken = signToken(
-  { appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') },
-  { expiresIn: '-1m' }
-)
+const legacyConsumerClaims = {
+  appid: '40000000-0000-4000-8000-000000000001',
+  oid: '50000000-0000-4000-8000-000000000001',
+  groups: [config.get('auth.entities.SINGLE_FRONT_DOOR.entityId')]
+}
+const authorisedToken = signToken(legacyConsumerClaims)
+
+const applicationConsumerClaims = {
+  appid: config.get('auth.entities.GRANTS_UI.entityId'),
+  oid: config.get('auth.entities.GRANTS_UI.servicePrincipalId')
+}
+const authorisedApplicationToken = signToken(applicationConsumerClaims)
+const authorisedV2Token = signV2Token(legacyConsumerClaims)
+const authorisedV2ApplicationToken = signV2Token(applicationConsumerClaims)
+
+const noDalAccessClaims = {
+  appid: '40000000-0000-4000-8000-000000000099',
+  oid: '50000000-0000-4000-8000-000000000099'
+}
+const noDalAccessToken = signToken({
+  ...noDalAccessClaims,
+  groups: ['60000000-0000-4000-8000-000000000099']
+})
+const noGroupsToken = signToken(noDalAccessClaims)
+
+const expiredToken = signToken({ ...legacyConsumerClaims }, { expiresIn: '-1m' })
+const noExpiryToken = jwt.sign({ ...tokenPayload, ...legacyConsumerClaims }, privateKey, {
+  algorithm: 'RS256',
+  keyid: 'test-key-id'
+})
+const invalidIssuerToken = signToken({
+  ...legacyConsumerClaims,
+  iss: 'https://sts.windows.net/untrusted-tenant/'
+})
+
+const invalidTenantToken = signToken({
+  ...legacyConsumerClaims,
+  tid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+})
 const invalidSignatureToken = jwt.sign(
-  { appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') },
+  { ...tokenPayload, ...legacyConsumerClaims },
   wrongPrivateKey,
   {
     algorithm: 'RS256',
@@ -49,9 +100,8 @@ const invalidSignatureToken = jwt.sign(
     keyid: 'test-key-id'
   }
 )
-
 const invalidSignatureExpiredToken = jwt.sign(
-  { appid: config.get('auth.entities.SINGLE_FRONT_DOOR.entityId') },
+  { ...tokenPayload, ...legacyConsumerClaims },
   wrongPrivateKey,
   {
     algorithm: 'RS256',
@@ -69,16 +119,15 @@ const mixedPayload = {
   query: '{ __schema { queryType { name } } business(sbi: "823456789") { sbi } }'
 }
 
-const unauthorizedError = (message) =>
-  expect.objectContaining({
-    message,
-    extensions: { code: 'UNAUTHORIZED' }
-  })
+const unauthorizedError = (message) => ({
+  message,
+  extensions: { code: 'UNAUTHORIZED' }
+})
 
-const forbiddenError = expect.objectContaining({
+const forbiddenError = {
   message: 'Authorization failed, requester is not an authorised DAL consumer',
   extensions: { code: 'FORBIDDEN' }
-})
+}
 
 // the single audit event published for the request, with its status and error codes
 const publishedAudit = () => {
@@ -106,6 +155,7 @@ describe('GraphQL endpoint authorisation', () => {
 
   beforeEach(() => {
     snsPublishMock.mockClear()
+    getPublicKeyMock.mockReset().mockResolvedValue(publicKey)
   })
 
   afterAll(async () => {
@@ -138,6 +188,43 @@ describe('GraphQL endpoint authorisation', () => {
 
   describe('when auth is enabled', () => {
     useConfig('auth.disabled', false)
+
+    describe.each([false, true])('when the dashboard enabled setting is %s', (dashboardEnabled) => {
+      useConfig('graphqlDashboardEnabled', dashboardEnabled)
+
+      test.each(
+        [new errors.JWKSTimeout(), new Error('Internal signing key retrieval diagnostic')].flatMap(
+          (error) => [
+            ['1.0', authorisedToken, error],
+            ['2.0', authorisedV2Token, error]
+          ]
+        )
+      )(
+        'responds 503 for a v%s token when signing key retrieval fails: %j',
+        async (version, token, error) => {
+          getPublicKeyMock.mockRejectedValue(error)
+
+          const response = await post(validPayload, token)
+
+          expect(getPublicKeyMock).toHaveBeenCalledExactlyOnceWith('test-key-id', version)
+          expect(response.statusCode).toBe(503)
+          expect(response.headers['www-authenticate']).toBeUndefined()
+          expect(JSON.parse(response.payload)).toStrictEqual({
+            errors: [
+              {
+                message: 'Service Unavailable',
+                extensions: { code: 'SERVICE UNAVAILABLE' }
+              }
+            ]
+          })
+          expect(publishedAudit()).toEqual({
+            status: 'failure',
+            errorCodes: ['SERVICE UNAVAILABLE'],
+            ip: '127.0.0.1'
+          })
+        }
+      )
+    })
 
     describe('when the dashboard is disabled', () => {
       useConfig('graphqlDashboardEnabled', false)
@@ -173,6 +260,88 @@ describe('GraphQL endpoint authorisation', () => {
           validPayload,
           invalidSignatureExpiredToken,
           'Invalid access token'
+        ],
+        ['a token without expiry', 'a valid', validPayload, noExpiryToken, 'Invalid access token'],
+        [
+          'a token with an invalid issuer',
+          'a valid',
+          validPayload,
+          invalidIssuerToken,
+          'Invalid access token'
+        ],
+        [
+          'a token with an invalid tenant',
+          'a valid',
+          validPayload,
+          invalidTenantToken,
+          'Invalid access token'
+        ],
+        [
+          'a token with an unsupported version',
+          'a valid',
+          validPayload,
+          signToken({
+            ...legacyConsumerClaims,
+            ver: '3.0'
+          }),
+          'Invalid access token'
+        ],
+        [
+          'a token without an audience',
+          'a valid',
+          validPayload,
+          signToken({
+            ...legacyConsumerClaims,
+            aud: undefined
+          }),
+          'Invalid access token'
+        ],
+        [
+          'a token with an invalid audience',
+          'a valid',
+          validPayload,
+          signToken({
+            ...legacyConsumerClaims,
+            aud: 'api://another-service'
+          }),
+          'Invalid access token'
+        ],
+        [
+          'an expired v2 token',
+          'a valid',
+          validPayload,
+          signV2Token(applicationConsumerClaims, { expiresIn: '-1m' }),
+          'Access token has expired'
+        ],
+        [
+          'a v2 token with a v1 issuer',
+          'a valid',
+          validPayload,
+          signV2Token({
+            ...applicationConsumerClaims,
+            iss: tokenPayload.iss
+          }),
+          'Invalid access token'
+        ],
+        [
+          'a v2 token with an invalid audience',
+          'a valid',
+          validPayload,
+          signV2Token({
+            ...applicationConsumerClaims,
+            aud: '70000000-0000-4000-8000-000000000099'
+          }),
+          'Invalid access token'
+        ],
+        [
+          'a v2 token with an invalid tenant',
+          'a valid',
+          validPayload,
+          signV2Token({
+            ...applicationConsumerClaims,
+            tid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+          }),
+          'Invalid access token'
         ]
       ])(
         'responds 401 to a request with %s and %s payload',
@@ -183,8 +352,50 @@ describe('GraphQL endpoint authorisation', () => {
           expect(response.headers['www-authenticate']).toBe(
             token ? 'Bearer error="invalid_token"' : 'Bearer'
           )
-          expect(JSON.parse(response.payload).data).toBeUndefined()
-          expect(JSON.parse(response.payload).errors).toEqual([unauthorizedError(message)])
+          expect(JSON.parse(response.payload)).toStrictEqual({
+            errors: [unauthorizedError(message)]
+          })
+          expect(publishedAudit()).toEqual({
+            status: 'failure',
+            errorCodes: ['UNAUTHORIZED'],
+            ip: '127.0.0.1'
+          })
+        }
+      )
+
+      test('responds 401 to a request using an unsupported authentication scheme', async () => {
+        const response = await post(validPayload, undefined, {
+          authorization: `Basic ${authorisedToken}`
+        })
+
+        expect(response.statusCode).toBe(401)
+        expect(response.headers['www-authenticate']).toBe('Bearer error="invalid_token"')
+        expect(JSON.parse(response.payload)).toStrictEqual({
+          errors: [unauthorizedError('Invalid access token')]
+        })
+        expect(getPublicKeyMock).not.toHaveBeenCalled()
+        expect(publishedAudit()).toEqual({
+          status: 'failure',
+          errorCodes: ['UNAUTHORIZED'],
+          ip: '127.0.0.1'
+        })
+      })
+
+      test.each([undefined, '', ' ', 123])(
+        'responds 401 to a request with an invalid signing key ID: %j',
+        async (kid) => {
+          const token = signToken(legacyConsumerClaims, {
+            header: { kid }
+          })
+
+          const response = await post(validPayload, token)
+
+          expect(response.statusCode).toBe(401)
+          expect(response.headers['www-authenticate']).toBe('Bearer error="invalid_token"')
+          expect(JSON.parse(response.payload)).toStrictEqual({
+            errors: [unauthorizedError('Invalid access token')]
+          })
+          expect(getPublicKeyMock).not.toHaveBeenCalled()
           expect(publishedAudit()).toEqual({
             status: 'failure',
             errorCodes: ['UNAUTHORIZED'],
@@ -218,8 +429,9 @@ describe('GraphQL endpoint authorisation', () => {
 
           expect(response.statusCode).toBe(403)
           expect(response.headers['www-authenticate']).toBeUndefined()
-          expect(JSON.parse(response.payload).data).toBeUndefined()
-          expect(JSON.parse(response.payload).errors).toEqual([forbiddenError])
+          expect(JSON.parse(response.payload)).toStrictEqual({
+            errors: [forbiddenError]
+          })
           expect(publishedAudit()).toEqual({
             status: 'failure',
             errorCodes: ['FORBIDDEN'],
@@ -233,8 +445,76 @@ describe('GraphQL endpoint authorisation', () => {
 
         expect(response.statusCode).toBe(403)
         expect(response.headers['www-authenticate']).toBeUndefined()
-        expect(JSON.parse(response.payload).data).toBeUndefined()
-        expect(JSON.parse(response.payload).errors).toEqual([forbiddenError])
+        expect(JSON.parse(response.payload)).toStrictEqual({
+          errors: [forbiddenError]
+        })
+        expect(publishedAudit()).toEqual({
+          status: 'failure',
+          errorCodes: ['FORBIDDEN'],
+          ip: '127.0.0.1'
+        })
+      })
+
+      test.each(
+        [
+          ['missing application subject', { ...applicationConsumerClaims, oid: undefined }],
+          [
+            'delegated user subject',
+            {
+              ...applicationConsumerClaims,
+              oid: '50000000-0000-4000-8000-000000000002',
+              scp: 'user_impersonation'
+            }
+          ],
+          [
+            'incorrect application subject with legacy group membership',
+            {
+              ...applicationConsumerClaims,
+              oid: '50000000-0000-4000-8000-000000000002',
+              groups: legacyConsumerClaims.groups
+            }
+          ],
+          [
+            'retained legacy group membership',
+            {
+              ...legacyConsumerClaims,
+              groups: [config.get('auth.entities.GRANTS_UI.adGroupId')]
+            }
+          ],
+          [
+            'delegated scopes and a valid application subject',
+            {
+              ...applicationConsumerClaims,
+              scp: 'user_impersonation'
+            }
+          ],
+          [
+            'an incompatible token type and a valid application subject',
+            {
+              ...applicationConsumerClaims,
+              idtyp: 'user'
+            }
+          ],
+          [
+            'delegated scopes, a valid application subject and legacy group membership',
+            {
+              ...applicationConsumerClaims,
+              scp: 'user_impersonation',
+              groups: legacyConsumerClaims.groups
+            }
+          ]
+        ].flatMap(([description, claims]) => [
+          [`${description} (v1.0)`, signToken(claims)],
+          [`${description} (v2.0)`, signV2Token(claims)]
+        ])
+      )('responds 403 to a token with %s', async (_description, token) => {
+        const response = await post(validPayload, token)
+
+        expect(response.statusCode).toBe(403)
+        expect(response.headers['www-authenticate']).toBeUndefined()
+        expect(JSON.parse(response.payload)).toStrictEqual({
+          errors: [forbiddenError]
+        })
         expect(publishedAudit()).toEqual({
           status: 'failure',
           errorCodes: ['FORBIDDEN'],
@@ -284,8 +564,9 @@ describe('GraphQL endpoint authorisation', () => {
         expect(response.headers['www-authenticate']).toBe(
           token ? 'Bearer error="invalid_token"' : 'Bearer'
         )
-        expect(JSON.parse(response.payload).data).toBeUndefined()
-        expect(JSON.parse(response.payload).errors).toEqual([unauthorizedError(message)])
+        expect(JSON.parse(response.payload)).toStrictEqual({
+          errors: [unauthorizedError(message)]
+        })
       })
 
       test('responds 403 to a query for a real field with a token without DAL access', async () => {
@@ -293,7 +574,9 @@ describe('GraphQL endpoint authorisation', () => {
 
         expect(response.statusCode).toBe(403)
         expect(response.headers['www-authenticate']).toBeUndefined()
-        expect(JSON.parse(response.payload).errors).toEqual([forbiddenError])
+        expect(JSON.parse(response.payload)).toStrictEqual({
+          errors: [forbiddenError]
+        })
       })
 
       test.each([
@@ -313,14 +596,29 @@ describe('GraphQL endpoint authorisation', () => {
       })
     })
 
-    test('responds 200 with the requested data to an authorised request with a valid payload', async () => {
-      const response = await post(typenamePayload, authorisedToken)
+    test.each([
+      ['v1 legacy group', authorisedToken, '1.0'],
+      ['v1 application', authorisedApplicationToken, '1.0'],
+      ['v2 legacy group', authorisedV2Token, '2.0'],
+      ['v2 application', authorisedV2ApplicationToken, '2.0']
+    ])(
+      'responds 200 with the requested data to an authorised %s request',
+      async (_description, token, version) => {
+        const response = await post(typenamePayload, token)
 
-      expect(response.statusCode).toBe(200)
-      expect(response.headers['www-authenticate']).toBeUndefined()
-      expect(JSON.parse(response.payload)).toEqual({ data: { __typename: 'Query' } })
-      expect(publishedAudit()).toEqual({ status: 'success', errorCodes: [], ip: '127.0.0.1' })
-    })
+        expect(getPublicKeyMock).toHaveBeenCalledExactlyOnceWith('test-key-id', version)
+        expect(response.statusCode).toBe(200)
+        expect(response.headers['www-authenticate']).toBeUndefined()
+        expect(JSON.parse(response.payload)).toEqual({
+          data: { __typename: 'Query' }
+        })
+        expect(publishedAudit()).toEqual({
+          status: 'success',
+          errorCodes: [],
+          ip: '127.0.0.1'
+        })
+      }
+    )
 
     test('responds 400 with a graphql error to an authorised request with an invalid payload', async () => {
       const response = await post(invalidPayload, authorisedToken)
