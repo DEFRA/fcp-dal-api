@@ -125,14 +125,34 @@ This will spin up the API and automatically reload when changes are made to the 
 ### KITS API mock
 
 There is a local mock for the KITS API (the source of all the DAL's data).
-It can be started by running:
+It can be started, at the version pinned in [compose.yml](compose.yml), by running:
 
 ```bash
-docker run -p 3100:3100 defradigital/fcp-dal-upstream-services-mock
+docker compose up -d upstream-mock
 ```
 
 The code for the Mock can be found [here](https://github.com/DEFRA/fcp-dal-upstream-services-mock).
 The `fixtures` folder is probably the most interesting, as this contains all the mock's raw data.
+
+#### Updating the mock version
+
+The mock image is pinned to a release tag (e.g. `defradigital/fcp-dal-upstream-services-mock:0.18.0`), so local runs
+and the CI acceptance tests always use a known version and a new mock release can't break unrelated PRs. The tag appears
+in [compose.yml](compose.yml) and
+[test/acceptance/cdp-kits-emulation.yml](test/acceptance/cdp-kits-emulation.yml), which must stay on the same version.
+
+- **Routine updates:** [Dependabot](#dependabot) checks for new mock releases every weekday and opens a
+  `#patch build(deps)` PR bumping the tag. Review the mock's changes since the current version in
+  [its releases](https://github.com/DEFRA/fcp-dal-upstream-services-mock/releases), and fix any acceptance test
+  failures in that PR.
+- **A DAL change that needs a new mock:** release the mock first, then bump the tag in both files as part of your DAL
+  PR, rather than waiting for Dependabot.
+
+To check the DAL against a mock version before bumping the tag, change the tag locally and run the acceptance tests:
+
+```bash
+npm run test:acceptance:docker
+```
 
 ### Testing
 
@@ -529,10 +549,17 @@ the [CDP hotfix builds guide](https://portal.cdp-int.defra.cloud/documentation/h
 > force-pushing can orphan the tag and fail the next run with `422 Reference already exists`. Hotfix builds are for
 > emergencies; consider a feature flag first.
 
-### Dependabot - TODO!
+### Dependabot
 
-Decide whether to enable Depend-a-bot by renaming the [.github/example.dependabot.yml](.github/example.dependabot.yml)
-file to `.github/dependabot.yml` 🤷
+[Dependabot](.github/dependabot.yml) opens version update PRs for:
+
+- **npm packages:** weekly, with related packages grouped into shared PRs
+- **GitHub Actions:** weekly
+- **Docker Compose images:** daily (weekdays), mainly to keep the pinned upstream services mock current (see
+  [Updating the mock version](#updating-the-mock-version)). MongoDB major-version bumps are ignored, as those should be
+  a deliberate upgrade.
+
+Commit messages are prefixed with `#patch`, so merging a Dependabot PR produces a patch release.
 
 ## Docker
 

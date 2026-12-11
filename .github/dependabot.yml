@@ -70,3 +70,31 @@ updates:
       interval: weekly
       time: '10:30'
       timezone: 'Europe/London'
+
+  # Update Docker Compose images (e.g. the pinned upstream services mock)
+  - package-ecosystem: docker-compose
+    # test/acceptance holds compose overrides that also run the upstream mock
+    directories:
+      - /
+      - /test/acceptance
+
+    # Bump the mock in every compose file in one PR, so the versions stay in step
+    groups:
+      upstream-mock:
+        patterns:
+          - 'defradigital/fcp-dal-upstream-services-mock'
+
+    # See the npm entry above
+    commit-message:
+      prefix: '#patch build(deps)'
+
+    # MongoDB major upgrades should be a deliberate choice, not a bot PR
+    ignore:
+      - dependency-name: 'mongo'
+        update-types: ['version-update:semver-major']
+
+    # Mock releases are frequent, so check daily (weekdays), local time
+    schedule:
+      interval: daily
+      time: '10:30'
+      timezone: 'Europe/London'
