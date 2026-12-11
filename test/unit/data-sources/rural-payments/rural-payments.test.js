@@ -1,9 +1,14 @@
 import { RESTDataSource } from '@apollo/datasource-rest'
 import StatusCodes from 'http-status-codes'
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  externalHealthCheckUpstreamAuth,
+  upstreamAuth
+} from '../../../../app/auth/upstream-auth.js'
 import { RuralPayments } from '../../../../app/data-sources/rural-payments/RuralPayments.js'
 import { HttpError } from '../../../../app/errors/graphql.js'
 import { RURALPAYMENTS_API_REQUEST_001 } from '../../../../app/logger/codes.js'
+import { withUpstreamAuth } from '../../../test-helpers/rural-payments.js'
 
 const logger = {
   error: vi.fn(),
@@ -14,13 +19,13 @@ const logger = {
 
 const datasourceOptions = [
   { logger },
-  {
+  withUpstreamAuth({
     request: {
       headers: {
         email: 'test@test.test'
       }
     }
-  }
+  })
 ]
 
 describe('RuralPayments', () => {
@@ -82,7 +87,7 @@ describe('RuralPayments', () => {
     test('resolves to internal when an email header is present', () => {
       const rp = new RuralPayments(
         { logger },
-        { request: { headers: { email: 'test@test.test' } } }
+        withUpstreamAuth({ request: { headers: { email: 'test@test.test' } } })
       )
 
       expect(rp.gatewayType).toBe('rural-payments-internal')
@@ -92,7 +97,9 @@ describe('RuralPayments', () => {
     test('resolves to client-service-account when only a service-account header is present', () => {
       const rp = new RuralPayments(
         { logger },
-        { request: { headers: { 'service-account': 'dal-service-account@example.com' } } }
+        withUpstreamAuth({
+          request: { headers: { 'service-account': 'dal-service-account@example.com' } }
+        })
       )
 
       expect(rp.gatewayType).toBe('rural-payments-client-service-account')
@@ -102,23 +109,22 @@ describe('RuralPayments', () => {
     test('resolves to external when only an x-forwarded-authorization header is present', () => {
       const rp = new RuralPayments(
         { logger },
-        { request: { headers: { 'x-forwarded-authorization': 'token123' } } }
+        withUpstreamAuth({ request: { headers: { 'x-forwarded-authorization': 'token123' } } })
       )
 
       expect(rp.gatewayType).toBe('rural-payments-external')
       expect(rp.isExternalRoute()).toBe(true)
     })
 
-    test('resolves to dal-service-account when both x-forwarded-authorization and service-account headers are present', () => {
+    test('resolves to dal-service-account when upstreamAuth uses the DAL service account, whatever the request headers', () => {
       const rp = new RuralPayments(
         { logger },
         {
-          request: {
-            headers: {
-              'x-forwarded-authorization': 'token123',
-              'service-account': 'dal-service-account@example.com'
-            }
-          }
+          request: { headers: { 'x-forwarded-authorization': 'token123' } },
+          upstreamAuth: upstreamAuth(
+            { externalAuthHeader: 'token123' },
+            { useDalServiceAccount: true }
+          )
         }
       )
 
@@ -126,50 +132,70 @@ describe('RuralPayments', () => {
       expect(rp.isExternalRoute()).toBe(false)
     })
 
-    test('email wins over x-forwarded-authorization when both are present', () => {
-      // Both should never be present, but it would be a breaking change to throw here (an error log
-      // statement has been added when this happens so that we can get alerted and deal with this)
-      const rp = new RuralPayments(
-        { logger },
-        {
-          request: {
-            headers: {
-              email: 'test@test.test',
-              'x-forwarded-authorization': 'token123'
-            }
-          }
-        }
-      )
-
-      expect(rp.gatewayType).toBe('rural-payments-internal')
-      expect(rp.isExternalRoute()).toBe(false)
-    })
-
-    test('throws when both email and service-account headers are present', () => {
-      expect(
-        () =>
-          new RuralPayments(
-            { logger },
-            {
-              request: {
-                headers: {
-                  email: 'test@test.test',
-                  'service-account': 'dal-service-account@example.com'
-                }
-              }
-            }
-          )
-      ).toThrow('Cannot supply both email and service-account headers')
-    })
-
     test('does not throw when none of email, x-forwarded-authorization or service-account headers are present', () => {
       // Constructing the datasource must not require a routing header - a request that never
       // calls upstream (e.g. a pure introspection query) has no need for one. See willSendRequest
       // below for the deferred throw that applies once an actual upstream call is attempted.
-      const rp = new RuralPayments({ logger }, { request: { headers: {} } })
+      const rp = new RuralPayments({ logger }, withUpstreamAuth({ request: { headers: {} } }))
 
       expect(rp.gatewayType).toBe('rural-payments-no-auth')
       expect(rp.isExternalRoute()).toBe(false)
+    })
+  })
+
+  describe('auth header combinations (behaviour baseline)', () => {
+    // Pins down the end-to-end routing + upstream credentials for each end-user header. Multiple
+    // headers are rejected by endUserAuthContext; the DAL service account is selected explicitly
+    // through upstreamAuth (see graphql/context.js), never by headers.
+    const email = 'user@example.com'
+    const serviceAccount = 'dal-service-account@example.com'
+    const token = 'the-defra-id-token'
+    const crn = 'test-crn'
+
+    test.each([
+      {
+        name: 'email',
+        headers: { email },
+        gatewayType: 'rural-payments-internal',
+        external: false,
+        upstreamHeaders: { email }
+      },
+      {
+        name: 'service-account',
+        headers: { 'service-account': serviceAccount },
+        gatewayType: 'rural-payments-client-service-account',
+        external: false,
+        upstreamHeaders: { email: serviceAccount }
+      },
+      {
+        name: 'x-forwarded-authorization',
+        headers: { 'x-forwarded-authorization': token },
+        gatewayType: 'rural-payments-external',
+        external: true,
+        upstreamHeaders: { Authorization: token, crn }
+      }
+    ])('$name -> $gatewayType', async ({ headers, gatewayType, external, upstreamHeaders }) => {
+      const rp = new RuralPayments(
+        { logger },
+        withUpstreamAuth({ request: { headers }, defraIdContext: { crn: () => crn } })
+      )
+      const request = { headers: {} }
+
+      await rp.willSendRequest('test-path', request)
+
+      expect(rp.gatewayType).toBe(gatewayType)
+      expect(rp.isExternalRoute()).toBe(external)
+      expect(request.headers).toEqual(upstreamHeaders)
+    })
+
+    test('no auth headers -> rural-payments-no-auth, upstream call rejected', async () => {
+      const rp = new RuralPayments({ logger }, withUpstreamAuth({ request: { headers: {} } }))
+
+      expect(rp.gatewayType).toBe('rural-payments-no-auth')
+      expect(rp.isExternalRoute()).toBe(false)
+      await expect(rp.willSendRequest('test-path', { headers: {} })).rejects.toBeInstanceOf(
+        HttpError
+      )
     })
   })
 
@@ -191,13 +217,13 @@ describe('RuralPayments', () => {
     test('adds service-account header from request headers for client service account requests', async () => {
       const rp = new RuralPayments(
         { logger },
-        {
+        withUpstreamAuth({
           request: {
             headers: {
               'service-account': 'robot-account.some-client-service@example.com'
             }
           }
-        }
+        })
       )
       const request = { headers: {} }
       const path = 'test-path'
@@ -215,14 +241,14 @@ describe('RuralPayments', () => {
       const token = 'the-defra-id-token'
       const rp = new RuralPayments(
         { logger },
-        {
+        withUpstreamAuth({
           request: {
             headers: {
               'x-forwarded-authorization': token
             }
           },
           defraIdContext: { crn: () => 'test-crn' }
-        }
+        })
       )
       const request = { headers: {} }
       const path = 'test-path'
@@ -239,16 +265,15 @@ describe('RuralPayments', () => {
       })
     })
 
-    test('adds email header from the service-account value for dal-service-account requests', async () => {
+    test('adds the DAL service account email header for dal-service-account requests', async () => {
       const rp = new RuralPayments(
         { logger },
         {
-          request: {
-            headers: {
-              'x-forwarded-authorization': 'token123',
-              'service-account': 'dal-service-account@example.com'
-            }
-          }
+          request: { headers: { 'x-forwarded-authorization': 'token123' } },
+          upstreamAuth: upstreamAuth(
+            { externalAuthHeader: 'token123' },
+            { useDalServiceAccount: true }
+          )
         }
       )
       const request = { headers: {} }
@@ -256,24 +281,18 @@ describe('RuralPayments', () => {
 
       await rp.willSendRequest(path, request)
 
-      expect(request.headers).toEqual({ email: 'dal-service-account@example.com' })
+      // KITS_DAL_SERVICE_ACCOUNT_EMAIL in .env.test
+      expect(request.headers).toEqual({ email: 'service-account@example.com' })
       expect(logger.debug).toHaveBeenCalledWith('#datasource - Rural payments - request', {
         request: { ...request, url: 'https://rp_kits_gateway_internal_url/test-path' },
         code: RURALPAYMENTS_API_REQUEST_001
       })
     })
 
-    test('does not throw and sends the request unauthenticated when the healthcheck header is present', async () => {
+    test('does not throw and sends the request unauthenticated for the external health check', async () => {
       const rp = new RuralPayments(
         { logger },
-        {
-          request: {
-            headers: {
-              healthcheck: true,
-              'service-account': 'dal-service-account@example.com'
-            }
-          }
-        }
+        { request: { headers: {} }, upstreamAuth: externalHealthCheckUpstreamAuth() }
       )
       const request = { headers: {} }
       const path = 'test-path'
@@ -283,7 +302,7 @@ describe('RuralPayments', () => {
     })
 
     test('throws when an upstream call is attempted with none of email, x-forwarded-authorization or service-account headers present', async () => {
-      const rp = new RuralPayments({ logger }, { request: { headers: {} } })
+      const rp = new RuralPayments({ logger }, withUpstreamAuth({ request: { headers: {} } }))
       const request = { headers: {} }
       const path = 'test-path'
 
@@ -351,7 +370,7 @@ describe('RuralPayments', () => {
     test('logs the external gatewayType', async () => {
       const rp = new RuralPayments(
         { logger },
-        { request: { headers: { 'x-forwarded-authorization': 'token123' } } }
+        withUpstreamAuth({ request: { headers: { 'x-forwarded-authorization': 'token123' } } })
       )
       const mockFn = vi.fn().mockResolvedValue({
         response: { status: 200, headers: new Headers(), body: {} },
@@ -370,12 +389,11 @@ describe('RuralPayments', () => {
       const rp = new RuralPayments(
         { logger },
         {
-          request: {
-            headers: {
-              'x-forwarded-authorization': 'token123',
-              'service-account': 'dal-service-account@example.com'
-            }
-          }
+          request: { headers: { 'x-forwarded-authorization': 'token123' } },
+          upstreamAuth: upstreamAuth(
+            { externalAuthHeader: 'token123' },
+            { useDalServiceAccount: true }
+          )
         }
       )
       const mockFn = vi.fn().mockResolvedValue({

@@ -34,17 +34,19 @@ describe('Rural payments health check', () => {
     expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledWith(
       { logger: mockLogger.logger },
       {
-        request: {
-          headers: {
-            'service-account': config.get('kits.dalServiceAccountEmail')
-          }
+        request: { headers: {} },
+        upstreamAuth: {
+          gatewayRoute: 'internal',
+          authType: 'client-service-account',
+          email: config.get('kits.dalServiceAccountEmail')
         }
       }
     )
     expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledWith(
       { logger: mockLogger.logger },
       {
-        request: { headers: { healthcheck: true, 'x-forwarded-authorization': 'healthcheck' } }
+        request: { headers: {} },
+        upstreamAuth: { gatewayRoute: 'external', authType: 'external', healthcheck: true }
       }
     )
     expect(mockLogger.logger.info).toHaveBeenCalledWith(

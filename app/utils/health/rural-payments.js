@@ -1,8 +1,9 @@
 import { StatusCodes } from 'http-status-codes'
+import { externalHealthCheckUpstreamAuth, upstreamAuth } from '../../auth/upstream-auth.js'
 import { config } from '../../config.js'
+import { RuralPaymentsReferenceData } from '../../data-sources/rural-payments/RuralPaymentsReferenceData.js'
 import { RURALPAYMENTS_API_ERROR_001 } from '../../logger/codes.js'
 import { logger } from '../../logger/logger.js'
-import { RuralPaymentsReferenceData } from '../../data-sources/rural-payments/RuralPaymentsReferenceData.js'
 
 const runRuralPaymentsCheck = async (type) => {
   try {
@@ -12,18 +13,15 @@ const runRuralPaymentsCheck = async (type) => {
     // of the health check is to verify that the upstream is available and serving responses.   A
     // forbidden response is still a response, so the goal of the health check is either an HTTP 200
     // or HTTP 403 (both will pass, but will be logged differently for visibility).  For the
-    // external route, dummy auth credentials must be supplied (as this header is needed to drive
-    // the request to the external gateway), the additional healthcheck header instructs the
-    // datasource to omit the auth credentials, guaranteeing that the request will fail with a 403
-    const headers =
-      type === 'external'
-        ? { healthcheck: true, 'x-forwarded-authorization': 'healthcheck' }
-        : { 'service-account': config.get('kits.dalServiceAccountEmail') }
-
+    // external route, no credentials are sent, guaranteeing that the request will fail with a 403
     const ruralPaymentsReferenceData = new RuralPaymentsReferenceData(
       { logger },
       {
-        request: { headers }
+        request: { headers: {} },
+        upstreamAuth:
+          type === 'external'
+            ? externalHealthCheckUpstreamAuth()
+            : upstreamAuth({ serviceAccount: config.get('kits.dalServiceAccountEmail') })
       }
     )
     await ruralPaymentsReferenceData.getReferenceData('legalstatus')
