@@ -348,7 +348,6 @@ export function authDirectiveTransformer(schema) {
           logger.info(
             `@auth directive not found for root field ${typeName}.${fieldName}, access denied`
           )
-          throw new Error('test')
         }
         return fieldConfig
       }
