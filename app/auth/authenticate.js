@@ -251,7 +251,6 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     }
   } catch (error) {
     const errorDetails = getAuthenticationErrorDetails(error)
-    const tokenExpired = !signingKeyRetrievalFailed && error instanceof errors.JWTExpired
 
     if (signingKeyRetrievalFailed) {
       logger.error('#DAL - request authentication - Error retrieving signing key', {
@@ -263,6 +262,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       return authenticationFailure(signingKeyRetrievalFailedReason)
     }
 
+    const tokenExpired = error instanceof errors.JWTExpired
     if (tokenExpired) {
       logger.warn('#DAL - request authentication - token expired', {
         error: errorDetails,
