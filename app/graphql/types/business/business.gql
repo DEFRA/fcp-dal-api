@@ -71,7 +71,7 @@ type BusinessInfo {
   Telephone numbers of the business.
   """
   phone: Phone
-    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI, LAND_APP_TECH_SPIKES])
+    @auth(consumers: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI, LAND_APP_TECH_SPIKES])
 
   """
   Correspondence telephone numbers of the business.
@@ -293,5 +293,5 @@ type Business {
   NOTE: DAL does not enforce these permissions - the upstream systems do.
   """
   permittedFunctions(functions: [String!]!): [PermittedFunction!]
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 }

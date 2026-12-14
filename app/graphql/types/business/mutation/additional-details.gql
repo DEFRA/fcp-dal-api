@@ -3,41 +3,41 @@ extend type Mutation {
   Used to update the business legal status.
   """
   updateBusinessLegalStatus(input: UpdateBusinessLegalStatusInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Used to update the date the business started farming.
   """
   updateBusinessDateStartedFarming(
     input: UpdateBusinessDateStartedFarmingInput!
-  ): UpdateBusinessResponse @auth(requires: [SINGLE_FRONT_DOOR])
+  ): UpdateBusinessResponse @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Used to update the date the business type.
   """
   updateBusinessType(input: UpdateBusinessTypeInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Used to update the date the business companies house number and/or charities commission number.
   """
   updateBusinessRegistrationNumbers(
     input: UpdateBusinessRegistrationNumbersInput!
-  ): UpdateBusinessResponse @auth(requires: [SINGLE_FRONT_DOOR])
+  ): UpdateBusinessResponse @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Update the business lock status.
   """
   # eslint-disable-next-line @graphql-eslint/input-name
   updateBusinessLock(input: UpdateBusinessLockUnlockInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Update the business unlock status.
   """
   # eslint-disable-next-line @graphql-eslint/input-name
   updateBusinessUnlock(input: UpdateBusinessLockUnlockInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 
   """
   Deactivate a locked business.
@@ -47,7 +47,7 @@ extend type Mutation {
   The business must be locked.
   """
   updateBusinessDeactivate(input: UpdateBusinessDeactivateInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
+    @auth(consumers: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
 
   """
   Reactivate a deactivated business.
@@ -57,7 +57,7 @@ extend type Mutation {
   The business must be locked and deactivated.
   """
   updateBusinessReactivate(input: UpdateBusinessReactivateInput!): UpdateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
+    @auth(consumers: [SINGLE_FRONT_DOOR], userType: [INTERNAL])
 }
 
 input UpdateBusinessLegalStatusInput {

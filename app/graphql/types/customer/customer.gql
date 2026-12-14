@@ -136,7 +136,7 @@ type Customer {
   Security questions (memorable words) of the customer.
   """
   authenticationQuestions: CustomerAuthenticationQuestions
-    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR])
+    @auth(consumers: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR])
 
   """
   Businesses associated with the customer.

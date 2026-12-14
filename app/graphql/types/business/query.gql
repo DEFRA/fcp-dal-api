@@ -4,7 +4,7 @@ extend type Query {
   """
   business(sbi: ID! @validateVariable(pattern: "^[1-9][0-9]{8}$")): Business
     @auth(
-      requires: [
+      consumers: [
         CONSOLIDATED_VIEW
         SINGLE_FRONT_DOOR
         GRANTS_UI
@@ -21,5 +21,5 @@ extend type Query {
     searchType: BusinessSearchFieldType!
     pagination: Pagination
   ): BusinessSearchResponse
-    @auth(requires: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
+    @auth(consumers: [CONSOLIDATED_VIEW, SINGLE_FRONT_DOOR, GRANTS_UI], userType: [INTERNAL])
 }

@@ -7,5 +7,5 @@ extend type Query {
   This field should show in `dev` and `perf-test` with a deprecation warning,
   and be hidden in other environments.
   """
-  wipExample: Boolean @wip
+  wipExample: Boolean @wip @auth(consumers: [ALL_CONSUMERS])
 }

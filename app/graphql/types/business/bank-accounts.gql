@@ -2,7 +2,7 @@ extend type Business {
   """
   Existing bank accounts held for the business.
   """
-  bankAccounts: [BusinessBankAccount!] @auth(requires: [SINGLE_FRONT_DOOR, GRANTS_UI])
+  bankAccounts: [BusinessBankAccount!] @auth(consumers: [SINGLE_FRONT_DOOR, GRANTS_UI])
 }
 
 """

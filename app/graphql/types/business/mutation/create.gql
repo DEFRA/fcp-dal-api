@@ -1,6 +1,6 @@
 extend type Mutation {
   createBusiness(input: CreateBusinessInput!): CreateBusinessResponse
-    @auth(requires: [SINGLE_FRONT_DOOR])
+    @auth(consumers: [SINGLE_FRONT_DOOR])
 }
 
 input CreateBusinessInput {
