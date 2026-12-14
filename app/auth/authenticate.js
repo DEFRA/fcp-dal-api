@@ -303,16 +303,15 @@ export function checkUserAccess(authContext, allowedAccess) {
  *
  * @throws {Unauthorized} always
  */
-export function denyUnguardedField() {
+function denyUnguardedField() {
   throw new Unauthorized(schemaAccessDeniedMessage)
 }
 
 /**
- * Transforms the GraphQL schema description to enforce the `@auth` directive behaviour on types
- * and fields.
+ * Transforms the GraphQL schema description to enforce the `@auth` directive behaviour on fields.
  *
  * Access is denied by default: a root field (on `Query`, `Mutation` or `Subscription`) without an
- * `@auth` directive, on either the field or its type, is not available to any caller (ADMIN
+ * `@auth` directive is not available to any caller (ADMIN
  * included). All other fields can only be reached through a root field, so are protected by the
  * `@auth` of at least one of their parents, as well as any `@auth` of their own.
  * Use `@auth(consumers: [ALL_CONSUMERS])` to make a field available to any authorised DAL consumer.
@@ -321,7 +320,6 @@ export function denyUnguardedField() {
  * @returns the compiled/codified/runnable equivalent of the behaviour described in the schema
  */
 export function authDirectiveTransformer(schema) {
-  const typeDirectiveArgumentMaps = {}
   const directiveName = 'auth'
   const rootTypeNames = new Set(
     [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
@@ -329,23 +327,15 @@ export function authDirectiveTransformer(schema) {
       .map(({ name }) => name)
   )
   return mapSchema(schema, {
-    [MapperKind.TYPE](type) {
-      const authDirective = getDirective(schema, type, directiveName)?.[0]
-      if (authDirective) {
-        typeDirectiveArgumentMaps[type.name] = authDirective
-      }
-      return undefined
-    },
     [MapperKind.OBJECT_FIELD](fieldConfig, fieldName, typeName) {
-      const authDirective =
-        getDirective(schema, fieldConfig, directiveName)?.[0] ?? typeDirectiveArgumentMaps[typeName]
+      const authDirective = getDirective(schema, fieldConfig, directiveName)?.[0]
 
       const { resolve = defaultFieldResolver } = fieldConfig
 
       if (!authDirective) {
         if (rootTypeNames.has(typeName)) {
           fieldConfig.resolve = denyUnguardedField
-          logger.info(
+          logger.warn(
             `@auth directive not found for root field ${typeName}.${fieldName}, access denied`
           )
         }

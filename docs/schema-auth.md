@@ -7,13 +7,10 @@ once a caller is identified, which parts of the GraphQL schema is it actually al
 ## The `@auth` directive
 
 ```graphql
-directive @auth(
-  consumers: [DalConsumer!]!
-  userType: [UserAccessType!]
-) on OBJECT | FIELD_DEFINITION
+directive @auth(consumers: [DalConsumer!]!, userType: [UserAccessType!]) on FIELD_DEFINITION
 ```
 
-`@auth` is applied to fields and types throughout the schema, e.g.:
+`@auth` is applied to fields throughout the schema, e.g.:
 
 ```graphql
 business(sbi: ID!): Business @auth(consumers: [SINGLE_FRONT_DOOR, CONSOLIDATED_VIEW])
@@ -56,7 +53,7 @@ directive is not available to **any** caller, `ADMIN` included. The field resolv
 an `UNAUTHORIZED` error.
 
 Every other field can only be reached through a top-level field, so a nested field without its own
-`@auth` (or one inherited from its type) is protected by the `@auth` of its parent. Nothing in the
+`@auth` is protected by the `@auth` of its parent. Nothing in the
 schema is open just because an `@auth` directive was left off.
 
 A schema test (`test/graphql/schema.test.js` - `'ensures all top-level fields have @auth
@@ -83,20 +80,6 @@ app-reg/group does **not** bypass the `userType` check - it restricts the type o
 calling system, so an `ADMIN` caller must still carry the matching header.
 A service account carries neither header, so it never satisfies an `INTERNAL` or `EXTERNAL`
 restriction.
-
-### Cascading from `OBJECT` to fields
-
-`@auth` can be applied to a whole `type`, in which case it is inherited by every field on that type
-that does not carry its own `@auth`:
-
-```graphql
-type Business @auth(consumers: [SINGLE_FRONT_DOOR]) {
-  sbi: ID!
-  info: BusinessInfo # inherits @auth(consumers: [SINGLE_FRONT_DOOR])
-}
-```
-
-A field-level `@auth` always overrides the type-level one for that field.
 
 ### Service account access
 

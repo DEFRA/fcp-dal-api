@@ -689,7 +689,7 @@ describe('authenticate', () => {
       crn: ID! @auth(consumers: [TEST])
     }
 
-    enum AuthRole {
+    enum DalConsumer {
       ALL_CONSUMERS
       TEST
       ADMIN
@@ -702,7 +702,7 @@ describe('authenticate', () => {
       ALL
     }
 
-    directive @auth(consumers: [AuthRole!]! = [TEST], userType: [UserAccessType!]) on OBJECT | FIELD_DEFINITION
+    directive @auth(consumers: [DalConsumer!]! = [TEST], userType: [UserAccessType!]) on FIELD_DEFINITION
   `)
 
     const originalConfig = { ...config }
@@ -1002,6 +1002,156 @@ describe('authenticate', () => {
           authContext: { serviceAccount: 'service-account@example.com' }
         })
         expect(result.errors?.[0].message).toMatch(/not available to this user type/)
+      })
+    })
+
+    describe('directive placement', () => {
+      const directiveDefinitions = `
+        enum DalConsumer {
+          ALL_CONSUMERS
+          TEST
+          ADMIN
+          SINGLE_FRONT_DOOR
+        }
+
+        enum UserAccessType {
+          INTERNAL
+          EXTERNAL
+          ALL
+        }
+
+        directive @auth(consumers: [DalConsumer!]!, userType: [UserAccessType!]) on FIELD_DEFINITION
+      `
+      const deniedMessage =
+        'Authorization failed, requester is not able to access this part of the schema'
+
+      const asConsumer = (authName) => ({ auth: { authName }, authContext: {} })
+
+      const run = (typeDefs, source, rootValue, contextValue) =>
+        graphql({
+          schema: authDirectiveTransformer(buildSchema(`${typeDefs}\n${directiveDefinitions}`)),
+          source,
+          rootValue,
+          contextValue
+        })
+
+      describe('directive on a nested field but not the root field', () => {
+        const typeDefs = `
+          type Query {
+            unguardedParent: Parent
+          }
+
+          type Parent {
+            guarded: String @auth(consumers: [SINGLE_FRONT_DOOR])
+            open: String @auth(consumers: [ALL_CONSUMERS])
+          }
+        `
+        const rootValue = { unguardedParent: { guarded: 'a', open: 'b' } }
+
+        it.each(['SINGLE_FRONT_DOOR', 'ADMIN'])(
+          'denies %s the nested fields when the root field has no @auth',
+          async (authName) => {
+            const result = await run(
+              typeDefs,
+              '{ unguardedParent { guarded open } }',
+              rootValue,
+              asConsumer(authName)
+            )
+
+            expect(result.data.unguardedParent).toBeNull()
+            expect(result.errors).toEqual([
+              expect.objectContaining({ message: deniedMessage, path: ['unguardedParent'] })
+            ])
+          }
+        )
+
+        it('logs the missing root field directive', async () => {
+          warn.mockClear()
+          await run(
+            typeDefs,
+            '{ unguardedParent { guarded } }',
+            rootValue,
+            asConsumer('SINGLE_FRONT_DOOR')
+          )
+
+          expect(warn).toHaveBeenCalledWith(
+            '@auth directive not found for root field Query.unguardedParent, access denied'
+          )
+        })
+      })
+
+      describe('ALL_CONSUMERS combined with a more restrictive directive', () => {
+        const typeDefs = `
+          type Query {
+            openParent: Parent @auth(consumers: [ALL_CONSUMERS])
+            restrictedParent: Child @auth(consumers: [SINGLE_FRONT_DOOR])
+          }
+
+          type Parent {
+            restricted: String @auth(consumers: [SINGLE_FRONT_DOOR])
+            unrestricted: String
+          }
+
+          type Child {
+            open: String @auth(consumers: [ALL_CONSUMERS])
+          }
+        `
+        const rootValue = {
+          openParent: { restricted: 'a', unrestricted: 'b' },
+          restrictedParent: { open: 'c' }
+        }
+
+        it('allows a consumer permitted by the restrictive child under an ALL_CONSUMERS parent', async () => {
+          const result = await run(
+            typeDefs,
+            '{ openParent { restricted unrestricted } }',
+            rootValue,
+            asConsumer('SINGLE_FRONT_DOOR')
+          )
+
+          expect(result.errors).toBeUndefined()
+          expect(result.data.openParent).toEqual({ restricted: 'a', unrestricted: 'b' })
+        })
+
+        it('denies a consumer not permitted by the restrictive child under an ALL_CONSUMERS parent', async () => {
+          const result = await run(
+            typeDefs,
+            '{ openParent { restricted unrestricted } }',
+            rootValue,
+            asConsumer('TEST')
+          )
+
+          expect(result.data.openParent).toEqual({ restricted: null, unrestricted: 'b' })
+          expect(result.errors).toEqual([
+            expect.objectContaining({ message: deniedMessage, path: ['openParent', 'restricted'] })
+          ])
+        })
+
+        it('allows a consumer permitted by the restrictive parent to an ALL_CONSUMERS child', async () => {
+          const result = await run(
+            typeDefs,
+            '{ restrictedParent { open } }',
+            rootValue,
+            asConsumer('SINGLE_FRONT_DOOR')
+          )
+
+          expect(result.errors).toBeUndefined()
+          expect(result.data.restrictedParent).toEqual({ open: 'c' })
+        })
+
+        it('does not widen a restrictive parent with an ALL_CONSUMERS child', async () => {
+          const result = await run(
+            typeDefs,
+            '{ restrictedParent { open } }',
+            rootValue,
+            asConsumer('TEST')
+          )
+
+          expect(result.data.restrictedParent).toBeNull()
+          expect(result.errors).toEqual([
+            expect.objectContaining({ message: deniedMessage, path: ['restrictedParent'] })
+          ])
+        })
       })
     })
   })
