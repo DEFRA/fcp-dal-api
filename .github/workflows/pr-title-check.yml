@@ -5,6 +5,10 @@ on:
     branches:
       - main
     types: [opened, edited, synchronize, reopened]
+  # The required checks must also report on the merge queue. There the title is
+  # checked again, as it may have been edited since the PR was queued.
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -12,9 +16,10 @@ permissions:
 
 # Only one run per PR at a time. A new push cancels the run in progress, so the
 # result always reflects the latest commits, and two runs can't both miss the
-# existing comment and post a duplicate.
+# existing comment and post a duplicate. Merge queue runs have no PR number, so
+# group them by their temporary branch, which is unique to each queue entry.
 concurrency:
-  group: pr-title-check-${{ github.event.pull_request.number }}
+  group: pr-title-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,14 +28,49 @@ jobs:
     name: PR title has version bump token
     runs-on: ubuntu-latest
     steps:
+      # On the merge queue there is no PR in the event, so find it from the queue
+      # branch name (gh-readonly-queue/<base>/pr-<number>-<sha>) and look it up.
+      - name: Get the PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          # Passed via env, not interpolated into the script, as the title is user input
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == 'merge_group' ]]; then
+            if [[ ! "$HEAD_REF" =~ /pr-([0-9]+)-[0-9a-f]+$ ]]; then
+              echo "::error::Can't find the PR number in the merge queue branch '${HEAD_REF}'."
+              exit 1
+            fi
+            PR_NUMBER="${BASH_REMATCH[1]}"
+            pr="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")"
+            PR_TITLE="$(jq -r .title <<<"$pr")"
+            PR_AUTHOR="$(jq -r .user.login <<<"$pr")"
+          fi
+
+          {
+            echo "number=${PR_NUMBER}"
+            echo "author=${PR_AUTHOR}"
+            echo "title<<EOF"
+            echo "$PR_TITLE"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Check the PR title for a version bump token
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
           # Passed via env, not interpolated into the script, as the title is user input
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
         run: |
           set -euo pipefail
 
@@ -83,20 +123,22 @@ jobs:
       # PRs from forks get a read-only token, so commenting fails there. Don't let
       # that fail the check; the result is still in the job summary.
       - name: Find existing comment
+        if: github.event_name == 'pull_request'
         id: find
         continue-on-error: true
         uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
         with:
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ steps.pr.outputs.number }}
           comment-author: 'github-actions[bot]'
           body-includes: '<!-- version-bump-check -->'
 
       - name: Create or update comment
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
           token: ${{ github.token }}
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ steps.pr.outputs.number }}
           comment-id: ${{ steps.find.outputs.comment-id }}
           edit-mode: replace
           body: ${{ steps.check.outputs.body }}
@@ -112,12 +154,47 @@ jobs:
     name: PR title has Jira ticket
     runs-on: ubuntu-latest
     steps:
+      # On the merge queue there is no PR in the event, so find it from the queue
+      # branch name (gh-readonly-queue/<base>/pr-<number>-<sha>) and look it up.
+      - name: Get the PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          # Passed via env, not interpolated into the script, as the title is user input
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == 'merge_group' ]]; then
+            if [[ ! "$HEAD_REF" =~ /pr-([0-9]+)-[0-9a-f]+$ ]]; then
+              echo "::error::Can't find the PR number in the merge queue branch '${HEAD_REF}'."
+              exit 1
+            fi
+            PR_NUMBER="${BASH_REMATCH[1]}"
+            pr="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")"
+            PR_TITLE="$(jq -r .title <<<"$pr")"
+            PR_AUTHOR="$(jq -r .user.login <<<"$pr")"
+          fi
+
+          {
+            echo "number=${PR_NUMBER}"
+            echo "author=${PR_AUTHOR}"
+            echo "title<<EOF"
+            echo "$PR_TITLE"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Check the PR title for a Jira ticket or opt-out
         id: check
         env:
           # Passed via env, not interpolated into the script, as they are user input
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+          PR_AUTHOR: ${{ steps.pr.outputs.author }}
         run: |
           set -euo pipefail
 
@@ -159,20 +236,22 @@ jobs:
 
       # As above: don't fail the check if commenting isn't allowed (fork PRs).
       - name: Find existing comment
+        if: github.event_name == 'pull_request'
         id: find
         continue-on-error: true
         uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
         with:
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ steps.pr.outputs.number }}
           comment-author: 'github-actions[bot]'
           body-includes: '<!-- jira-ticket-check -->'
 
       - name: Create or update comment
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
           token: ${{ github.token }}
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ steps.pr.outputs.number }}
           comment-id: ${{ steps.find.outputs.comment-id }}
           edit-mode: replace
           body: ${{ steps.check.outputs.body }}

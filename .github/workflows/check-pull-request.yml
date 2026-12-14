@@ -10,6 +10,11 @@ on:
       - reopened
       - synchronize
       - ready_for_review
+  # Run the required checks on the merge queue's temporary branch, so PRs are
+  # tested against the latest main without having to be kept up to date
+  merge_group:
+    types:
+      - checks_requested
 
 permissions:
   id-token: write
@@ -42,6 +47,9 @@ jobs:
 
       - name: Check for real-looking CRNs and SBIs
         uses: DEFRA/fcp-sfd-core/.github/actions/check-synthetic-ids@95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939 # main
+        with:
+          # Empty for pull_request events, where the action works out the base itself
+          base: ${{ github.event.merge_group.base_sha }}
 
       - name: Lint code
         run: npm run lint
@@ -49,7 +57,9 @@ jobs:
       - name: Check GraphQL schema coverage
         run: npm run test:acceptance:coverage
 
+      # Coverage is only compared and commented on the PR itself
       - name: Download base coverage snapshot from main
+        if: github.event_name == 'pull_request'
         id: base-cov
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -70,13 +80,13 @@ jobs:
         run: npm test
 
       - name: Vitest Coverage Comment (with base snapshot)
-        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' && steps.base-cov.outputs.available == 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.tests.outcome != 'skipped' && steps.base-cov.outputs.available == 'true' }}
         uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2.13.2
         with:
           json-summary-compare-path: base-coverage/coverage-summary.json
 
       - name: Vitest Coverage Comment (no base snapshot)
-        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' && steps.base-cov.outputs.available != 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.tests.outcome != 'skipped' && steps.base-cov.outputs.available != 'true' }}
         uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2.13.2
 
       - name: Acceptance & environment emulation tests
@@ -113,8 +123,10 @@ jobs:
           fi
           docker compose down --remove-orphans
 
+      # Not on the merge queue: its temporary branches would show up as branches in
+      # SonarCloud, and main is scanned after merge by publish.yml
       - name: Sonar Cloud Scan
-        if: github.actor != 'dependabot[bot]'
+        if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
