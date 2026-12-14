@@ -15,7 +15,7 @@ import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
 import { logger } from '../logger/logger.js'
 import { sendMetric } from '../logger/sendMetric.js'
 import { getErrorDetails } from '../logger/utils.js'
-import { normaliseUuid, parseAudiences, validateUuid } from '../utils/config-validators.js'
+import { normaliseUuid, validateAudiences, validateUuid } from '../utils/config-validators.js'
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
@@ -46,6 +46,18 @@ const schemaAccessDeniedMessage =
  */
 
 /**
+ * @typedef {'invalid-application-id' | 'invalid-subject-id' |
+ *   'service-principal-mismatch' | 'delegated-access' |
+ *   'invalid-token-type' | 'no-authorised-group' |
+ *   'multiple-authorised-groups'} AuthorisationFailureReason
+ */
+
+/**
+ * @typedef {Pick<AuthenticationResult, 'entityId' | 'authName' | 'serviceName'> &
+ *   {authorisationFailureReason?: AuthorisationFailureReason}} ConsumerIdentification
+ */
+
+/**
  * Constructs an unsuccessful authentication result.
  *
  * @param {AuthenticationFailureReason} failureReason The reason authentication was unsuccessful.
@@ -64,56 +76,87 @@ function authenticationFailure(failureReason) {
 }
 
 /**
+ * Constructs an unrecognised consumer identity with an internal failure reason.
+ *
+ * @param {AuthorisationFailureReason} reason the reason authorisation failed
+ * @returns {ConsumerIdentification}
+ */
+function unrecognisedConsumer(reason) {
+  return {
+    entityId: 'no-entityId--no-approved-app-or-groups',
+    serviceName: unknownService,
+    authorisationFailureReason: reason
+  }
+}
+
+/**
+ * Identifies a consumer through membership of a configured legacy group.
+ *
+ * @param {unknown} groups the verified token's groups claim
+ * @returns {ConsumerIdentification}
+ */
+function identifyGroup(groups) {
+  if (!Array.isArray(groups)) {
+    return unrecognisedConsumer('no-authorised-group')
+  }
+
+  const groupIds = new Set(groups.map(normaliseUuid).filter(Boolean))
+  const matchingEntities = Object.values(authorisedEntities).filter(
+    (candidate) => candidate.authType === 'group' && groupIds.has(candidate.entityId)
+  )
+
+  if (matchingEntities.length === 0) {
+    return unrecognisedConsumer('no-authorised-group')
+  }
+
+  if (matchingEntities.length > 1) {
+    return unrecognisedConsumer('multiple-authorised-groups')
+  }
+
+  const { entityId, authName, serviceName } = matchingEntities[0]
+  return { entityId, authName, serviceName }
+}
+
+/**
  * Identifies an authorised DAL consumer from verified Entra access token claims.
  *
- * Application-based authorisation requires a matching application ID and service principal Object
- * ID, without claims indicating delegated user access. Legacy group-based authorisation requires
- * exactly one matching configured group. Failed application authorisation does not fall back to
+ * Both authorisation mechanisms require valid application and subject identifiers, without claims
+ * indicating delegated user access. Application-based authorisation additionally requires a
+ * matching service principal Object ID. Failed application authorisation does not fall back to
  * group-based authorisation.
  *
- * @param {import('jose').JWTPayload} claims The verified access token claims.
- * @returns {Pick<AuthenticationResult, 'entityId' | 'authName' | 'serviceName'>} The matched
- *   consumer identity or an unrecognised identity.
+ * @param {import('jose').JWTPayload} claims the verified access token claims
+ * @returns {ConsumerIdentification}
  */
 function identifyService(claims) {
   const { oid, groups, scp, idtyp } = claims
-  const unknownEntity = {
-    entityId: 'no-entityId--no-approved-app-or-groups',
-    serviceName: unknownService
-  }
-
   const applicationId = normaliseUuid(getEntraApplicationId(claims))
   const subjectId = normaliseUuid(oid)
 
-  if (!applicationId || !subjectId) {
-    return unknownEntity
+  if (!applicationId) {
+    return unrecognisedConsumer('invalid-application-id')
   }
 
-  let entity = authorisedEntities[applicationId]
+  if (!subjectId) {
+    return unrecognisedConsumer('invalid-subject-id')
+  }
 
-  if (entity?.authType === 'application') {
-    if (
-      subjectId !== entity.servicePrincipalId ||
-      scp !== undefined ||
-      (idtyp !== undefined && idtyp !== 'app')
-    ) {
-      return unknownEntity
-    }
-  } else {
-    if (!Array.isArray(groups)) {
-      return unknownEntity
-    }
+  if (scp !== undefined) {
+    return unrecognisedConsumer('delegated-access')
+  }
 
-    const groupIds = new Set(groups.map(normaliseUuid).filter(Boolean))
-    const matchingEntities = Object.values(authorisedEntities).filter(
-      (candidate) => candidate.authType === 'group' && groupIds.has(candidate.entityId)
-    )
+  if (idtyp !== undefined && idtyp !== 'app') {
+    return unrecognisedConsumer('invalid-token-type')
+  }
 
-    if (matchingEntities.length !== 1) {
-      return unknownEntity
-    }
+  const entity = authorisedEntities[applicationId]
 
-    entity = matchingEntities[0]
+  if (entity?.authType !== 'application') {
+    return identifyGroup(groups)
+  }
+
+  if (subjectId !== entity.servicePrincipalId) {
+    return unrecognisedConsumer('service-principal-mismatch')
   }
 
   const { entityId, authName, serviceName } = entity
@@ -221,10 +264,13 @@ async function resolveSigningKey(kid, version, jwkDatasource) {
  * @returns {Promise<import('jose').JWTPayload>} the verified access token claims
  */
 async function verifyConsumerToken(token, jwkDatasource) {
-  const audiences = parseAudiences(config.get('oidc.audiences'))
-  const tenantId = validateUuid(config.get('oidc.tenantId'))
-  const version = getEntraTokenVersion(decodeJwt(token))
+  const audiences = config.get('oidc.audiences')
+  const tenantId = config.get('oidc.tenantId')
 
+  validateAudiences(audiences)
+  validateUuid(tenantId)
+
+  const version = getEntraTokenVersion(decodeJwt(token))
   const { payload: verified } = await jwtVerify(
     token,
     ({ kid }) => resolveSigningKey(kid, version, jwkDatasource),
@@ -279,7 +325,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       code: DAL_REQUEST_AUTHENTICATION_001
     })
 
-    const entity = identifyService(verified)
+    const { authorisationFailureReason, ...entity } = identifyService(verified)
     logger.info('#DAL Request authentication - JWT verified', {
       type: 'http',
       code: DAL_REQUEST_AUTHENTICATION_001,
@@ -289,6 +335,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
       tenant: {
         message: JSON.stringify({
           serviceName: entity.serviceName,
+          authorisationFailureReason,
           appid: verified.appid,
           aud: verified.aud,
           tid: verified.tid,

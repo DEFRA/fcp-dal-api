@@ -54,8 +54,10 @@ function createEntraJwksFetch(tenantId, version) {
  * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
  */
 async function createEntraJwksSet(version) {
-  const tenantId = validateUuid(config.get('oidc.tenantId'))
+  const tenantId = config.get('oidc.tenantId')
   const timeoutMs = config.get('oidc.timeoutMs')
+
+  validateUuid(tenantId)
 
   const wellKnownUrl = getEntraWellKnownUrl(tenantId, version)
   const jwksUri = await discoverJwksUri(wellKnownUrl, getEntraIssuer(tenantId, version), timeoutMs)

@@ -502,6 +502,28 @@ describe('GraphQL endpoint authorisation', () => {
               scp: 'user_impersonation',
               groups: legacyConsumerClaims.groups
             }
+          ],
+          [
+            'delegated scopes and authorised legacy group membership',
+            {
+              ...legacyConsumerClaims,
+              scp: 'user_impersonation'
+            }
+          ],
+          [
+            'an incompatible token type and authorised legacy group membership',
+            {
+              ...legacyConsumerClaims,
+              idtyp: 'user'
+            }
+          ],
+          [
+            'an application token type with delegated scopes and authorised legacy group membership',
+            {
+              ...legacyConsumerClaims,
+              idtyp: 'app',
+              scp: 'user_impersonation'
+            }
           ]
         ].flatMap(([description, claims]) => [
           [`${description} (v1.0)`, signToken(claims)],

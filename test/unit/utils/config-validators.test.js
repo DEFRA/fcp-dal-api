@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   normaliseUuid,
-  parseAudiences,
+  validateAudiences,
   validateHttpUrl,
   validateUuid
 } from '../../../app/utils/config-validators.js'
@@ -13,7 +13,7 @@ describe('validateUuid', () => {
     'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE',
     'AaAaAaAa-BbBb-4cCc-8dDd-EeEeEeEeEeEe'
   ])('validates and normalises a UUID: %s', (value) => {
-    expect(validateUuid(value)).toBe(value.toLowerCase())
+    expect(() => validateUuid(value)).not.toThrow()
     expect(normaliseUuid(value)).toBe(value.toLowerCase())
   })
 
@@ -62,14 +62,14 @@ describe('validateHttpUrl', () => {
   })
 })
 
-describe('parseAudiences', () => {
+describe('validateAudiences', () => {
   it.each([
-    ['api://dal', ['api://dal']],
-    ['api://dal,api://other', ['api://dal', 'api://other']],
-    [' api://dal, api://other ', ['api://dal', 'api://other']],
-    ['11111111-2222-4333-8444-555555555555', ['11111111-2222-4333-8444-555555555555']]
-  ])('parses valid audience configuration: %s', (value, expected) => {
-    expect(parseAudiences(value)).toEqual(expected)
+    [['api://dal']],
+    [['api://dal', 'api://other']],
+    [['11111111-2222-4333-8444-555555555555']],
+    [['API://DAL']]
+  ])('accepts valid audiences: %j', (value) => {
+    expect(() => validateAudiences(value)).not.toThrow()
   })
 
   it.each([
@@ -77,16 +77,21 @@ describe('parseAudiences', () => {
     [undefined],
     [123],
     [{}],
+    ['api://dal'],
     [[]],
-    [''],
-    [' '],
-    [','],
-    ['api://dal,'],
-    [',api://dal'],
-    ['api://dal,,api://other'],
-    ['api://dal, ,api://other'],
-    ['api://invalid audience']
+    [['']],
+    [[' ']],
+    [[',']],
+    [['api://dal,']],
+    [[',api://dal']],
+    [['api://dal', '', 'api://other']],
+    [['api://invalid audience']],
+    [[' api://dal']],
+    [['api://dal ']],
+    [['api://dal', null]],
+    [['api://dal', 123]],
+    [['api://dal', {}]]
   ])('rejects invalid audience configuration: %j', (value) => {
-    expect(() => parseAudiences(value)).toThrow('Must be a comma-separated list of audiences')
+    expect(() => validateAudiences(value)).toThrow('Must be a comma-separated list of audiences')
   })
 })

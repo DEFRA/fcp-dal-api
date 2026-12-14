@@ -72,17 +72,19 @@ for further information.
 
 A successfully verified access token does not automatically grant access to DAL.
 
-DAL supports application-based authorisation and legacy group-based authorisation. Both require valid application
-(`appid` for v1.0 or `azp` for v2.0) and subject (`oid`) identifiers.
+DAL supports application-based authorisation and legacy group-based authorisation. Both require:
+
+- A valid application ID (`appid` for v1.0 or `azp` for v2.0).
+- A valid subject ID (`oid`).
+- The absence of the delegated permissions claim (`scp`).
+- The token type claim (`idtyp`), where present, to be `app`.
 
 ### Application-based authorisation
 
-The token must satisfy all of the following requirements:
+In addition to the common authorisation requirements, the token must satisfy the following:
 
 - The application ID claim (`appid` for v1.0 or `azp` for v2.0) matches a configured consumer's application ID.
 - `oid` matches that application's configured service principal Object ID.
-- The delegated permissions claim (`scp`) is absent.
-- The token type claim (`idtyp`), where present, is `app`.
 
 Application-based authorisation takes precedence over group-based authorisation. A failed application authorisation
 check does not fall back to group membership.
@@ -189,6 +191,8 @@ An expiry-specific response is returned when expiry is identified during JWT ver
 token error conventions defined in [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3.1).
 
 A 403 response indicates that the token was verified but the consumer did not satisfy the authorisation requirements.
+The reason for the authorisation failure is recorded in the DAL authentication log but is not included in the response
+to the consumer.
 
 A 503 response indicates that signing key retrieval failed and the token could not be verified. Consumers should treat
 this as a temporary service failure rather than a rejection of their credentials.

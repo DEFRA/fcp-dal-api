@@ -1,6 +1,17 @@
 import convict from 'convict'
 import { parseDummyCrnToSbiMapping } from './auth/dummy-crn-to-sbi-mapping.js'
-import { normaliseUuid, validateUuid, parseAudiences } from './utils/config-validators.js'
+import { validateUuid, validateAudiences } from './utils/config-validators.js'
+
+convict.addFormats({
+  uuid: {
+    validate: validateUuid,
+    coerce: (value) => value.toLowerCase()
+  },
+  audiences: {
+    validate: validateAudiences,
+    coerce: (value) => value.split(',').map((audience) => audience.trim())
+  }
+})
 
 export const cdpEnvironments = ['dev', 'test', 'ext-test', 'perf-test', 'prod']
 const entityConfig = {
@@ -39,21 +50,21 @@ const authEntitySchema = Object.fromEntries(
     {
       entityId: {
         doc: `Entra application or AD group ID for ${key}`,
-        format: validateUuid,
+        format: 'uuid',
         default: null,
         nullable: process.env.DISABLE_AUTH === 'true' || !entity.required,
         env: `${key}_ENTITY_ID`
       },
       adGroupId: {
         doc: `Legacy AD group ID for ${key}`,
-        format: validateUuid,
+        format: 'uuid',
         default: null,
         nullable: true,
         env: `${key}_AD_GROUP_ID`
       },
       servicePrincipalId: {
         doc: `Entra service principal Object ID for ${key}`,
-        format: validateUuid,
+        format: 'uuid',
         default: null,
         nullable: true,
         env: `${key}_SERVICE_PRINCIPAL_ID`
@@ -131,14 +142,14 @@ export const config = convict({
   oidc: {
     tenantId: {
       doc: 'The trusted Entra tenant ID for consumer authentication',
-      format: validateUuid,
+      format: 'uuid',
       default: null,
       nullable: process.env.DISABLE_AUTH === 'true',
       env: 'OIDC_TENANT_ID'
     },
     audiences: {
       doc: 'The permitted audiences for consumer access tokens, separated by commas',
-      format: parseAudiences,
+      format: 'audiences',
       default: null,
       nullable: process.env.DISABLE_AUTH === 'true',
       env: 'OIDC_AUDIENCES'
@@ -433,21 +444,15 @@ export const dummyCrnToSbiMapping = parseDummyCrnToSbiMapping(
 // Add authorised entities where configuration exists.
 export const authorisedEntities = Object.values(config.get('auth.entities')).reduce(
   (entities, entity) => {
-    const { authName, serviceName } = entity
-    const entityId = normaliseUuid(entity.entityId)
-    const adGroupId = normaliseUuid(entity.adGroupId)
-    const servicePrincipalId = normaliseUuid(entity.servicePrincipalId)
-
+    const { authName, serviceName, entityId, adGroupId, servicePrincipalId } = entity
     if (!entityId) {
       return entities
     }
-
     if (Object.hasOwn(entities, entityId)) {
       throw new Error(`Duplicate authorised entity ID configured for ${authName}`)
     }
 
     const authType = entityId === adGroupId ? 'group' : 'application'
-
     if (authType === 'application' && !config.get('auth.disabled') && !servicePrincipalId) {
       throw new Error(`${authName}_SERVICE_PRINCIPAL_ID must be configured`)
     }

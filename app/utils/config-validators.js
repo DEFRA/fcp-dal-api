@@ -1,35 +1,33 @@
 /**
- * Returns the canonical representation of a UUID, or null if invalid.
+ * Validates a UUID.
  *
  * @param {unknown} value the UUID value
- * @returns {string|null}
- */
-export function normaliseUuid(value) {
-  if (
-    typeof value !== 'string' ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
-  ) {
-    return null
-  }
-
-  return value.toLowerCase()
-}
-
-/**
- * Validates a UUID and returns its canonical representation.
- *
- * @param {unknown} value the UUID value
- * @returns {string}
+ * @throws {TypeError} if the value is not a string
  * @throws {Error} if the value is not a valid UUID
  */
 export function validateUuid(value) {
-  const uuid = normaliseUuid(value)
-
-  if (uuid === null) {
-    throw new Error('Must be a valid UUID')
+  if (typeof value !== 'string') {
+    throw new TypeError('Must be a valid UUID')
   }
 
-  return uuid
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+    throw new Error('Must be a valid UUID')
+  }
+}
+
+/**
+ * Normalises a valid UUID to lowercase.
+ *
+ * @param {unknown} value the UUID value
+ * @returns {string|null} the normalised UUID or null if invalid
+ */
+export function normaliseUuid(value) {
+  try {
+    validateUuid(value)
+    return value.toLowerCase()
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -53,22 +51,20 @@ export function validateHttpUrl(value) {
 }
 
 /**
- * Parses and validates a comma-separated list of JWT audiences.
+ * Validates a list of permitted JWT audiences.
  *
- * @param {unknown} value the configuration value
- * @returns {string[]} the permitted audiences
+ * @param {unknown} value the configured audiences
  * @throws {Error} if the list is missing or contains invalid entries
  */
-export function parseAudiences(value) {
-  if (typeof value !== 'string') {
+export function validateAudiences(value) {
+  if (!Array.isArray(value)) {
     throw new TypeError('Must be a comma-separated list of audiences')
   }
 
-  const audiences = value.split(',').map((audience) => audience.trim())
-
-  if (audiences.some((audience) => !audience || /\s/.test(audience))) {
+  if (
+    value.length === 0 ||
+    value.some((audience) => typeof audience !== 'string' || !audience || /[\s,]/.test(audience))
+  ) {
     throw new Error('Must be a comma-separated list of audiences')
   }
-
-  return audiences
 }

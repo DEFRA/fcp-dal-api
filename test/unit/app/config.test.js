@@ -184,7 +184,7 @@ describe('config', () => {
     expect(config.get('serviceVersion')).toBe('1.2.3')
 
     expect(config.get('oidc.tenantId')).toBe('11111111-2222-4333-8444-555555555555')
-    expect(config.get('oidc.audiences')).toBe('api://appid,api://dal')
+    expect(config.get('oidc.audiences')).toEqual(['api://appid', 'api://dal'])
     expect(config.get('oidc.timeoutMs')).toBe(5000)
     expect(config.get('defraId.wellKnownUrl')).toBe('https://example.com/defra-id-well-known')
     expect(config.get('defraId.timeoutMs')).toBe(4500)
@@ -410,6 +410,16 @@ describe('config', () => {
         vi.stubEnv('ADMIN_ENTITY_ID', '10000000-0000-4000-8000-000000000001')
       })
 
+      it('stores the trusted tenant ID in canonical form', async () => {
+        const tenantId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+
+        vi.stubEnv('OIDC_TENANT_ID', tenantId.toUpperCase())
+
+        const { config } = await loadFreshConfig()
+
+        expect(config.get('oidc.tenantId')).toBe(tenantId)
+      })
+
       it.each(['', 'invalid-tenant', 'common', 'organizations'])(
         'rejects invalid tenant configuration: %s',
         async (tenantId) => {
@@ -418,6 +428,20 @@ describe('config', () => {
           await expect(loadFreshConfig()).rejects.toThrow('oidc.tenantId: Must be a valid UUID')
         }
       )
+
+      it.each([
+        ['api://dal', ['api://dal']],
+        ['api://dal,api://other', ['api://dal', 'api://other']],
+        [' api://dal, api://other ', ['api://dal', 'api://other']],
+        ['API://DAL', ['API://DAL']],
+        ['11111111-2222-4333-8444-555555555555', ['11111111-2222-4333-8444-555555555555']]
+      ])('stores configured audiences as an array: %s', async (value, expected) => {
+        vi.stubEnv('OIDC_AUDIENCES', value)
+
+        const { config } = await loadFreshConfig()
+
+        expect(config.get('oidc.audiences')).toEqual(expected)
+      })
 
       it.each(['', ' ', 'api://dal,', 'api://dal,,api://other'])(
         'rejects invalid audience configuration: %j',
@@ -543,11 +567,13 @@ describe('config', () => {
       it('selects group authorisation irrespective of UUID case', async () => {
         const groupId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
-        vi.stubEnv('ADMIN_ENTITY_ID', groupId.toUpperCase())
-        vi.stubEnv('ADMIN_AD_GROUP_ID', groupId)
+        vi.stubEnv('ADMIN_ENTITY_ID', groupId)
+        vi.stubEnv('ADMIN_AD_GROUP_ID', groupId.toUpperCase())
         vi.stubEnv('ADMIN_SERVICE_PRINCIPAL_ID', undefined)
 
-        const { authorisedEntities } = await loadFreshConfig()
+        const { config, authorisedEntities } = await loadFreshConfig()
+
+        expect(config.get('auth.entities.ADMIN.adGroupId')).toBe(groupId)
 
         expect(authorisedEntities[groupId]).toStrictEqual({
           entityId: groupId,
@@ -565,7 +591,10 @@ describe('config', () => {
         vi.stubEnv('ADMIN_ENTITY_ID', entityId.toUpperCase())
         vi.stubEnv('ADMIN_SERVICE_PRINCIPAL_ID', principalId.toUpperCase())
 
-        const { authorisedEntities } = await loadFreshConfig()
+        const { config, authorisedEntities } = await loadFreshConfig()
+
+        expect(config.get('auth.entities.ADMIN.entityId')).toBe(entityId)
+        expect(config.get('auth.entities.ADMIN.servicePrincipalId')).toBe(principalId)
 
         expect(authorisedEntities[entityId]).toStrictEqual({
           entityId,

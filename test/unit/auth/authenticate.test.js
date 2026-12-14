@@ -84,6 +84,27 @@ const createVersionedToken = (version, claims = {}) =>
     ...getVersionClaims(version),
     ...claims
   })
+const incompatibleTokenClaims = [
+  [{ scp: 'user_impersonation' }, 'delegated-access'],
+  [{ scp: '' }, 'delegated-access'],
+  [{ scp: null }, 'delegated-access'],
+  [{ scp: [] }, 'delegated-access'],
+  [{ scp: 123 }, 'delegated-access'],
+  [{ idtyp: 'user' }, 'invalid-token-type'],
+  [{ idtyp: 'app+user' }, 'invalid-token-type'],
+  [{ idtyp: 'unknown' }, 'invalid-token-type'],
+  [{ idtyp: '' }, 'invalid-token-type'],
+  [{ idtyp: null }, 'invalid-token-type'],
+  [{ idtyp: ['app'] }, 'invalid-token-type'],
+  [{ idtyp: 'app', scp: 'user_impersonation' }, 'delegated-access']
+]
+const expectAuthorisationFailure = (reason) => {
+  expect(info).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toHaveProperty(
+    'authorisationFailureReason',
+    reason
+  )
+}
 const requestInfo = { remoteAddress: '0.0.0.0' }
 const mockRequest = (token) => ({
   headers: {
@@ -596,33 +617,26 @@ describe('authenticate', () => {
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
             unrecognised
           )
+          expectAuthorisationFailure('delegated-access')
         })
 
-        test.each([
-          { scp: 'user_impersonation' },
-          { scp: '' },
-          { scp: null },
-          { scp: [] },
-          { scp: 123 },
-          { idtyp: 'user' },
-          { idtyp: 'app+user' },
-          { idtyp: 'unknown' },
-          { idtyp: '' },
-          { idtyp: null },
-          { idtyp: ['app'] },
-          { idtyp: 'app', scp: 'user_impersonation' }
-        ])('rejects application tokens with incompatible claims: %j', async (claims) => {
-          const token = createVersionedToken(version, {
-            [applicationIdClaim]: applicationId,
-            oid,
-            groups: undefined,
-            ...claims
-          })
+        test.each(incompatibleTokenClaims)(
+          'rejects application tokens with incompatible claims: %j',
+          async (claims, reason) => {
+            const token = createVersionedToken(version, {
+              [applicationIdClaim]: applicationId,
+              oid,
+              groups: undefined,
+              ...claims
+            })
 
-          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
-            unrecognised
-          )
-        })
+            expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
+              unrecognised
+            )
+
+            expectAuthorisationFailure(reason)
+          }
+        )
 
         test('does not fall back to group authorisation when application subject validation fails', async () => {
           const token = createVersionedToken(version, {
@@ -634,6 +648,7 @@ describe('authenticate', () => {
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
             unrecognised
           )
+          expectAuthorisationFailure('service-principal-mismatch')
         })
 
         test.each([
@@ -740,6 +755,36 @@ describe('authenticate', () => {
           }
         )
 
+        test('authorises a legacy group with an explicit application token type', async () => {
+          const token = createVersionedToken(version, {
+            groups: [groupId],
+            idtyp: 'app'
+          })
+
+          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+            authenticated: true,
+            entityId: groupId,
+            authName: 'SINGLE_FRONT_DOOR',
+            serviceName: 'single-front-door'
+          })
+        })
+
+        test.each(incompatibleTokenClaims)(
+          'rejects legacy group tokens with incompatible claims: %j',
+          async (claims, reason) => {
+            const token = createVersionedToken(version, {
+              groups: [groupId],
+              ...claims
+            })
+
+            expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
+              unrecognised
+            )
+
+            expectAuthorisationFailure(reason)
+          }
+        )
+
         test.each([false, true])(
           'rejects multiple authorised group matches irrespective of claim order: %s',
           async (reverse) => {
@@ -765,6 +810,7 @@ describe('authenticate', () => {
               expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
                 unrecognised
               )
+              expectAuthorisationFailure('multiple-authorised-groups')
             } finally {
               delete authorisedEntities[secondGroupId]
             }
@@ -812,6 +858,7 @@ describe('authenticate', () => {
             expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
               unrecognised
             )
+            expectAuthorisationFailure('no-authorised-group')
           }
         )
 
@@ -826,6 +873,7 @@ describe('authenticate', () => {
             expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
               unrecognised
             )
+            expectAuthorisationFailure('invalid-application-id')
           }
         )
 
@@ -847,6 +895,7 @@ describe('authenticate', () => {
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
             unrecognised
           )
+          expectAuthorisationFailure('invalid-subject-id')
         })
 
         test('does not authorise an application entity through group membership alone', async () => {
@@ -857,6 +906,7 @@ describe('authenticate', () => {
           expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual(
             unrecognised
           )
+          expectAuthorisationFailure('no-authorised-group')
         })
       })
 
@@ -883,6 +933,7 @@ describe('authenticate', () => {
           expect(info).toHaveBeenCalledTimes(1)
           expect(JSON.parse(info.mock.calls[0][1].tenant.message)).toEqual({
             serviceName: 'unknown-unauthorised-service',
+            authorisationFailureReason: 'no-authorised-group',
             tid: tokenPayload.tid,
             iat: expect.any(Number),
             exp: expect.any(Number),
@@ -1127,27 +1178,33 @@ describe('authenticate', () => {
         }
       })
 
-      test.each([null, '', 'api://appid,'])(
-        'rejects a token when the audience configuration is invalid: %j',
-        async (audiences) => {
-          const originalAudiences = config.get('oidc.audiences')
+      test.each([
+        [null],
+        [''],
+        ['api://appid,'],
+        [[]],
+        [['api://appid', '']],
+        [['api://appid', null]],
+        [['api://appid', 123]],
+        [['api://appid', 'invalid audience']]
+      ])('rejects a token when the audience configuration is invalid: %j', async (audiences) => {
+        const originalAudiences = config.get('oidc.audiences')
 
-          try {
-            config.set('oidc.audiences', audiences)
+        try {
+          config.set('oidc.audiences', audiences)
 
-            expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
-              authenticated: false,
-              failureReason: 'invalid-token',
-              entityId: 'no-entityId--token-verification-failed',
-              serviceName: 'unknown-unauthorised-service'
-            })
+          expect(await getAuthorisedEntity(mockRequest(token), mockJWKSDataSource)).toEqual({
+            authenticated: false,
+            failureReason: 'invalid-token',
+            entityId: 'no-entityId--token-verification-failed',
+            serviceName: 'unknown-unauthorised-service'
+          })
 
-            expect(mockPublicKeyFunc).not.toHaveBeenCalled()
-          } finally {
-            config.set('oidc.audiences', originalAudiences)
-          }
+          expect(mockPublicKeyFunc).not.toHaveBeenCalled()
+        } finally {
+          config.set('oidc.audiences', originalAudiences)
         }
-      )
+      })
 
       test.each(['1.0', '2.0'])(
         'returns unauthorised auth details if the Entra %s token has expired',
