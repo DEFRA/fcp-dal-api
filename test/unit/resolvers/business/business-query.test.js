@@ -3,7 +3,6 @@ import { Query } from '../../../../app/graphql/resolvers/business/query.js'
 
 describe('Business Query Resolver', () => {
   let mockDataSources
-  let mockLogger
 
   beforeEach(() => {
     mockDataSources = {
@@ -26,11 +25,7 @@ describe('Business Query Resolver', () => {
 
     mockDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(mockOrganisation.id)
 
-    const result = await Query.business(
-      null,
-      { sbi },
-      { dataSources: mockDataSources, logger: mockLogger }
-    )
+    const result = await Query.business(null, { sbi }, { dataSources: mockDataSources })
 
     expect(mockDataSources.mongoBusiness.getOrgIdBySbi).toHaveBeenCalledWith(sbi)
     expect(result).toEqual({
@@ -131,7 +126,7 @@ describe('Business Query Resolver', () => {
         searchType: 'BUSINESS_NAME',
         pagination: { page: 1, perPage: 20 }
       },
-      { dataSources: mockDataSources, logger: mockLogger }
+      { dataSources: mockDataSources }
     )
 
     expect(mockDataSources.ruralPaymentsBusiness.organisationSearch).toHaveBeenCalledWith(

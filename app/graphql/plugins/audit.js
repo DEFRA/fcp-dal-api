@@ -64,7 +64,7 @@ function endUser(contextValue) {
   } else {
     try {
       return `IDM/${contextValue.defraIdContext.crn()}`
-    } catch (error) {
+    } catch {
       return `unknown`
     }
   }

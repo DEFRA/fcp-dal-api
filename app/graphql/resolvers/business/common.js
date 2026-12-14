@@ -131,7 +131,7 @@ export const businessAllFieldsUpdateResolver = async (
     ...newOrgAdditionalDetails
   }
 
-  let businessDetailsUpdated = null
+  let businessDetailsUpdated
   try {
     businessDetailsUpdated = await updateIfRequired(newOrgDetails, () =>
       dataSources.ruralPaymentsBusiness.updateOrganisationDetails(organisationId, updatedOrgDetails)
@@ -143,7 +143,7 @@ export const businessAllFieldsUpdateResolver = async (
     })
   }
 
-  let additionalBusinessDetailsUpdated = null
+  let additionalBusinessDetailsUpdated
   try {
     additionalBusinessDetailsUpdated = await updateIfRequired(newOrgAdditionalDetails, () =>
       dataSources.ruralPaymentsBusiness.updateOrganisationAdditionalDetails(
