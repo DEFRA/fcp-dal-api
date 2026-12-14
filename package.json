@@ -17,7 +17,7 @@
     "dev": "nodemon --ext js,gql --watch app/ -x 'node -r dotenv/config app/index.js | jq .'",
     "docs:serve": "docker compose -f docs/compose.yml up",
     "start": "node -r dotenv/config app/index.js | jq .",
-    "start:debug": "nodemon --ext js,gql --watch app/ -x 'node --inspect-brk=0.0.0.0 -r dotenv/config app/index.js'",
+    "start:debug": "nodemon --ext js,gql --watch app/ -x 'node --inspect-brk -r dotenv/config app/index.js'",
     "start:proxy": "docker run --rm --net=host --name fcp-dal-api-proxy -v $(pwd)/test/acceptance/squid.conf:/etc/squid/squid.conf ubuntu/squid",
     "schema:print": "node -r dotenv/config scripts/print-schema.js",
     "schema:type:similarity": "npm run schema:print && graphql-inspector similar ./schema.graphql",
