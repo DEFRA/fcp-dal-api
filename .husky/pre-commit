@@ -9,6 +9,9 @@ echo "$FILES" | xargs ./node_modules/.bin/prettier --ignore-unknown --write
 echo "$FILES" | xargs git add
 
 
-npm run check:synthetic-ids
+if ! npm run check:synthetic-ids ; then
+  echo "ERROR: Staged changes contain possible real CRNs/SBIs (see above). Use synthetic identifiers before committing."
+  exit 1
+fi
 
 exit 0
