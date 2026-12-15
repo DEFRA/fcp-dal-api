@@ -449,6 +449,14 @@ Either change the title or reword the commit.
 
 Dependabot PRs are exempt from the Jira ticket check, and Dependabot is configured to start its titles with `#patch`.
 
+Once a PR is approved and its checks pass, merge it with **Merge when ready**. This adds it to the merge queue, which
+runs the checks again on top of `main` and any PRs queued ahead of it, then merges it. PRs merge one at a time, so each
+one gets its own build and version. The queue checks the squash commit it built when the PR was queued, so get the title
+right before you queue the PR.
+
+You don't need to update your branch because it is behind `main`: the queue tests it against the latest `main` anyway.
+Only update it (merge or rebase `main`) when GitHub reports a conflict.
+
 ### Versioning
 
 We make use of the default versioning provided by [`cdp-build-action`](https://github.com/DEFRA/cdp-build-action), which
