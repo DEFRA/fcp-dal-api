@@ -2,276 +2,209 @@ import { GraphQLClient, gql } from 'graphql-request'
 import jwt from 'jsonwebtoken'
 
 import { describe, expect, it } from 'vitest'
+import {
+  addressMatcher,
+  arrayOfMatcher,
+  booleanMatcher,
+  customerRoleMatcher,
+  isoDateMatcher,
+  isoDateTimeMatcher,
+  nullOrMatcher,
+  numberMatcher,
+  numericStringMatcher,
+  statusMatcher,
+  stringMatcher
+} from './matchers.js'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
-const parcels = [
-  {
-    id: '7386091',
-    sheetId: 'SS7607',
-    parcelId: '9466',
-    area: 1.027,
-    pendingDigitisation: true
-  },
-  {
-    id: '7386092',
-    sheetId: 'NY9487',
-    parcelId: '6493',
-    area: 1.027,
-    pendingDigitisation: false
-  }
-]
-const agreement = [
-  {
-    contractId: '111111111', // sfd-id-check: allow
-    name: 'ELS AGREEMENT',
-    status: 'EXPIRED',
-    contractType: 'Higher Level Stewardship',
-    schemeYear: 2025,
-    startDate: '2019-10-14T01:13:42.605Z',
-    endDate: '2025-12-21T08:35:46.028Z',
-    paymentSchedules: [
-      {
-        optionCode: 'VCW',
-        optionDescription: 'Thymbra adinventitias coma abstergo.',
-        commitmentGroupStartDate: '2017-08-17T14:21:58.223Z',
-        commitmentGroupEndDate: '2028-03-28T13:49:01.225Z',
-        year: 2024,
-        sheetName: 'SWWWGO',
-        parcelName: '8302',
-        actionArea: 2.8695,
-        actionMTL: null,
-        actionUnits: null,
-        parcelTotalArea: 4.549,
-        startDate: '2015-12-03T23:03:01.827Z',
-        endDate: '2027-06-15T16:05:06.490Z'
-      },
-      {
-        optionCode: 'MWZ',
-        optionDescription: 'Adaugeo cras sui adulescens carbo copia thalassinus.',
-        commitmentGroupStartDate: '2018-02-17T20:22:33.325Z',
-        commitmentGroupEndDate: '2029-06-16T05:59:14.764Z',
-        year: 2025,
-        sheetName: 'UZVEKQ',
-        parcelName: '0872',
-        actionArea: 2.7426,
-        actionMTL: 38,
-        actionUnits: 98.58,
-        parcelTotalArea: 3.8981,
-        startDate: '2022-07-29T07:40:50.428Z',
-        endDate: '2025-01-17T14:47:29.747Z'
-      },
-      {
-        optionCode: 'TFT',
-        optionDescription: 'Tero consuasor magnam.',
-        commitmentGroupStartDate: '2022-11-02T21:18:27.309Z',
-        commitmentGroupEndDate: '2026-06-19T22:03:47.493Z',
-        year: 2025,
-        sheetName: 'MFAQUV',
-        parcelName: '5183',
-        actionArea: 3.4577,
-        actionMTL: 33,
-        actionUnits: 64.28,
-        parcelTotalArea: 3.6959,
-        startDate: '2017-12-29T05:04:25.979Z',
-        endDate: '2026-12-24T18:30:23.080Z'
-      }
-    ]
-  }
-]
+// Most values below come from the upstream mock's faker-generated fixtures, so only their shape is
+// checked; a mock release that regenerates them shouldn't break this test. The IDs used to look
+// the records up (SBI, CRN, organisationId, personId, sheetId/parcelId) are kept exact, as are the
+// permission group functions, which come from the DAL's own static data.
+const sheetId = 'SS7607'
+const parcelId = '9466'
+
+const parcel = {
+  id: numericStringMatcher,
+  sheetId: stringMatcher,
+  parcelId: stringMatcher,
+  area: numberMatcher,
+  pendingDigitisation: booleanMatcher
+}
+const paymentSchedule = {
+  optionCode: stringMatcher,
+  optionDescription: stringMatcher,
+  commitmentGroupStartDate: isoDateTimeMatcher,
+  commitmentGroupEndDate: isoDateTimeMatcher,
+  year: numberMatcher,
+  sheetName: stringMatcher,
+  parcelName: stringMatcher,
+  actionArea: numberMatcher,
+  actionMTL: nullOrMatcher(Number),
+  actionUnits: nullOrMatcher(Number),
+  parcelTotalArea: numberMatcher,
+  startDate: isoDateTimeMatcher,
+  endDate: isoDateTimeMatcher
+}
+const agreement = {
+  contractId: numericStringMatcher,
+  name: stringMatcher,
+  status: stringMatcher,
+  contractType: stringMatcher,
+  schemeYear: numberMatcher,
+  startDate: isoDateTimeMatcher,
+  endDate: isoDateTimeMatcher,
+  paymentSchedules: arrayOfMatcher(paymentSchedule)
+}
 const business = {
   organisationId: '111111111', // sfd-id-check: allow
   sbi: '811111111',
   info: {
-    name: 'Bechtelar - Stamm',
-    frn: '2760178899', // sfd-id-check: allow
-    reference: '2760178899', // sfd-id-check: allow
-    vat: '997364387', // sfd-id-check: allow
-    traderNumber: '535182',
-    vendorNumber: null,
-    address: {
-      pafOrganisationName: 'Bechtelar - Stamm',
-      line1: '98',
-      line2: '8 Gutmann Rise',
-      line3: 'North Cormier Park',
-      line4: 'GK0 0XW',
-      line5: 'Norfolk Island',
-      buildingNumberRange: null,
-      buildingName: null,
-      flatName: null,
-      street: null,
-      city: 'Fisher Court',
-      county: null,
-      postalCode: 'HS26 53S',
-      country: 'Scotland',
-      uprn: '415400139912',
-      dependentLocality: null,
-      doubleDependentLocality: null,
-      typeId: null
-    },
-    correspondenceAddress: null,
-    isCorrespondenceAsBusinessAddress: false,
-    email: {
-      address: 'Ivah_Simonis@yahoo.com',
-      validated: true
-    },
-    correspondenceEmail: {
-      address: 'Demetris_Cartwright@hotmail.com',
-      validated: false
-    },
-    phone: {
-      mobile: '016977 8110',
-      landline: '016977 9562'
-    },
-    correspondencePhone: {
-      mobile: '016977 7045',
-      landline: '056 3909 0189'
-    },
-    legalStatus: {
-      code: 857559,
-      type: 'Sole Proprietorship'
-    },
-    type: {
-      code: 617289,
-      type: 'Not Specified'
-    },
+    name: stringMatcher,
+    frn: numericStringMatcher,
+    reference: numericStringMatcher,
+    vat: nullOrMatcher(String),
+    traderNumber: nullOrMatcher(numericStringMatcher),
+    vendorNumber: nullOrMatcher(numericStringMatcher),
+    address: addressMatcher,
+    correspondenceAddress: nullOrMatcher(addressMatcher),
+    isCorrespondenceAsBusinessAddress: booleanMatcher,
+    email: { address: stringMatcher, validated: booleanMatcher },
+    correspondenceEmail: { address: nullOrMatcher(String), validated: booleanMatcher },
+    phone: { mobile: nullOrMatcher(String), landline: nullOrMatcher(String) },
+    correspondencePhone: { mobile: nullOrMatcher(String), landline: nullOrMatcher(String) },
+    legalStatus: { code: numberMatcher, type: stringMatcher },
+    type: { code: numberMatcher, type: stringMatcher },
     registrationNumbers: {
-      companiesHouse: 'XKtocsk2',
-      charityCommission: 'Ka7Kel6V'
+      companiesHouse: nullOrMatcher(String),
+      charityCommission: nullOrMatcher(String)
     },
-    additionalSbis: [],
-    lastUpdated: '2024-12-31T22:48:44.689Z',
-    isFinancialToBusinessAddress: true,
-    hasLandInNorthernIreland: false,
-    hasLandInScotland: false,
-    hasLandInWales: true,
-    hasAdditionalBusinessActivities: true,
-    additionalBusinessActivities: [
-      { code: 928058, type: 'Additional Business Activity 0' },
-      { code: 711028, type: 'Additional Business Activity 1' },
-      { code: 954131, type: 'Additional Business Activity 2' }
-    ],
-    isAccountablePeopleDeclarationCompleted: true,
-    dateStartedFarming: '2024-09-08T10:42:10.273Z',
-    landConfirmed: true,
-    status: {
-      locked: false,
-      confirmed: false,
-      deactivated: false
-    }
+    additionalSbis: expect.any(Array),
+    lastUpdated: isoDateTimeMatcher,
+    isFinancialToBusinessAddress: booleanMatcher,
+    hasLandInNorthernIreland: booleanMatcher,
+    hasLandInScotland: booleanMatcher,
+    hasLandInWales: booleanMatcher,
+    hasAdditionalBusinessActivities: booleanMatcher,
+    additionalBusinessActivities: expect.any(Array),
+    isAccountablePeopleDeclarationCompleted: booleanMatcher,
+    dateStartedFarming: isoDateTimeMatcher,
+    landConfirmed: booleanMatcher,
+    status: statusMatcher
   },
   customers: [
     {
       personId: '11111111',
-      firstName: 'Raul',
-      lastName: 'Feil',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111100',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     },
     {
       personId: '11111112',
-      firstName: 'Royce',
-      lastName: 'Skiles',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111200',
-      role: 'Owner or Sole Trader'
+      role: customerRoleMatcher
     },
     {
       personId: '11111113',
-      firstName: 'Jake',
-      lastName: 'Balistreri',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111300',
-      role: 'Director'
+      role: customerRoleMatcher
     },
     {
       personId: '11111114',
-      firstName: 'Trystan',
-      lastName: 'Kirlin',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111400',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     },
     {
       personId: '11111115',
-      firstName: 'Shane',
-      lastName: 'Berge',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111500',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     },
     {
       personId: '11111116',
-      firstName: 'Ellis',
-      lastName: 'Cremin',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111600',
-      role: 'Owner or Sole Trader'
+      role: customerRoleMatcher
     },
     {
       personId: '11111117',
-      firstName: 'Jacques',
-      lastName: 'Wiegand',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111700',
-      role: 'Director'
+      role: customerRoleMatcher
     },
     {
       personId: '11111118',
-      firstName: 'Rosanna',
-      lastName: 'Rodriguez',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111800',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     },
     {
       personId: '11111119',
-      firstName: 'Big',
-      lastName: 'Skeleton',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111111900',
-      role: 'Director'
+      role: customerRoleMatcher
     },
     {
       personId: '11111122',
-      firstName: 'Maybelle',
-      lastName: 'Johns',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111112200',
-      role: 'Agent'
+      role: customerRoleMatcher
     },
     {
       personId: '11111222',
-      firstName: 'Jeff',
-      lastName: 'Farrell',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111122200',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     },
     {
       personId: '11112222',
-      firstName: 'Dennis',
-      lastName: 'Stark',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9111222200',
-      role: 'Owner or Sole Trader'
+      role: customerRoleMatcher
     },
     {
       personId: '11122222',
-      firstName: 'Shaniya',
-      lastName: 'Stoltenberg',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9112222200',
-      role: 'Owner or Sole Trader'
+      role: customerRoleMatcher
     },
     {
       personId: '11222222',
-      firstName: 'Virgil',
-      lastName: 'Vandervort',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9122222200',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     },
     {
       personId: '12222222',
-      firstName: 'Willis',
-      lastName: 'Connelly',
+      firstName: stringMatcher,
+      lastName: stringMatcher,
       crn: '9222222200',
-      role: 'Owner or Sole Trader'
+      role: customerRoleMatcher
     }
   ],
   customer: {
     personId: '11111111',
-    firstName: 'Raul',
-    lastName: 'Feil',
+    firstName: stringMatcher,
+    lastName: stringMatcher,
     crn: '9111111100',
-    role: 'Key Contact',
+    role: customerRoleMatcher,
     permissionGroups: [
       {
         id: 'BASIC_PAYMENT_SCHEME',
@@ -384,95 +317,76 @@ const business = {
   },
   land: {
     summary: {
-      arableLandArea: 1.027,
-      permanentCropsArea: 0,
-      permanentGrasslandArea: 0,
-      totalArea: 2.0541,
-      totalParcels: 2
+      arableLandArea: numberMatcher,
+      permanentCropsArea: numberMatcher,
+      permanentGrasslandArea: numberMatcher,
+      totalArea: numberMatcher,
+      totalParcels: numberMatcher
     },
-    parcels: expect.arrayContaining(parcels),
+    parcels: expect.arrayContaining([{ ...parcel, sheetId, parcelId }]),
     parcel: {
-      id: '7386091',
-      sheetId: 'SS7607',
-      parcelId: '9466',
-      area: 1.027,
-      pendingDigitisation: true,
-      effectiveToDate: '2024-09-22T13:28:07.626Z',
-      effectiveFromDate: '2024-09-20T13:28:07.626Z'
+      ...parcel,
+      sheetId,
+      parcelId,
+      effectiveToDate: isoDateTimeMatcher,
+      effectiveFromDate: isoDateTimeMatcher
     },
-    parcelCovers: [
-      {
-        id: '11769295',
-        name: 'Arable Land',
-        area: 1.027,
-        code: '110',
-        isBpsEligible: true
-      },
-      {
-        id: '11769235',
-        name: 'Permanent Grassland',
-        area: 2.541,
-        code: '131',
-        isBpsEligible: true
-      }
-    ],
-    parcelLandUses: [
-      {
-        code: 'WO25',
-        type: 'RESIDENTIAL',
-        campaign: 2024,
-        startDate: '2023-09-08T21:29:16.731Z',
-        endDate: '2027-07-23T15:13:19.322Z',
-        insertDate: '2023-09-23T20:30:10.440Z',
-        deleteDate: '9999-12-31T00:00:00.000Z',
-        area: 0.0218,
-        length: 53
-      }
-    ]
+    parcelCovers: arrayOfMatcher({
+      id: numericStringMatcher,
+      name: stringMatcher,
+      area: numberMatcher,
+      code: stringMatcher,
+      isBpsEligible: booleanMatcher
+    }),
+    parcelLandUses: arrayOfMatcher({
+      code: stringMatcher,
+      type: stringMatcher,
+      campaign: numberMatcher,
+      startDate: isoDateTimeMatcher,
+      endDate: isoDateTimeMatcher,
+      insertDate: isoDateTimeMatcher,
+      deleteDate: isoDateTimeMatcher,
+      area: numberMatcher,
+      length: numberMatcher
+    })
   },
-  agreements: expect.arrayContaining(agreement),
-  applications: [
-    {
-      sbi: '811111111',
-      id: '4370008780', // sfd-id-check: allow
-      subjectId: '620008135', // sfd-id-check: allow
-      year: 2022,
-      name: 'TYRANNUS UMBRA VOLUPTATEM VIRGA CONTRA IURE USQUE SED VIRGO',
-      moduleCode: 'TUM_CULTELLUS_AUTUS_2022',
-      scheme: 'COMPREHENDO ADVERSUS CONATUS TURBO',
-      statusCodeP: 'STADOM',
-      statusCodeS: '000002',
-      status: 'DELETED',
-      submissionDate: null,
-      portalStatusP: 'DOMPRS',
-      portalStatusS: null,
-      portalStatus: null,
-      active: true,
-      transitionId: '6470349421', // sfd-id-check: allow
-      transitionName: 'DELETE',
-      agreementReferences: ['6633536845'], // sfd-id-check: allow
-      transitionHistory: [
-        {
-          id: '6470349421', // sfd-id-check: allow
-          name: 'DELETE',
-          timestamp: '2022-12-31T00:54:50.310Z',
-          checkStatus: 'PASSED'
-        }
-      ]
-    }
-  ],
-  countyParishHoldings: [
-    {
-      cphNumber: '77/338/9329',
-      parish: 'Barrowden',
-      startDate: '2023-09-23',
-      endDate: '9999-12-31',
-      species: 'PIG(S),SHEEP,POULTRY,GOAT(S),CAMELIDS,OTHER,DEER,CATTLE',
-      xCoordinate: 318723,
-      yCoordinate: 854985,
-      address: 'CURRUS REICIENDIS FARM, THE RIDINGS, LITTLE FERRY, DY9 0MG'
-    }
-  ]
+  agreements: arrayOfMatcher(agreement),
+  applications: arrayOfMatcher({
+    sbi: '811111111',
+    id: numericStringMatcher,
+    subjectId: numericStringMatcher,
+    year: numberMatcher,
+    name: stringMatcher,
+    moduleCode: stringMatcher,
+    scheme: stringMatcher,
+    statusCodeP: stringMatcher,
+    statusCodeS: stringMatcher,
+    status: stringMatcher,
+    submissionDate: nullOrMatcher(isoDateTimeMatcher),
+    portalStatusP: nullOrMatcher(String),
+    portalStatusS: nullOrMatcher(String),
+    portalStatus: nullOrMatcher(String),
+    active: booleanMatcher,
+    transitionId: numericStringMatcher,
+    transitionName: stringMatcher,
+    agreementReferences: arrayOfMatcher(numericStringMatcher),
+    transitionHistory: arrayOfMatcher({
+      id: numericStringMatcher,
+      name: stringMatcher,
+      timestamp: isoDateTimeMatcher,
+      checkStatus: stringMatcher
+    })
+  }),
+  countyParishHoldings: arrayOfMatcher({
+    cphNumber: expect.stringMatching(/^\d{2}\/\d{3}\/\d{4}$/),
+    parish: stringMatcher,
+    startDate: isoDateMatcher,
+    endDate: isoDateMatcher,
+    species: stringMatcher,
+    xCoordinate: numberMatcher,
+    yCoordinate: numberMatcher,
+    address: stringMatcher
+  })
 }
 
 const businessQuery = gql`
@@ -708,8 +622,8 @@ const businessVariables = {
   sbi: '811111111',
   crn: '9111111100',
   date: '2025-05-04',
-  sheetId: 'SS7607',
-  parcelId: '9466'
+  sheetId,
+  parcelId
 }
 
 describe('Local mocked dev check', () => {

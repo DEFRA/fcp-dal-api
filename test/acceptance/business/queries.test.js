@@ -1,6 +1,14 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
 import { describe, expect, it } from 'vitest'
+import {
+  arrayOfMatcher,
+  booleanMatcher,
+  isoDateMatcher,
+  numberMatcher,
+  numericStringMatcher,
+  stringMatcher
+} from '../matchers.js'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 // `agreements` is one of the Business fields that, for an externally authenticated request, is
@@ -129,6 +137,21 @@ describe('Business Queries - payments', () => {
     }
   `
 
+  const paymentShape = {
+    reference: expect.stringMatching(/^PY\d+$/),
+    date: isoDateMatcher,
+    amount: numberMatcher,
+    currency: stringMatcher,
+    lineItems: arrayOfMatcher({
+      agreementNumber: stringMatcher,
+      claimReferenceNumber: numericStringMatcher,
+      scheme: stringMatcher,
+      marketingYear: stringMatcher,
+      description: stringMatcher,
+      amount: numberMatcher
+    })
+  }
+
   it('returns the payments made to the business', async () => {
     const response = await client.request(
       paymentsQuery,
@@ -137,57 +160,9 @@ describe('Business Queries - payments', () => {
     )
 
     const { onHold, payments } = response.business.payments
-    expect(onHold).toBe(false)
-    expect(payments).toHaveLength(25)
-    expect(payments[0]).toEqual({
-      reference: 'PY8078532',
-      date: '2020-03-15',
-      amount: 21858.12,
-      currency: 'GBP',
-      lineItems: [
-        {
-          agreementNumber: 'Z1439793',
-          claimReferenceNumber: '7138384183', // sfd-id-check: allow
-          scheme: '6168',
-          marketingYear: '2024',
-          description: 'Condico utor abscido varius derelinquo patruus comburo.',
-          amount: 6979.48
-        },
-        {
-          agreementNumber: 'R3552433',
-          claimReferenceNumber: '7510608535', // sfd-id-check: allow
-          scheme: '170',
-          marketingYear: '2024',
-          description:
-            'Triumphus vobis aliquid similique apud textus pax clementia administratio approbo.',
-          amount: 1620.89
-        },
-        {
-          agreementNumber: 'Q4190772',
-          claimReferenceNumber: '7949750534', // sfd-id-check: allow
-          scheme: '109315',
-          marketingYear: '2024',
-          description: 'Vulgo utilis vix sint perspiciatis tredecim.',
-          amount: 2102.53
-        },
-        {
-          agreementNumber: 'K2990517',
-          claimReferenceNumber: '159897353', // sfd-id-check: allow
-          scheme: '407',
-          marketingYear: '2024',
-          description: 'Conscendo ocer somniculosus universe veritatis utroque ait.',
-          amount: 8785.88
-        },
-        {
-          agreementNumber: 'U0938415',
-          claimReferenceNumber: '6784873429', // sfd-id-check: allow
-          scheme: '424949',
-          marketingYear: '2024',
-          description: 'Demens contra aqua velut sublime.',
-          amount: 2369.34
-        }
-      ]
-    })
+    expect(onHold).toEqual(booleanMatcher)
+    // faker-generated in the mock (0-50 payments), so only the shape is checked
+    expect(payments).toEqual(arrayOfMatcher(paymentShape))
   })
 
   it('returns only the payments within the fromDate and toDate range', async () => {
@@ -198,11 +173,11 @@ describe('Business Queries - payments', () => {
     )
 
     const { onHold, payments } = response.business.payments
-    expect(onHold).toBe(false)
-    expect(payments.map(({ reference, date }) => ({ reference, date }))).toEqual([
-      { reference: 'PY8078532', date: '2020-03-15' },
-      { reference: 'PY5991396', date: '2020-06-15' }
-    ])
+    expect(onHold).toEqual(booleanMatcher)
+    for (const payment of payments) {
+      expect(payment).toEqual(paymentShape)
+      expect(payment.date >= '2020-03-01' && payment.date <= '2020-06-30').toBe(true)
+    }
   })
 
   it('rejects an invalid date filter', async () => {

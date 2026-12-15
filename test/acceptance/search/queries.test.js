@@ -1,5 +1,15 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import { describe, expect, it } from 'vitest'
+import {
+  addressMatcher,
+  arrayOfMatcher,
+  booleanMatcher,
+  isoDateTimeMatcher,
+  nullOrMatcher,
+  numericStringMatcher,
+  statusMatcher,
+  stringMatcher
+} from '../matchers.js'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 const businessSearchQuery = gql`
@@ -123,38 +133,19 @@ describe('Business Search Queries', () => {
         {
           organisationId: '111111111', // sfd-id-check: allow
           sbi: '811111111',
-          name: 'Bechtelar - Stamm',
-          additionalSbis: [],
-          isFinancialToBusinessAddress: true,
-          isCorrespondenceAsBusinessAddress: false,
-          landConfirmed: true,
-          lastUpdated: '2024-12-31T22:48:44.689Z',
-          status: {
-            locked: false,
-            confirmed: false,
-            deactivated: false
-          },
-          address: {
-            pafOrganisationName: 'Bechtelar - Stamm',
-            line1: '98',
-            line2: '8 Gutmann Rise',
-            line3: 'North Cormier Park',
-            line4: 'GK0 0XW',
-            line5: 'Norfolk Island',
-            buildingNumberRange: null,
-            buildingName: null,
-            flatName: null,
-            street: null,
-            city: 'Fisher Court',
-            county: null,
-            postalCode: 'HS26 53S',
-            country: 'Scotland',
-            uprn: '415400139912',
-            dependentLocality: null,
-            doubleDependentLocality: null,
-            typeId: null
-          },
-          correspondenceAddress: null
+          // faker-generated in the mock, so only the shape is checked
+          name: stringMatcher,
+          additionalSbis: expect.any(Array),
+          isFinancialToBusinessAddress: booleanMatcher,
+          isCorrespondenceAsBusinessAddress: booleanMatcher,
+          landConfirmed: booleanMatcher,
+          lastUpdated: isoDateTimeMatcher,
+          status: statusMatcher,
+          address: addressMatcher,
+          correspondenceAddress: nullOrMatcher({
+            line1: nullOrMatcher(String),
+            postalCode: nullOrMatcher(String)
+          })
         }
       ],
       pageInfo: {
@@ -252,35 +243,13 @@ describe('Customer Search Queries', () => {
         {
           personId: '11111111',
           crn: '9111111100',
-          fullName: 'Raul Feil',
-          personalIdentifiers: ['2363710898', '7209755783'], // sfd-id-check: allow
-          nationalInsuranceNumber: null,
-          email: 'raul.feil@questionable-millet.uk',
-          status: {
-            locked: false,
-            confirmed: false,
-            deactivated: true
-          },
-          address: {
-            pafOrganisationName: null,
-            line1: '681',
-            line2: '7 Tito Wood',
-            line3: 'South Yundtington',
-            line4: 'JT0 2WK',
-            line5: 'Mozambique',
-            buildingNumberRange: null,
-            buildingName: null,
-            flatName: null,
-            street: null,
-            city: "Bode-Gorczany-under-O'Kon-Ebert",
-            county: null,
-            postalCode: 'E3G 7YZ',
-            country: 'Wales',
-            uprn: '078329933641',
-            dependentLocality: null,
-            doubleDependentLocality: null,
-            typeId: null
-          }
+          // faker-generated in the mock, so only the shape is checked
+          fullName: stringMatcher,
+          personalIdentifiers: arrayOfMatcher(numericStringMatcher),
+          nationalInsuranceNumber: nullOrMatcher(String),
+          email: nullOrMatcher(String),
+          status: statusMatcher,
+          address: addressMatcher
         }
       ],
       pageInfo: {
