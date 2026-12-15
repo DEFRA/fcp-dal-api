@@ -22,6 +22,7 @@ vi.mock('undici', async () => {
 const { EnvHttpProxyAgent } = await vi.importMock('undici')
 
 import { config } from '../../../../app/config.js'
+import { withUpstreamAuth } from '../../../test-helpers/rural-payments.js'
 
 const fakeCert = 'KITS_CONNECTION_CERT'
 const fakeKey = 'KITS_CONNECTION_KEY'
@@ -87,9 +88,12 @@ describe('RuralPayments Custom Fetch', () => {
   it('should initialise; fetch has Internal mTLS, gateway, & timeout', async () => {
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { email: 'test@test.test' } }
-    const rp = new RuralPayments(config, {
-      request
-    })
+    const rp = new RuralPayments(
+      config,
+      withUpstreamAuth({
+        request
+      })
+    )
 
     expect(rp.request).toBe(request)
     expect(rp.isExternalRoute()).toBe(false)
@@ -126,9 +130,12 @@ describe('RuralPayments Custom Fetch', () => {
   it('defaults options to {} when httpFetch is called without options (mTLS)', async () => {
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { email: 'test@test.test' } }
-    const rp = new RuralPayments(config, {
-      request
-    })
+    const rp = new RuralPayments(
+      config,
+      withUpstreamAuth({
+        request
+      })
+    )
 
     mocks.fetch11.mockImplementationOnce(() => 'data')
     expect(rp.httpCache.httpFetch(`${fakeInternalURL}example-path`)).toBe('data')
@@ -142,9 +149,12 @@ describe('RuralPayments Custom Fetch', () => {
   it('should initialise; fetch has External mTLS, gateway, & timeout', async () => {
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { 'x-forwarded-authorization': 'token123' } }
-    const rp = new RuralPayments(config, {
-      request
-    })
+    const rp = new RuralPayments(
+      config,
+      withUpstreamAuth({
+        request
+      })
+    )
 
     expect(rp.request).toBe(request)
     expect(rp.isExternalRoute()).toBe(true)
@@ -182,9 +192,12 @@ describe('RuralPayments Custom Fetch', () => {
 
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { email: 'test@test.test' } }
-    const rp = new RuralPayments(config, {
-      request
-    })
+    const rp = new RuralPayments(
+      config,
+      withUpstreamAuth({
+        request
+      })
+    )
 
     expect(rp.request).toBe(request)
     expect(rp.isExternalRoute()).toBe(false)
@@ -210,9 +223,12 @@ describe('RuralPayments Custom Fetch', () => {
 
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { email: 'test@test.test' } }
-    const rp = new RuralPayments(config, {
-      request
-    })
+    const rp = new RuralPayments(
+      config,
+      withUpstreamAuth({
+        request
+      })
+    )
 
     fetch.mockImplementationOnce(() => 'data')
     expect(rp.httpCache.httpFetch(`${fakeInternalURL}example-path`)).toBe('data')
@@ -226,9 +242,12 @@ describe('RuralPayments Custom Fetch', () => {
 
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { 'x-forwarded-authorization': 'token123' } }
-    const rp = new RuralPayments(config, {
-      request
-    })
+    const rp = new RuralPayments(
+      config,
+      withUpstreamAuth({
+        request
+      })
+    )
 
     expect(rp.request).toBe(request)
     expect(rp.isExternalRoute()).toBe(true)
