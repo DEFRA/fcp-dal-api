@@ -2,6 +2,7 @@ import { createAuditTrail } from '../audit/audit-trail.js'
 import { getAuthorisedEntity, requireAuthorisedEntity } from '../auth/authenticate.js'
 import { defraIdContext } from '../auth/defra-id.js'
 import { endUserAuthContext } from '../auth/end-user-auth-context.js'
+import { upstreamAuth } from '../auth/upstream-auth.js'
 import { config } from '../config.js'
 import { HitachiPayments } from '../data-sources/hitachi/HitachiPayments.js'
 import { JWKS } from '../data-sources/JWKS.js'
@@ -98,21 +99,20 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
     { logger: requestLogger },
     {
       request,
-      defraIdContext: defraIdCtx
+      defraIdContext: defraIdCtx,
+      upstreamAuth: upstreamAuth(authContext)
     }
   ]
 
+  // For fields that must be fetched from the internal gateway even when the end user is external:
+  // the upstream call is made as the DAL service account, while authorisation checks still run
+  // against the end user's auth context
   const internalServiceAccountDatasourceOptions = [
     { logger: requestLogger },
     {
-      request: {
-        ...request,
-        headers: {
-          ...request.headers,
-          'service-account': authContext.serviceAccount || config.get('kits.dalServiceAccountEmail')
-        }
-      },
-      defraIdContext: defraIdCtx
+      request,
+      defraIdContext: defraIdCtx,
+      upstreamAuth: upstreamAuth(authContext, { useDalServiceAccount: true })
     }
   ]
 
@@ -136,7 +136,7 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
         logger: requestLogger,
         audit: {
           requestedSystem: auth.entityId,
-          requesterId: request.headers.email,
+          requesterId: authContext.internalAuthHeader,
           correlationId: request.traceId
         }
       }),
