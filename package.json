@@ -66,13 +66,15 @@
     "winston": "3.19.0"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@graphql-eslint/eslint-plugin": "5.0.0",
     "@graphql-inspector/cli": "7.0.11",
+    "@stylistic/eslint-plugin": "6.1.0",
     "@vitest/coverage-v8": "5.1.2",
     "dotenv": "18.0.10",
-    "eslint": "8.57.1",
-    "eslint-plugin-import": "2.31.0",
+    "eslint": "10.17.0",
     "fcp-sfd-core": "github:DEFRA/fcp-sfd-core#95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939",
+    "globals": "17.15.0",
     "graphql-request": "7.4.0",
     "husky": "9.1.7",
     "mongodb-memory-server": "12.0.0",
@@ -82,15 +84,7 @@
     "vitest": "5.1.2",
     "winston-transport": "4.9.0"
   },
-  "eslintConfig": {
-    "extends": [
-      "eslint-plugin-import"
-    ]
-  },
   "overrides": {
-    "@graphql-eslint/eslint-plugin": {
-      "@graphql-tools/utils": "^12.0.1"
-    },
     "minimatch@10": "^11.0.4"
   }
 }

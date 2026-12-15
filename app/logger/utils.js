@@ -67,7 +67,7 @@ export const sampleResponse = (response) => {
     if (typeof response === 'string') {
       data = JSON.parse(data)
     }
-  } catch (error) {
+  } catch {
     // Not JSON
   }
 
