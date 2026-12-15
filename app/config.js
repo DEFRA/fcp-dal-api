@@ -1,6 +1,6 @@
 import convict from 'convict'
 import { parseDummyCrnToSbiMapping } from './auth/dummy-crn-to-sbi-mapping.js'
-import { validateUuid, validateAudiences } from './utils/config-validators.js'
+import { validateHttpUrl, validateUuid, validateAudiences } from './utils/config-validators.js'
 
 convict.addFormats({
   uuid: {
@@ -171,6 +171,13 @@ export const config = convict({
       default: null,
       nullable: process.env.DISABLE_AUTH === 'true',
       env: 'DEFRA_ID_WELL_KNOWN_URL'
+    },
+    issuer: {
+      doc: 'The expected issuer of Defra ID tokens',
+      format: validateHttpUrl,
+      default: null,
+      nullable: process.env.DISABLE_AUTH === 'true',
+      env: 'DEFRA_ID_ISSUER'
     },
     timeoutMs: {
       doc: 'Timeout of Defra ID well known/JWKS requests in milliseconds',

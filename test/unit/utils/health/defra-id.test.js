@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockGetPublicKey = vi.fn()
+const mockGetRemoteJwksSet = vi.fn()
+
 const mockLogger = {
   logger: {
     error: vi.fn(),
@@ -13,178 +15,130 @@ vi.doMock('../../../../app/logger/logger.js', () => mockLogger)
 vi.doMock('../../../../app/data-sources/DefraIdJWKS.js', () => ({
   DefraIdJWKS: class {
     getPublicKey = mockGetPublicKey
+    getRemoteJwksSet = mockGetRemoteJwksSet
   }
 }))
 
 const { healthCheck } = await import('../../../../app/utils/health/defra-id.js')
 
 describe('Defra ID health check', () => {
-  const originalFetch = global.fetch
-  const wellKnownUrl = 'https://defra-id.example/well-known'
-  let configGetSpy
+  const originalAuthDisabled = config.get('auth.disabled')
+
+  const kid = 'mock-defra-id-key-id'
+  const reload = vi.fn()
+  const jwks = vi.fn()
 
   beforeEach(() => {
-    configGetSpy = vi.spyOn(config, 'get').mockImplementation((key) => {
-      if (key === 'auth.disabled') {
-        return false
-      }
-      if (key === 'defraId.wellKnownUrl') {
-        return wellKnownUrl
-      }
-      if (key === 'defraId.timeoutMs') {
-        return 5000
-      }
-      throw new Error(`Unexpected config key requested in test: ${key}`)
+    vi.resetAllMocks()
+
+    reload.mockResolvedValue(undefined)
+    jwks.mockReturnValue({
+      keys: [{ kid, kty: 'RSA', use: 'sig', alg: 'RS256' }]
     })
 
+    mockGetRemoteJwksSet.mockResolvedValue({ reload, jwks })
     mockGetPublicKey.mockResolvedValue('public-key')
-    global.fetch = vi.fn().mockImplementation((url) => {
-      if (url === wellKnownUrl) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: vi.fn().mockResolvedValue({ jwks_uri: 'https://defra-id.example/keys' })
-        })
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ keys: [{ kid: 'mock-defra-id-key-id' }] })
-      })
-    })
+
+    config.set('auth.disabled', false)
   })
 
   afterEach(() => {
-    global.fetch = originalFetch
-    configGetSpy.mockRestore()
-    vi.restoreAllMocks()
+    config.set('auth.disabled', originalAuthDisabled)
   })
 
-  it('should skip the health check when auth is disabled', async () => {
-    configGetSpy.mockImplementation((key) => key === 'auth.disabled')
-
-    expect(await healthCheck()).toBeUndefined()
-    expect(global.fetch).not.toHaveBeenCalled()
-  })
-
-  it('should fetch the well known configuration, the jwks_uri, and resolve a public key', async () => {
+  it('should fetch Defra ID JWKS keys and resolve a public key', async () => {
     await healthCheck()
 
-    expect(global.fetch).toHaveBeenCalledWith(wellKnownUrl, { signal: expect.any(AbortSignal) })
-    expect(global.fetch).toHaveBeenCalledWith('https://defra-id.example/keys', {
-      signal: expect.any(AbortSignal)
-    })
-    expect(mockGetPublicKey).toHaveBeenCalledWith('mock-defra-id-key-id')
+    expect(mockGetRemoteJwksSet).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledOnce()
+    expect(jwks).toHaveBeenCalledOnce()
+    expect(mockGetPublicKey).toHaveBeenCalledExactlyOnceWith(kid)
+
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
-      'SUCCESS: Resolved first Defra ID JWKS key for kid: mock-defra-id-key-id'
+      `SUCCESS: Resolved first Defra ID JWKS key for kid: ${kid}`
     )
   })
 
-  it('should log and throw when the well known configuration request is unsuccessful', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 429,
-      text: vi.fn().mockResolvedValue('some upstream error')
-    })
+  it.each([
+    { kid, kty: 'RSA' },
+    { kid, kty: 'RSA', use: 'sig' },
+    { kid, kty: 'RSA', alg: 'RS256' }
+  ])('should resolve a suitable key with optional metadata omitted: %j', async (key) => {
+    jwks.mockReturnValue({ keys: [key] })
 
-    await expect(healthCheck()).rejects.toThrow(
-      'Problem fetching Defra ID well known configuration, status: 429'
-    )
-    expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Error fetching Defra ID well known configuration',
-      {
-        code: expect.any(String),
-        res: expect.any(Object),
-        error: { message: 'some upstream error' }
-      }
-    )
+    await healthCheck()
+
+    expect(mockGetPublicKey).toHaveBeenCalledExactlyOnceWith(kid)
   })
 
-  it('should log and throw when the well known configuration has no jwks_uri', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({})
+  it('should skip unsuitable JWKS keys', async () => {
+    jwks.mockReturnValue({
+      keys: [
+        { kty: 'RSA' },
+        { kid: 'ec-key', kty: 'EC' },
+        { kid: 'encryption-key', kty: 'RSA', use: 'enc' },
+        { kid: 'unsupported-alg', kty: 'RSA', alg: 'RS512' },
+        { kid, kty: 'RSA', use: 'sig', alg: 'RS256' }
+      ]
     })
 
-    await expect(healthCheck()).rejects.toThrow(
-      'Defra ID well known configuration does not contain a jwks_uri'
-    )
-    expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Error parsing Defra ID well known configuration',
-      { code: expect.any(String), res: expect.any(Object) }
-    )
+    await healthCheck()
+
+    expect(mockGetPublicKey).toHaveBeenCalledExactlyOnceWith(kid)
   })
 
-  it('should log and throw when the JWKS request is unsuccessful', async () => {
-    global.fetch.mockImplementationOnce(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ jwks_uri: 'https://defra-id.example/keys' })
-      })
-    )
-    global.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      text: vi.fn().mockResolvedValue('some upstream error')
-    })
+  it('should log and throw when OIDC discovery fails', async () => {
+    mockGetRemoteJwksSet.mockRejectedValueOnce(new Error('Discovery failed'))
 
-    await expect(healthCheck()).rejects.toThrow('Problem fetching Defra ID JWKS keys, status: 500')
-    expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Error fetching Defra ID JWKS keys',
-      {
-        code: expect.any(String),
-        res: expect.any(Object),
-        error: { message: 'some upstream error' }
-      }
-    )
-  })
+    await expect(healthCheck()).rejects.toThrow('Discovery failed')
 
-  it('should log and throw when no JWKS keys array is returned', async () => {
-    global.fetch.mockImplementationOnce(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ jwks_uri: 'https://defra-id.example/keys' })
-      })
-    )
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({})
-    })
+    expect(reload).not.toHaveBeenCalled()
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
 
-    await expect(healthCheck()).rejects.toThrow('Problem inspecting Defra ID JWKS keys response')
-    expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Error parsing Defra ID JWKS keys',
-      {
-        code: expect.any(String),
-        res: expect.any(Object)
-      }
-    )
-  })
-
-  it('should log and throw when no JWKS keys are returned', async () => {
-    global.fetch.mockImplementationOnce(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        json: vi.fn().mockResolvedValue({ jwks_uri: 'https://defra-id.example/keys' })
-      })
-    )
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: vi.fn().mockResolvedValue({ keys: [] })
-    })
-
-    await expect(healthCheck()).rejects.toThrow('Missing Defra ID JWKS keys')
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
       '#DAL - Error checking Defra ID JWKS keys',
       {
         error: expect.any(Error),
-        code: expect.any(String)
+        code: 'DEFRA_ID_JWKS_FETCH_ERROR_001'
+      }
+    )
+  })
+
+  it('should log and throw when JWKS retrieval fails', async () => {
+    reload.mockRejectedValueOnce(new Error('JWKS retrieval failed'))
+
+    await expect(healthCheck()).rejects.toThrow('JWKS retrieval failed')
+
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
+
+    expect(mockLogger.logger.error).toHaveBeenCalledWith(
+      '#DAL - Error checking Defra ID JWKS keys',
+      {
+        error: expect.any(Error),
+        code: 'DEFRA_ID_JWKS_FETCH_ERROR_001'
+      }
+    )
+  })
+
+  it.each([
+    undefined,
+    { keys: [] },
+    { keys: [{ kty: 'RSA' }] },
+    { keys: [{ kid: 'ec-key', kty: 'EC' }] },
+    { keys: [{ kid: 'encryption-key', kty: 'RSA', use: 'enc' }] },
+    { keys: [{ kid: 'unsupported-alg', kty: 'RSA', alg: 'RS512' }] }
+  ])('should log and throw when no suitable JWKS keys are returned: %j', async (keys) => {
+    jwks.mockReturnValue(keys)
+
+    await expect(healthCheck()).rejects.toThrow('Missing Defra ID JWKS keys')
+
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
+
+    expect(mockLogger.logger.error).toHaveBeenCalledWith(
+      '#DAL - Error checking Defra ID JWKS keys',
+      {
+        error: expect.any(Error),
+        code: 'DEFRA_ID_JWKS_FETCH_ERROR_001'
       }
     )
   })
@@ -193,12 +147,24 @@ describe('Defra ID health check', () => {
     mockGetPublicKey.mockRejectedValueOnce(new Error('Unable to resolve key'))
 
     await expect(healthCheck()).rejects.toThrow('Unable to resolve key')
+
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
       '#DAL - Error checking Defra ID JWKS keys',
       {
         error: expect.any(Error),
-        code: expect.any(String)
+        code: 'DEFRA_ID_JWKS_FETCH_ERROR_001'
       }
     )
+  })
+
+  it('should skip the health check when auth is disabled', async () => {
+    config.set('auth.disabled', true)
+
+    await healthCheck()
+
+    expect(mockGetRemoteJwksSet).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+    expect(jwks).not.toHaveBeenCalled()
+    expect(mockGetPublicKey).not.toHaveBeenCalled()
   })
 })

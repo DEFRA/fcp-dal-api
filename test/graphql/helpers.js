@@ -10,7 +10,19 @@ const DEFRA_ID_KID = 'mock-defra-id-key-id'
  * Generates a (locally) signed defra id token, that can be verified within the DAL
  */
 export const signDefraIdToken = (payload) =>
-  jwt.sign(payload, privateKey, { algorithm: 'RS256', keyid: DEFRA_ID_KID })
+  jwt.sign(
+    {
+      iss: config.get('defraId.issuer'),
+      aud: 'defra-id-test-audience',
+      ...payload
+    },
+    privateKey,
+    {
+      algorithm: 'RS256',
+      keyid: DEFRA_ID_KID,
+      expiresIn: '1h'
+    }
+  )
 
 /**
  * Mocks the Defra ID well known configuration and jwks_uri lookups so that a token
@@ -18,22 +30,29 @@ export const signDefraIdToken = (payload) =>
  */
 export const mockDefraIdJwks = () => {
   const wellKnownUrl = new URL(config.get('defraId.wellKnownUrl'))
-  const jwksUri = `${wellKnownUrl.origin}/discovery/v2.0/keys`
+  const issuer = config.get('defraId.issuer')
+  const issuerOrigin = new URL(issuer).origin
+  const jwksUri = `${issuerOrigin}/discovery/v2.0/keys`
   const scope = nock(wellKnownUrl.origin)
 
-  scope.get(wellKnownUrl.pathname).reply(200, { jwks_uri: jwksUri })
-  scope.get('/discovery/v2.0/keys').reply(200, {
-    keys: [
-      {
-        kty: 'RSA',
-        kid: DEFRA_ID_KID,
-        alg: 'RS256',
-        use: 'sig',
-        n: publicKey.export({ format: 'jwk' }).n,
-        e: publicKey.export({ format: 'jwk' }).e
-      }
-    ]
+  scope.get(wellKnownUrl.pathname).reply(200, {
+    issuer,
+    jwks_uri: jwksUri
   })
+  nock(issuerOrigin)
+    .get('/discovery/v2.0/keys')
+    .reply(200, {
+      keys: [
+        {
+          kty: 'RSA',
+          kid: DEFRA_ID_KID,
+          alg: 'RS256',
+          use: 'sig',
+          n: publicKey.export({ format: 'jwk' }).n,
+          e: publicKey.export({ format: 'jwk' }).e
+        }
+      ]
+    })
 }
 
 export const mockOrganisationSearch = (nockInstance, orgId = 'organisationId') => {

@@ -1,22 +1,80 @@
-import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose'
+import { decodeJwt, errors, jwtVerify } from 'jose'
+import StatusCodes from 'http-status-codes'
 import { config } from '../config.js'
 import { DefraIdJWKS } from '../data-sources/DefraIdJWKS.js'
-import { BadRequest, Forbidden, Unauthorized } from '../errors/graphql.js'
+import { BadRequest, Forbidden, HttpError, Unauthorized } from '../errors/graphql.js'
 import { DAL_REQUEST_AUTHENTICATION_DEFRA_ID_001 } from '../logger/codes.js'
 import { logger } from '../logger/logger.js'
+import { validateHttpUrl } from '../utils/config-validators.js'
 
 const defraIdJWKS = new DefraIdJWKS()
 
 export const CRN_MISMATCH_MESSAGE = 'Defra ID token is not valid for the provided CRN'
 
+/**
+ * @typedef {Pick<DefraIdJWKS, 'getPublicKey'>} DefraIdSigningKeySource
+ */
+
+/**
+ * Resolves a signing key for a Defra ID token.
+ *
+ * @param {unknown} kid the signing key ID from the JWT header
+ * @param {DefraIdSigningKeySource} jwksDataSource the JWKS data source
+ */
+async function resolveSigningKey(kid, jwksDataSource) {
+  try {
+    return await jwksDataSource.getPublicKey(kid)
+  } catch (error) {
+    if (
+      error instanceof errors.JWKSNoMatchingKey ||
+      error instanceof errors.JWKSMultipleMatchingKeys
+    ) {
+      throw error
+    }
+
+    throw new HttpError(StatusCodes.SERVICE_UNAVAILABLE)
+  }
+}
+
+/**
+ * Verifies the signature and claims of a Defra ID token.
+ *
+ * @param {string} token the Defra ID token
+ * @param {DefraIdSigningKeySource} jwksDataSource the JWKS data source
+ * @returns {Promise<import('jose').JWTPayload>} the verified token claims
+ */
 async function verifyDefraIdToken(token, jwksDataSource) {
   try {
-    const { kid } = decodeProtectedHeader(token)
-    const signingKey = await jwksDataSource.getPublicKey(kid)
-    const { payload } = await jwtVerify(token, signingKey, { algorithms: ['RS256'] })
+    const issuer = config.get('defraId.issuer')
+
+    validateHttpUrl(issuer)
+
+    const { payload } = await jwtVerify(
+      token,
+      ({ kid }) => resolveSigningKey(kid, jwksDataSource),
+      {
+        algorithms: ['RS256'],
+        issuer,
+        requiredClaims: ['exp', 'iss', 'aud']
+      }
+    )
+
+    // Validate the claim structure until the permitted audiences can be established.
+    const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud]
+    if (
+      audiences.length === 0 ||
+      audiences.some((audience) => typeof audience !== 'string' || audience.trim().length === 0)
+    ) {
+      throw new Error('Invalid Defra ID token audience')
+    }
+
     return payload
   } catch (error) {
-    throw new Unauthorized('Defra ID token failed verification', { originalError: error })
+    if (error instanceof HttpError) {
+      throw error
+    }
+
+    throw new Unauthorized('Defra ID token failed verification')
   }
 }
 
@@ -30,13 +88,20 @@ function decodeUnverifiedDefraIdToken(token) {
   }
 }
 
-// contactId (crn) may be issued as either a string or a number, normalise it to a string. Any other
-// type is not a valid crn
+/**
+ * Normalises a valid CRN to a string.
+ *
+ * @param {unknown} contactId the contact ID from the Defra ID token
+ * @returns {string|undefined} the CRN, if valid
+ */
 function contactIdAsString(contactId) {
-  if (typeof contactId === 'string' || typeof contactId === 'number') {
-    return `${contactId}`
+  if (typeof contactId !== 'string' && typeof contactId !== 'number') {
+    return undefined
   }
-  return undefined
+
+  const crn = `${contactId}`
+
+  return /^[1-9]\d{9}$/.test(crn) ? crn : undefined
 }
 
 function extractCrnFromDefraIdToken(payload) {
@@ -47,29 +112,58 @@ function extractCrnFromDefraIdToken(payload) {
   throw new BadRequest('Defra ID token does not contain crn')
 }
 
+/**
+ * Extracts the organisation ID associated with the supplied SBI from a Defra ID token.
+ *
+ * @param {string} sbi the single business identifier
+ * @param {import('jose').JWTPayload} payload the Defra ID token claims
+ * @returns {string} the organisation ID associated with the SBI
+ * @throws {BadRequest} if the relationships are invalid, ambiguous or do not contain the supplied
+ *   SBI
+ */
 function extractOrgIdFromDefraIdToken(sbi, payload) {
-  if (payload?.relationships && Array.isArray(payload.relationships)) {
-    // Find relationship string that matches the given SBI
-    const relationship = payload.relationships.find((rel) => {
-      const [, tokenSBI] = rel.split(':')
-      return sbi === tokenSBI
-    })
-    if (relationship) {
-      const [orgId] = relationship.split(':')
-      return orgId
+  const errorMessage = 'Defra ID token is not valid for the provided SBI'
+  if (!Array.isArray(payload?.relationships)) {
+    throw new BadRequest(errorMessage)
+  }
+
+  let orgId
+  for (const relationship of payload.relationships) {
+    if (typeof relationship !== 'string') {
+      throw new BadRequest(errorMessage)
+    }
+
+    const [relationshipOrgId, relationshipSbi] = relationship.split(':')
+    if (!/^[a-zA-Z\d_-]+$/.test(relationshipOrgId) || !/^[1-9]\d{8}$/.test(relationshipSbi)) {
+      throw new BadRequest(errorMessage)
+    }
+
+    if (relationshipSbi === sbi) {
+      if (orgId !== undefined && orgId !== relationshipOrgId) {
+        throw new BadRequest(errorMessage)
+      }
+
+      orgId = relationshipOrgId
     }
   }
-  throw new BadRequest('Defra ID token is not valid for the provided SBI')
+
+  if (orgId === undefined) {
+    throw new BadRequest(errorMessage)
+  }
+
+  return orgId
 }
 
 /**
  * Verifies the Defra ID token. Verification is only attempted when authContext.externalAuthHeader
  * is set - a request authenticated another way (internal email/service-account headers) carries no
- * Defra ID token at all, so this resolves to undefined. When the header is present, a failed
- * verification/decode throws an Unauthorized error
+ * Defra ID token at all, so this resolves to undefined.
+ *
+ * Verification or decoding failures result in an Unauthorized error. Failures retrieving discovery
+ * metadata or signing keys result in a Service Unavailable error.
  *
  * @param {{ externalAuthHeader?: string }} authContext
- * @param {{ traceId: string, jwksDataSource?: DefraIdJWKS }} options
+ * @param {{ traceId: string, jwksDataSource?: DefraIdSigningKeySource }} options
  * @returns {Promise<{
  *   crn: () => string,
  *   assertCrnMatchesToken: (crn: string | number) => void,
@@ -107,7 +201,7 @@ export const defraIdContext = async (authContext, { traceId, jwksDataSource = de
     // An external user may only access their own customer record: throws Forbidden for any CRN
     // other than the one in their token
     assertCrnMatchesToken: (crn) => {
-      if (`${crn}` !== extractCrnFromDefraIdToken(tokenPayload)) {
+      if (extractCrnFromDefraIdToken(tokenPayload) !== contactIdAsString(crn)) {
         throw new Forbidden(CRN_MISMATCH_MESSAGE)
       }
     },

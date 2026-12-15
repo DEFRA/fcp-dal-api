@@ -726,7 +726,7 @@ describe('Local mocked dev check', () => {
   it('should support full business schema - external', async () => {
     const tokenValue = jwt.sign(
       {
-        contactId: '11111111',
+        contactId: '9111111100',
         relationships: ['111111111:811111111'] // sfd-id-check: allow
       },
       'test-secret'

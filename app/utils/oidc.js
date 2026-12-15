@@ -29,7 +29,9 @@ export async function discoverJwksUri(wellKnownUrl, expectedIssuer, timeoutMs) {
     throw new Error('Unexpected issuer in OIDC well known configuration')
   }
 
-  const jwksUri = validateHttpUrl(metadata.jwks_uri)
+  validateHttpUrl(metadata.jwks_uri)
+
+  const jwksUri = new URL(metadata.jwks_uri)
   if (jwksUri.username || jwksUri.password || jwksUri.hash) {
     throw new Error('Invalid JWKS URI in OIDC well known configuration')
   }

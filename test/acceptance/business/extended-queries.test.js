@@ -33,7 +33,7 @@ describe('Business - extended queries', () => {
   it('resolves a business query with bank account details - external', async () => {
     const tokenValue = jwt.sign(
       {
-        contactId: '22222222',
+        contactId: '9111111100',
         relationships: ['222222222:822222222'] // sfd-id-check: allow
       },
       'test-secret'

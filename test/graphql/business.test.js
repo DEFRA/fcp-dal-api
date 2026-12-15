@@ -429,7 +429,7 @@ describe('Query.business internal', () => {
   test('authenticated external', async () => {
     configMockPath['kits.dalServiceAccountEmail'] = 'dal-service-account@example.com'
 
-    const crn = '123'
+    const crn = '9234567890'
     const tokenValue = signDefraIdToken({
       contactId: crn,
       relationships: ['organisationId:823456789']
