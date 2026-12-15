@@ -5,6 +5,11 @@ on:
     branches:
       - main
     types: [opened, edited, synchronize, reopened]
+  # The required checks must also report on the merge queue. There the version
+  # bump is checked against the squash commit the queue built, which is what
+  # main will get. The Jira check is advisory, so it runs on pull requests only.
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -12,9 +17,10 @@ permissions:
 
 # Only one run per PR at a time. A new push cancels the run in progress, so the
 # result always reflects the latest commits, and two runs can't both miss the
-# existing comment and post a duplicate.
+# existing comment and post a duplicate. Merge queue runs have no PR number, so
+# group them by their temporary branch, which is unique to each queue entry.
 concurrency:
-  group: pr-title-check-${{ github.event.pull_request.number }}
+  group: pr-title-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,9 +34,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          # Passed via env, not interpolated into the script, as the title is user input
+          # Passed via env, not interpolated into the script, as they are user input
           PR_TITLE: ${{ github.event.pull_request.title }}
+          QUEUE_MESSAGE: ${{ github.event.merge_group.head_commit.message }}
         run: |
           set -euo pipefail
 
@@ -49,13 +57,23 @@ jobs:
           # The squash commit on main is the PR title followed by the commit
           # messages, and the tag action reads all of it. The title is meant to
           # decide the bump, so fail if a commit message would raise it.
-          commits="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits" --jq '.[].commit.message')"
-          titleToken="$(highestToken "$PR_TITLE")"
-          bumpToken="$(highestToken "${PR_TITLE}"$'\n'"${commits}")"
+          if [[ "$EVENT_NAME" == 'merge_group' ]]; then
+            # The queue has already built the squash commit that main will be
+            # fast-forwarded to, so check that rather than the PR's current
+            # title: it is exactly what the tag action will read.
+            title="${QUEUE_MESSAGE%%$'\n'*}"
+            message="$QUEUE_MESSAGE"
+          else
+            commits="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits" --jq '.[].commit.message')"
+            title="$PR_TITLE"
+            message="${PR_TITLE}"$'\n'"${commits}"
+          fi
+          titleToken="$(highestToken "$title")"
+          bumpToken="$(highestToken "$message")"
 
           if [[ -z "$titleToken" ]]; then
             # Suggest the current title with a token added.
-            example="${PR_TITLE//\`/} #patch"
+            example="${title//\`/} #patch"
             msg=":x: The PR title doesn't contain \`#major\`, \`#minor\` or \`#patch\`. Edit the title to add one, e.g. \`${example}\`."
             ok=false
           elif [[ "$bumpToken" != "$titleToken" ]]; then
@@ -83,6 +101,7 @@ jobs:
       # PRs from forks get a read-only token, so commenting fails there. Don't let
       # that fail the check; the result is still in the job summary.
       - name: Find existing comment
+        if: github.event_name == 'pull_request'
         id: find
         continue-on-error: true
         uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
@@ -92,6 +111,7 @@ jobs:
           body-includes: '<!-- version-bump-check -->'
 
       - name: Create or update comment
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
@@ -110,6 +130,8 @@ jobs:
   check-jira-ticket:
     # Branch protection matches on this name; keep it in step if it changes
     name: PR title has Jira ticket
+    # Not a required check, so the merge queue doesn't wait for it: skip it there
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Check the PR title for a Jira ticket or opt-out
