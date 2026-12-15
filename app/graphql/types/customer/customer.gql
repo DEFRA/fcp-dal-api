@@ -119,7 +119,7 @@ type Customer {
   """
   Internal SitiAgri/Portal unique identifier of the customer.
   """
-  personId: ID! #eslint-disable-line @graphql-eslint/no-typename-prefix
+  personId: ID!
   """
   Customer Reference Number (CRN) of the customer. Unique 10-digit number used
   to identify the customer. The customer should know their CRN, although their

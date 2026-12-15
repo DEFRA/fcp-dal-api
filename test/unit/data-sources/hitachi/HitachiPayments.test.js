@@ -93,7 +93,7 @@ describe('HitachiPayments', () => {
 
       try {
         await dataSource.addAuthentication(request)
-      } catch (error) {
+      } catch {
         // We expect this to fail due to network issues in test environment
         // But we can verify that the logger was called with the error
         expect(mockLogger.error).toHaveBeenCalledWith(

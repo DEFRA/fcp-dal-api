@@ -3,7 +3,6 @@ import { Query } from '../../../../app/graphql/resolvers/customer/query.js'
 
 describe('Customer Query Resolver', () => {
   let mockDataSources
-  let mockLogger
 
   beforeEach(() => {
     mockDataSources = {
@@ -25,11 +24,7 @@ describe('Customer Query Resolver', () => {
 
     mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
 
-    const result = await Query.customer(
-      null,
-      { crn },
-      { dataSources: mockDataSources, logger: mockLogger }
-    )
+    const result = await Query.customer(null, { crn }, { dataSources: mockDataSources })
 
     expect(mockDataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(crn)
     expect(result).toEqual({ crn, personId: 123 })
@@ -61,7 +56,7 @@ describe('Customer Query Resolver', () => {
         searchType: 'CUSTOMER_NAME',
         pagination: { page: 1, perPage: 20 }
       },
-      { dataSources: mockDataSources, logger: mockLogger }
+      { dataSources: mockDataSources }
     )
 
     expect(mockDataSources.ruralPaymentsCustomer.personSearch).toHaveBeenCalledWith(
@@ -94,7 +89,7 @@ describe('Customer Query Resolver', () => {
     const result = await Query.isCustomerEmailRegistered(
       null,
       { email: 'test@example.com' },
-      { dataSources: mockDataSources, logger: mockLogger }
+      { dataSources: mockDataSources }
     )
 
     expect(mockDataSources.ruralPaymentsCustomer.validateEmail).toHaveBeenCalledWith(
@@ -111,7 +106,7 @@ describe('Customer Query Resolver', () => {
     const result = await Query.isCustomerEmailRegistered(
       null,
       { email: 'test@example.com' },
-      { dataSources: mockDataSources, logger: mockLogger }
+      { dataSources: mockDataSources }
     )
 
     expect(result).toBe(false)

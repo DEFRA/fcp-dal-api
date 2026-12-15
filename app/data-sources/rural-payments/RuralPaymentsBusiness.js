@@ -178,7 +178,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
       if (error?.extensions?.http?.status === StatusCodes.INTERNAL_SERVER_ERROR) {
         const organisation = await this.getOrganisationById(organisationId)
         if (organisation.locked) {
-          throw new Error('Business is already locked')
+          throw new Error('Business is already locked', { cause: error })
         }
       }
       throw error
@@ -200,7 +200,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
       if (error?.extensions?.http?.status === StatusCodes.INTERNAL_SERVER_ERROR) {
         const organisation = await this.getOrganisationById(organisationId)
         if (!organisation.locked) {
-          throw new Error('Business is already unlocked')
+          throw new Error('Business is already unlocked', { cause: error })
         }
       }
       throw error
@@ -222,7 +222,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
       if (error?.extensions?.http?.status === StatusCodes.INTERNAL_SERVER_ERROR) {
         const organisation = await this.getOrganisationById(organisationId)
         if (!organisation.deactivated) {
-          throw new Error('Business is not deactivated')
+          throw new Error('Business is not deactivated', { cause: error })
         }
       }
       throw error
@@ -245,7 +245,8 @@ export class RuralPaymentsBusiness extends RuralPayments {
         const organisation = await this.getOrganisationById(organisationId)
         if (!organisation.locked) {
           throw new Error(
-            'Business deactivation failed. Business status is not in lock state or business does not exist'
+            'Business deactivation failed. Business status is not in lock state or business does not exist',
+            { cause: error }
           )
         }
       }
