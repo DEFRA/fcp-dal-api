@@ -69,6 +69,27 @@ function applyAuthGate(auth) {
 }
 
 /**
+ * Ensures the consumer is authorised to use the supplied service account.
+ *
+ * @param {string|undefined} authName the authenticated consumer's authorisation name
+ * @param {string|undefined} serviceAccountEmail the supplied service account email address
+ * @throws {Forbidden} if the consumer is not permitted to use the service account
+ */
+function requireAuthorisedServiceAccount(authName, serviceAccountEmail) {
+  if (!serviceAccountEmail || config.get('auth.disabled')) {
+    return
+  }
+
+  const permittedServiceAccountEmail = config.get('auth.entities')[authName]?.serviceAccountEmail
+
+  if (serviceAccountEmail !== permittedServiceAccountEmail) {
+    throw new Forbidden(
+      'Authorization failed, requester is not permitted to use this service account'
+    )
+  }
+}
+
+/**
  * Builds the per-request GraphQL context.
  *
  * @param {*} request the incoming HTTP request
@@ -93,20 +114,8 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
 
   const authContext = endUserAuthContext(request)
   progress.authContext = authContext
-  if (
-    enforceAuth &&
-    !deferredAuthError &&
-    authContext.serviceAccount &&
-    !config.get('auth.disabled')
-  ) {
-    const permittedServiceAccountEmail =
-      config.get('auth.entities')[auth.authName]?.serviceAccountEmail
-
-    if (authContext.serviceAccount !== permittedServiceAccountEmail) {
-      throw new Forbidden(
-        'Authorization failed, requester is not permitted to use this service account'
-      )
-    }
+  if (enforceAuth && !deferredAuthError) {
+    requireAuthorisedServiceAccount(auth.authName, authContext.serviceAccount)
   }
 
   const defraIdCtx = await defraIdContext(authContext, { traceId: request.traceId })
