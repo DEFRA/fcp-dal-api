@@ -12,6 +12,7 @@ import { RuralPaymentsBusiness } from '../data-sources/rural-payments/RuralPayme
 import { RuralPaymentsCustomer } from '../data-sources/rural-payments/RuralPaymentsCustomer.js'
 import { RuralPaymentsReferenceData } from '../data-sources/rural-payments/RuralPaymentsReferenceData.js'
 import { Permissions } from '../data-sources/static/permissions.js'
+import { Forbidden } from '../errors/graphql.js'
 import { logger } from '../logger/logger.js'
 import { db } from '../mongo.js'
 import { publishContextFailureAudit } from './plugins/audit.js'
@@ -92,6 +93,22 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
 
   const authContext = endUserAuthContext(request)
   progress.authContext = authContext
+  if (
+    enforceAuth &&
+    !deferredAuthError &&
+    authContext.serviceAccount &&
+    !config.get('auth.disabled')
+  ) {
+    const permittedServiceAccountEmail =
+      config.get('auth.entities')[auth.authName]?.serviceAccountEmail
+
+    if (authContext.serviceAccount !== permittedServiceAccountEmail) {
+      throw new Forbidden(
+        'Authorization failed, requester is not permitted to use this service account'
+      )
+    }
+  }
+
   const defraIdCtx = await defraIdContext(authContext, { traceId: request.traceId })
   const auditTrail = createAuditTrail(authContext)
 

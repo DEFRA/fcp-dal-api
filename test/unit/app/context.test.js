@@ -444,6 +444,105 @@ describe('context', () => {
     })
   })
 
+  describe('consumer service account authorisation', () => {
+    const landGrantsServiceAccountEmail = config.get(
+      'auth.entities.LAND_GRANTS_API.serviceAccountEmail'
+    )
+    const adminServiceAccountEmail = config.get('auth.entities.ADMIN.serviceAccountEmail')
+    const requestLogger = { warn: vi.fn(), error: vi.fn() }
+
+    let originalAuthDisabledValue
+
+    beforeEach(() => {
+      vi.clearAllMocks()
+      loggerChild.mockReturnValue(requestLogger)
+
+      originalAuthDisabledValue = config.get('auth.disabled')
+      config.set('auth.disabled', false)
+    })
+
+    afterEach(() => {
+      config.set('auth.disabled', originalAuthDisabledValue)
+    })
+
+    const mockAuthorisedConsumer = (authName) => {
+      const { entityId, serviceName } = config.get(`auth.entities.${authName}`)
+
+      const auth = {
+        authenticated: true,
+        entityId,
+        authName,
+        serviceName
+      }
+
+      getAuthorisedEntityMock.mockResolvedValue(auth)
+
+      return auth
+    }
+
+    test.each([
+      ['LAND_GRANTS_API', landGrantsServiceAccountEmail],
+      ['ADMIN', adminServiceAccountEmail]
+    ])(
+      'permits %s to use its configured service account',
+      async (authName, serviceAccountEmail) => {
+        expect(serviceAccountEmail).toBeTruthy()
+        mockAuthorisedConsumer(authName)
+
+        const request = { headers: { 'service-account': serviceAccountEmail } }
+
+        const result = await context({ request })
+
+        expect(result.authContext.serviceAccount).toBe(serviceAccountEmail)
+      }
+    )
+
+    test.each([
+      ['CONSOLIDATED_VIEW', landGrantsServiceAccountEmail],
+      ['SINGLE_FRONT_DOOR', landGrantsServiceAccountEmail],
+      ['LAND_GRANTS_API', adminServiceAccountEmail],
+      ['ADMIN', landGrantsServiceAccountEmail]
+    ])(
+      'rejects %s when using an unauthorised service account',
+      async (authName, serviceAccountEmail) => {
+        const auth = mockAuthorisedConsumer(authName)
+        const request = { headers: { 'service-account': serviceAccountEmail } }
+
+        await expect(context({ request })).rejects.toBeInstanceOf(Forbidden)
+
+        expect(RuralPaymentsBusinessMock).not.toHaveBeenCalled()
+        expect(publishContextFailureAuditMock).toHaveBeenCalledExactlyOnceWith({
+          request,
+          auth,
+          authContext: expect.objectContaining({ serviceAccount: serviceAccountEmail }),
+          error: expect.any(Forbidden),
+          requestLogger
+        })
+      }
+    )
+
+    test('permits a consumer without a service account to make an internal user request', async () => {
+      mockAuthorisedConsumer('CONSOLIDATED_VIEW')
+
+      const request = { headers: { email: 'user@example.com' } }
+
+      const result = await context({ request })
+
+      expect(result.authContext.internalAuthHeader).toBe('user@example.com')
+    })
+
+    test('does not restrict service account usage when auth is disabled', async () => {
+      config.set('auth.disabled', true)
+      mockAuthorisedConsumer('CONSOLIDATED_VIEW')
+
+      const request = { headers: { 'service-account': landGrantsServiceAccountEmail } }
+
+      const result = await context({ request })
+
+      expect(result.authContext.serviceAccount).toBe(landGrantsServiceAccountEmail)
+    })
+  })
+
   describe('when the context cannot be created', () => {
     const requestLogger = { warn: vi.fn(), error: vi.fn() }
 
