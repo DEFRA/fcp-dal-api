@@ -8,7 +8,7 @@ import { CustomerService } from '../../../app/services/CustomerService.js'
 // A structurally valid JWT is enough here: with auth.disabled the Defra ID token is only
 // decoded (jose's decodeJwt), never signature-verified, so the signing secret doesn't matter.
 const validDefraIdToken = jwt.sign(
-  { contactId: 'contact-1', relationships: ['org-1:823456789'] },
+  { contactId: '9234567890', relationships: ['org-1:823456789'] },
   'test-secret'
 )
 

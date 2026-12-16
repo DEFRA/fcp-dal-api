@@ -34,7 +34,7 @@ export function normaliseUuid(value) {
  * Validates an HTTP or HTTPS URL configuration value.
  *
  * @param {unknown} value the configuration value
- * @returns {URL} the validated URL
+ * @throws {TypeError} if the value is not a string
  * @throws {Error} if the value is not a valid HTTP or HTTPS URL
  */
 export function validateHttpUrl(value) {
@@ -46,8 +46,6 @@ export function validateHttpUrl(value) {
   if (!url || !['http:', 'https:'].includes(url.protocol)) {
     throw new Error('Must be a valid HTTP or HTTPS URL')
   }
-
-  return url
 }
 
 /**

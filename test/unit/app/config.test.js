@@ -57,6 +57,7 @@ const stubEnabledAuthentication = () => {
   vi.stubEnv('OIDC_AUDIENCES', 'api://appid,api://dal')
   vi.stubEnv('OIDC_TIMEOUT_MS', '5000')
   vi.stubEnv('DEFRA_ID_WELL_KNOWN_URL', 'https://example.com/defra-id-well-known')
+  vi.stubEnv('DEFRA_ID_ISSUER', 'https://defra-id.example.test')
   vi.stubEnv('DEFRA_ID_TIMEOUT_MS', '4500')
 
   stubConsumerIdentities()
@@ -87,6 +88,7 @@ describe('config', () => {
       'OIDC_AUDIENCES',
       'OIDC_TIMEOUT_MS',
       'DEFRA_ID_WELL_KNOWN_URL',
+      'DEFRA_ID_ISSUER',
       'DEFRA_ID_TIMEOUT_MS',
       'HITACHI_ENTRA_TENANT_ID',
       'HITACHI_ENTRA_CLIENT_ID',
@@ -129,6 +131,7 @@ describe('config', () => {
     expect(config.get('oidc.audiences')).toBe(null)
     expect(config.get('oidc.timeoutMs')).toBe(null)
     expect(config.get('defraId.wellKnownUrl')).toBe(null)
+    expect(config.get('defraId.issuer')).toBe(null)
     expect(config.get('defraId.timeoutMs')).toBe(null)
     expect(authorisedEntities).toEqual({})
   })
@@ -187,6 +190,7 @@ describe('config', () => {
     expect(config.get('oidc.audiences')).toEqual(['api://appid', 'api://dal'])
     expect(config.get('oidc.timeoutMs')).toBe(5000)
     expect(config.get('defraId.wellKnownUrl')).toBe('https://example.com/defra-id-well-known')
+    expect(config.get('defraId.issuer')).toBe('https://defra-id.example.test')
     expect(config.get('defraId.timeoutMs')).toBe(4500)
     expect(config.get('auth.disabled')).toBe(false)
 
@@ -268,6 +272,7 @@ describe('config', () => {
       'oidc.audiences: Must be a comma-separated list of audiences',
       'oidc.timeoutMs: must be an integer',
       'defraId.wellKnownUrl: must be of type String',
+      'defraId.issuer: Must be a valid HTTP or HTTPS URL',
       'defraId.timeoutMs: must be an integer',
       'auth.entities.ADMIN.entityId: Must be a valid UUID',
       'auth.entities.CONSOLIDATED_VIEW.entityId: Must be a valid UUID',
@@ -453,6 +458,50 @@ describe('config', () => {
           )
         }
       )
+    })
+
+    describe('Defra ID trust configuration', () => {
+      beforeEach(() => {
+        vi.stubEnv('DISABLE_AUTH', 'false')
+        vi.stubEnv('DEFRA_ID_ISSUER', 'https://defra-id.example.test')
+      })
+
+      it('requires an issuer when authentication is enabled', async () => {
+        vi.stubEnv('DEFRA_ID_ISSUER', undefined)
+
+        await expect(loadFreshConfig()).rejects.toThrow('defraId.issuer')
+      })
+
+      it.each(['', 'not-a-url', 'ftp://defra-id.example.test'])(
+        'rejects an invalid issuer: %s',
+        async (issuer) => {
+          vi.stubEnv('DEFRA_ID_ISSUER', issuer)
+
+          await expect(loadFreshConfig()).rejects.toThrow('defraId.issuer')
+        }
+      )
+
+      it('allows the issuer to be omitted when authentication is disabled', async () => {
+        vi.stubEnv('DISABLE_AUTH', 'true')
+        vi.stubEnv('DEFRA_ID_ISSUER', undefined)
+
+        const { config } = await loadFreshConfig()
+
+        expect(config.get('defraId.issuer')).toBeNull()
+      })
+
+      it.each([
+        'https://defra-id.example.test',
+        'https://defra-id.example.test/',
+        'https://defra-id.example.test/SomePath/',
+        'https://defra-id.example.test:443'
+      ])('preserves the exact issuer identifier: %s', async (issuer) => {
+        vi.stubEnv('DEFRA_ID_ISSUER', issuer)
+
+        const { config } = await loadFreshConfig()
+
+        expect(config.get('defraId.issuer')).toBe(issuer)
+      })
     })
 
     describe('consumer identity configuration', () => {

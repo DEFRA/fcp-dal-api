@@ -1,26 +1,33 @@
 import { createRemoteJWKSet } from 'jose'
 import { config } from '../config.js'
+import { discoverJwksUri } from '../utils/oidc.js'
 
+/** @type {ReturnType<typeof createRemoteJWKSet> | null} */
 let jwksSet = null
 
 export class DefraIdJWKS {
   async getRemoteJwksSet() {
     if (!jwksSet) {
       const wellKnownUrl = config.get('defraId.wellKnownUrl')
+      const issuer = config.get('defraId.issuer')
       const timeoutMs = config.get('defraId.timeoutMs')
-      const response = await fetch(wellKnownUrl, { signal: AbortSignal.timeout(timeoutMs) })
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch Defra ID well known configuration, status: ${response.status}`
-        )
+
+      const discoveryUrl = new URL(wellKnownUrl)
+      if (
+        discoveryUrl.protocol !== 'https:' ||
+        discoveryUrl.username ||
+        discoveryUrl.password ||
+        discoveryUrl.hash
+      ) {
+        throw new Error('Invalid Defra ID discovery URL')
       }
 
-      const { jwks_uri: jwksUri } = await response.json()
-      if (!jwksUri) {
-        throw new Error('Defra ID well known configuration does not contain a jwks_uri')
+      const jwksUri = await discoverJwksUri(wellKnownUrl, issuer, timeoutMs)
+      if (jwksUri.protocol !== 'https:' || jwksUri.origin !== new URL(issuer).origin) {
+        throw new Error('Unexpected Defra ID JWKS origin')
       }
 
-      jwksSet = createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: timeoutMs })
+      jwksSet = createRemoteJWKSet(jwksUri, { timeoutDuration: timeoutMs })
     }
 
     return jwksSet

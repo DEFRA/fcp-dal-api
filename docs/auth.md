@@ -232,9 +232,107 @@ it, and authorisation still applies to the external user.
 
 ## External User requests
 
-- Set `x-forwarded-authorization` header to a Defra ID token that contains the
-  relevant <abbr title="Customer Reference Number">CRN</abbr> and <abbr title="Single Business Identifier">SBI</abbr>
-  (if requesting business data)
+Set the `x-forwarded-authorization` header to the Defra ID token representing the external user.
+
+This is separate from the consumer access token supplied in the `Authorization` header. Successful consumer
+authentication and authorisation does not establish the identity of the external user.
+
+## Defra ID token verification
+
+When authentication is enabled, DAL verifies Defra ID tokens against the trusted issuer configured for the environment.
+
+The following requirements apply:
+
+- The token must have a valid RS256 signature from a trusted Defra ID signing key.
+- The `iss` claim must match the configured issuer.
+- The `aud` claim must be a non-blank string or a non-empty array of non-blank strings.
+- The `exp` claim must be present and the token must not have expired.
+- The `nbf` claim, where present, must be satisfied.
+
+The issuer returned by the OpenID Connect discovery endpoint must match the configured issuer. Both the discovery and
+signing key endpoints must use HTTPS. The signing key endpoint must have the same origin as the configured issuer, which
+may differ from the origin of the discovery endpoint.
+
+Signing keys are cached and refreshed as required.
+
+When authentication is enabled, startup health checks verify that Defra ID signing keys can be discovered and resolved.
+
+## Defra ID claim validation
+
+In addition to verifying the token, DAL validates the claims it uses for identification and authorisation.
+
+### Customer identification
+
+The `contactId` claim identifies the external user's <abbr title="Customer Reference Number">CRN</abbr>.
+
+- The CRN may be supplied as a string or number.
+- The CRN must contain ten digits and must not start with zero.
+- Where an operation requires the external user to access their own customer record, the requested CRN must match the
+  CRN in the token.
+
+### Business relationships
+
+The `relationships` claim identifies the businesses associated with the external user.
+
+Where DAL uses this claim to identify a business:
+
+- The claim must be an array of strings.
+- Each relationship must contain an organisation ID and a <abbr title="Single Business Identifier">SBI</abbr>, separated
+  by a colon.
+- The organisation ID must contain only ASCII letters, digits, underscores or hyphens.
+- The SBI must contain nine digits and must not start with zero.
+- Additional colon-separated relationship metadata is permitted.
+- Multiple relationships matching the requested SBI must identify the same organisation.
+- A relationship matching the requested SBI must be present.
+
+Missing, malformed or ambiguous claims cannot satisfy the corresponding authorisation checks.
+
+Successful Defra ID token verification does not override existing field-level access restrictions or Rural Payments
+authorisation requirements.
+
+## Defra ID authentication configuration
+
+The following environment variables configure Defra ID token verification.
+
+| Environment variable      | Description                                                   |
+| ------------------------- | ------------------------------------------------------------- |
+| `DEFRA_ID_WELL_KNOWN_URL` | The trusted HTTPS OpenID Connect discovery endpoint.          |
+| `DEFRA_ID_ISSUER`         | The expected issuer of Defra ID tokens.                       |
+| `DEFRA_ID_TIMEOUT_MS`     | Timeout in milliseconds for OIDC discovery and JWKS requests. |
+
+These settings are required when authentication is enabled and must correspond to the intended Defra ID authentication
+flow for the environment.
+
+Invalid or missing trust configuration prevents successful token verification.
+
+When authentication is disabled, Defra ID tokens are decoded without signature or JWT claim verification. Claims used
+for identification and authorisation remain subject to validation.
+
+The existing dummy CRN to SBI mapping available in dev and test is a separate mechanism and is unaffected by Defra ID
+token verification.
+
+## Defra ID authentication errors
+
+When authentication is enabled, Defra ID token verification failures return the following responses:
+
+| Failure                                    | HTTP status | GraphQL error code    | Message                            |
+| ------------------------------------------ | ----------- | --------------------- | ---------------------------------- |
+| Invalid or unverifiable Defra ID token     | 401         | `UNAUTHORIZED`        | Defra ID token failed verification |
+| Discovery or signing key retrieval failure | 503         | `SERVICE UNAVAILABLE` | Service Unavailable                |
+
+Verification failures intentionally use generic responses to avoid disclosing token contents, trust configuration or
+internal verification diagnostics.
+
+A Defra ID authentication failure does not result in a `WWW-Authenticate` header, as the Defra ID token is separate from
+the consumer's Bearer access token.
+
+A 503 response indicates that the token could not be verified due to a discovery or signing key retrieval failure. This
+indicates a service or trust configuration failure rather than a rejection of the consumer's credentials.
+
+Missing or malformed claims required by an operation result in a `BAD REQUEST` error. A customer reference number that
+does not match the external user's identity results in a `FORBIDDEN` error.
+
+Consumers should use HTTP status codes and GraphQL error codes rather than relying on exact error message text.
 
 ## Service Account requests
 

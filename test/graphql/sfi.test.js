@@ -125,7 +125,7 @@ describe('SFI Query', () => {
 
     mockDefraIdJwks()
     const tokenValue = signDefraIdToken({
-      contactId: '123',
+      contactId: '9234567890',
       relationships: ['organisationId:823456789']
     })
 

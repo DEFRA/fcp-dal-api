@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateKeyPairSync } from 'node:crypto'
 import { jwtVerify } from 'jose'
 import jwt from 'jsonwebtoken'
 import nock from 'nock'
 import { config } from '../../../app/config.js'
+
 const { DefraIdJWKS } = await import('../../../app/data-sources/DefraIdJWKS.js')
 
 describe('DefraIdJWKS', () => {
@@ -12,7 +13,9 @@ describe('DefraIdJWKS', () => {
   })
 
   const wellKnownUrl = new URL(config.get('defraId.wellKnownUrl'))
-  const jwksUri = `${wellKnownUrl.origin}/discovery/v2.0/keys`
+  const issuer = config.get('defraId.issuer')
+  const issuerOrigin = new URL(issuer).origin
+  const jwksUri = `${issuerOrigin}/discovery/v2.0/keys`
 
   beforeAll(() => {
     nock.disableNetConnect()
@@ -25,14 +28,44 @@ describe('DefraIdJWKS', () => {
     new DefraIdJWKS().clearJwksSet()
   })
 
-  afterAll(() => {
+  afterEach(() => {
     nock.cleanAll()
+  })
+
+  afterAll(() => {
     nock.enableNetConnect()
   })
 
+  it.each([
+    'http://identity.example.com/discovery',
+    'https://user:password@identity.example.com/discovery',
+    'https://identity.example.com/discovery#fragment'
+  ])('rejects an unsuitable discovery URL: %s', async (url) => {
+    const originalUrl = config.get('defraId.wellKnownUrl')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    config.set('defraId.wellKnownUrl', url)
+
+    try {
+      const jwks = new DefraIdJWKS()
+
+      await expect(jwks.getPublicKey('mock-key-id-123')).rejects.toThrow(
+        'Invalid Defra ID discovery URL'
+      )
+
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      config.set('defraId.wellKnownUrl', originalUrl)
+      fetchSpy.mockRestore()
+    }
+  })
+
   it('discovers jwks_uri from the well known configuration and returns the matching public key', async () => {
-    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, { jwks_uri: jwksUri })
-    nock(wellKnownUrl.origin)
+    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
+      issuer,
+      jwks_uri: jwksUri
+    })
+    nock(issuerOrigin)
       .get('/discovery/v2.0/keys')
       .reply(200, {
         keys: [
@@ -70,38 +103,81 @@ describe('DefraIdJWKS', () => {
     const jwks = new DefraIdJWKS()
 
     await expect(jwks.getPublicKey('mock-key-id-123')).rejects.toThrow(
-      'Failed to fetch Defra ID well known configuration, status: 500'
+      'Failed to fetch OIDC well known configuration, status: 500'
     )
   })
 
   it('throws when the well known configuration does not contain a jwks_uri', async () => {
-    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {})
+    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, { issuer })
 
     const jwks = new DefraIdJWKS()
 
     await expect(jwks.getPublicKey('mock-key-id-123')).rejects.toThrow(
-      'Defra ID well known configuration does not contain a jwks_uri'
+      'Must be a valid HTTP or HTTPS URL'
     )
   })
 
-  it('clearJwksSet forces a fresh discovery on the next call', async () => {
-    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, { jwks_uri: jwksUri })
+  it.each([undefined, null, '', 'https://unexpected-issuer.example.com'])(
+    'rejects unexpected issuer metadata: %s',
+    async (actualIssuer) => {
+      nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
+        issuer: actualIssuer,
+        jwks_uri: jwksUri
+      })
+
+      const jwks = new DefraIdJWKS()
+
+      await expect(jwks.getPublicKey('mock-key-id-123')).rejects.toThrow(
+        'Unexpected issuer in OIDC well known configuration'
+      )
+    }
+  )
+
+  it.each([
+    'https://unexpected-host.example.com',
+    wellKnownUrl.origin,
+    issuerOrigin.replace('https:', 'http:')
+  ])('rejects a JWKS URI from an unexpected origin: %s', async (origin) => {
+    const unexpectedJwks = nock(origin).get('/keys').reply(200, { keys: [] })
+
     nock(wellKnownUrl.origin)
-      .get('/discovery/v2.0/keys')
-      .reply(200, { keys: [{ kty: 'RSA', kid: 'first-kid', alg: 'RS256', use: 'sig' }] })
+      .get(wellKnownUrl.pathname)
+      .reply(200, {
+        issuer,
+        jwks_uri: `${origin}/keys`
+      })
+
+    const jwks = new DefraIdJWKS()
+
+    await expect(jwks.getPublicKey('mock-key-id-123')).rejects.toThrow(
+      'Unexpected Defra ID JWKS origin'
+    )
+
+    expect(unexpectedJwks.isDone()).toBe(false)
+  })
+
+  it('clearJwksSet forces a fresh discovery on the next call', async () => {
+    const discovery = nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
+      issuer,
+      jwks_uri: jwksUri
+    })
 
     const jwks = new DefraIdJWKS()
     const firstJwksSet = await jwks.getRemoteJwksSet()
 
+    expect(discovery.isDone()).toBe(true)
+    expect(await jwks.getRemoteJwksSet()).toBe(firstJwksSet)
+
     jwks.clearJwksSet()
 
-    nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, { jwks_uri: jwksUri })
-    nock(wellKnownUrl.origin)
-      .get('/discovery/v2.0/keys')
-      .reply(200, { keys: [{ kty: 'RSA', kid: 'second-kid', alg: 'RS256', use: 'sig' }] })
+    const freshDiscovery = nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
+      issuer,
+      jwks_uri: jwksUri
+    })
 
     const secondJwksSet = await jwks.getRemoteJwksSet()
 
     expect(secondJwksSet).not.toBe(firstJwksSet)
+    expect(freshDiscovery.isDone()).toBe(true)
   })
 })
