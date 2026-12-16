@@ -1,6 +1,19 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
 import { describe, expect, it } from 'vitest'
+import {
+  addressMatcher,
+  arrayOfMatcher,
+  booleanMatcher,
+  customerRoleMatcher,
+  isoDateMatcher,
+  isoDateTimeMatcher,
+  nonEmptyArrayOfMatcher,
+  nullOrMatcher,
+  numericStringMatcher,
+  statusMatcher,
+  stringMatcher
+} from '../matchers.js'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 const customerQuery = gql`
@@ -92,64 +105,42 @@ const customerQuery = gql`
 const customer = {
   personId: '11111111',
   crn: '9111111100',
+  // the values below come from the mock's faker-generated fixtures, so only their shape is checked
   info: {
     name: {
-      title: 'Mr.',
-      otherTitle: 'IV',
-      first: 'Raul',
-      middle: 'Demario',
-      last: 'Feil'
+      title: nullOrMatcher(String),
+      otherTitle: nullOrMatcher(String),
+      first: stringMatcher,
+      middle: nullOrMatcher(String),
+      last: stringMatcher
     },
-    dateOfBirth: '1964-02-13',
+    dateOfBirth: isoDateMatcher,
     phone: {
-      mobile: '0101 838 3675',
-      landline: '055 8858 9675'
+      mobile: nullOrMatcher(String),
+      landline: nullOrMatcher(String)
     },
     email: {
-      address: 'raul.feil@questionable-millet.uk',
-      validated: false
+      address: stringMatcher,
+      validated: booleanMatcher
     },
-    status: {
-      locked: false,
-      confirmed: false,
-      deactivated: true
-    },
-    address: {
-      pafOrganisationName: null,
-      line1: '681',
-      line2: '7 Tito Wood',
-      line3: 'South Yundtington',
-      line4: 'JT0 2WK',
-      line5: 'Mozambique',
-      buildingNumberRange: null,
-      buildingName: null,
-      flatName: null,
-      street: null,
-      city: "Bode-Gorczany-under-O'Kon-Ebert",
-      county: null,
-      postalCode: 'E3G 7YZ',
-      country: 'Wales',
-      uprn: '078329933641',
-      dependentLocality: null,
-      doubleDependentLocality: null,
-      typeId: null
-    },
-    doNotContact: true,
-    personalIdentifiers: ['2363710898', '7209755783'] // sfd-id-check: allow
+    status: statusMatcher,
+    address: addressMatcher,
+    doNotContact: booleanMatcher,
+    personalIdentifiers: arrayOfMatcher(numericStringMatcher)
   },
   businesses: [
     {
-      name: 'Bechtelar - Stamm',
+      name: stringMatcher,
       organisationId: '111111111', // sfd-id-check: allow
       sbi: '811111111',
-      role: 'Key Contact'
+      role: customerRoleMatcher
     }
   ],
   business: {
     organisationId: '111111111', // sfd-id-check: allow
     sbi: '811111111',
-    name: 'Bechtelar - Stamm',
-    role: 'Key Contact',
+    name: stringMatcher,
+    role: customerRoleMatcher,
     permissionGroups: [
       {
         id: 'BASIC_PAYMENT_SCHEME',
@@ -261,31 +252,22 @@ const customer = {
     ]
   },
   authenticationQuestions: {
-    memorableDate: null,
-    memorableEvent: null,
-    memorableLocation: null,
-    updatedAt: null,
+    // faker-generated in the mock, all null for some customers
+    memorableDate: nullOrMatcher(String),
+    memorableEvent: nullOrMatcher(String),
+    memorableLocation: nullOrMatcher(String),
+    updatedAt: nullOrMatcher(String),
     isFound: true
   }
 }
-const messages = [
-  {
-    id: '4219813749', // sfd-id-check: allow
-    subject: 'Vulnero talio necessitatibus vero complectus venio convoco calculus veritatis.',
-    date: '2023-07-23T20:23:12.681Z',
-    body: '<p>Absconditus vulgaris calco acquiro.</p>',
-    read: true,
-    deleted: false
-  },
-  {
-    id: '2023306539', // sfd-id-check: allow
-    subject: 'Demulceo claro dedico degenero at vitae caelum adnuo cruentus.',
-    date: '2024-08-29T06:53:08.606Z',
-    body: '<p>Barba ocer alveus depromo tener comis acerbitas cohaero nemo.</p>',
-    read: false,
-    deleted: false
-  }
-]
+const message = {
+  id: numericStringMatcher,
+  subject: stringMatcher,
+  date: isoDateTimeMatcher,
+  body: stringMatcher,
+  read: booleanMatcher,
+  deleted: booleanMatcher
+}
 
 describe('Customer Queries', () => {
   it('should support full customer schema - internal', async () => {
@@ -302,7 +284,7 @@ describe('Customer Queries', () => {
     expect(response).not.toHaveProperty('errors')
     expect(response.customer).toEqual({
       ...customer,
-      business: { ...customer.business, messages: expect.arrayContaining(messages) }
+      business: { ...customer.business, messages: arrayOfMatcher(message) }
     })
   })
 
@@ -327,7 +309,7 @@ describe('Customer Queries', () => {
     expect(response).not.toHaveProperty('errors')
     expect(response.customer).toEqual({
       ...customer,
-      business: { ...customer.business, messages: expect.arrayContaining(messages) }
+      business: { ...customer.business, messages: arrayOfMatcher(message) }
     })
   })
 
@@ -350,13 +332,12 @@ describe('Customer Queries', () => {
       { email: 'some-email' }
     )
 
-    expect(response.customer.business.messages).toEqual([
-      { id: '2023306539', date: '2024-08-29T06:53:08.606Z' }, // sfd-id-check: allow
-      { id: '5514348645', date: '2024-01-30T00:16:20.757Z' }, // sfd-id-check: allow
-      { id: '9983911729', date: '2024-03-02T21:09:31.939Z' },
-      { id: '747808064', date: '2024-06-21T12:43:47.401Z' }, // sfd-id-check: allow
-      { id: '9194806935', date: '2024-10-21T18:43:25.491Z' },
-      { id: '4175223768', date: '2024-06-18T07:16:11.729Z' } // sfd-id-check: allow
-    ])
+    const { messages } = response.customer.business
+    expect(messages).toEqual(
+      nonEmptyArrayOfMatcher({ id: numericStringMatcher, date: isoDateTimeMatcher })
+    )
+    for (const message of messages) {
+      expect(message.date >= '2024-01-01').toBe(true)
+    }
   })
 })
