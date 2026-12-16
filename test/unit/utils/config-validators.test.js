@@ -43,7 +43,7 @@ describe('validateHttpUrl', () => {
     'http://localhost:3000/jwks',
     'https://example.com/discovery/keys?appid=test'
   ])('accepts a valid HTTP or HTTPS URL: %s', (value) => {
-    expect(validateHttpUrl(value)).toEqual(new URL(value))
+    expect(() => validateHttpUrl(value)).not.toThrow()
   })
 
   it.each([

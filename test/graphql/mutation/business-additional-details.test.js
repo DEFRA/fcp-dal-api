@@ -325,7 +325,7 @@ describe('business - external', () => {
   test('update business legal status', async () => {
     const tokenValue = signDefraIdToken({
       relationships: ['organisationId:823456789'],
-      contactId: 'crn'
+      contactId: '9234567890'
     })
     const input = {
       sbi: '823456789',

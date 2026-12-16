@@ -3,9 +3,12 @@ import hapiApollo from '@as-integrations/hapi'
 import { errors } from 'jose'
 import jwt from 'jsonwebtoken'
 import { getIntrospectionQuery } from 'graphql'
+import nock from 'nock'
 import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../../../app/config.js'
+import { DefraIdJWKS } from '../../../../../app/data-sources/DefraIdJWKS.js'
+import { mockDefraIdJwks, signDefraIdToken } from '../../../../graphql/helpers.js'
 
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const { privateKey: wrongPrivateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -188,6 +191,119 @@ describe('GraphQL endpoint authorisation', () => {
 
   describe('when auth is enabled', () => {
     useConfig('auth.disabled', false)
+
+    describe('Defra ID authentication', () => {
+      useConfig('graphqlDashboardEnabled', false)
+
+      beforeEach(() => {
+        new DefraIdJWKS().clearJwksSet()
+        nock.disableNetConnect()
+      })
+
+      afterEach(() => {
+        new DefraIdJWKS().clearJwksSet()
+        nock.cleanAll()
+        nock.enableNetConnect()
+      })
+
+      test('responds 200 to a request with a valid Defra ID token', async () => {
+        mockDefraIdJwks()
+
+        const token = signDefraIdToken({
+          contactId: '9234567890',
+          relationships: ['orgId1:823456789'],
+          aud: 'another-audience'
+        })
+
+        const response = await post(typenamePayload, authorisedApplicationToken, {
+          'x-forwarded-authorization': token
+        })
+
+        expect(response.statusCode).toBe(200)
+        expect(response.headers['www-authenticate']).toBeUndefined()
+        expect(JSON.parse(response.payload)).toEqual({
+          data: { __typename: 'Query' }
+        })
+        expect(nock.isDone()).toBe(true)
+      })
+
+      test.each([
+        ['an incorrect issuer', { iss: 'https://unexpected-issuer.example.com' }],
+        ['a missing audience', { aud: undefined }],
+        ['a malformed audience', { aud: [] }]
+      ])('responds 401 to a Defra ID token with %s', async (_description, claims) => {
+        mockDefraIdJwks()
+
+        const token = signDefraIdToken({
+          contactId: '9234567890',
+          ...claims
+        })
+
+        const response = await post(validPayload, authorisedApplicationToken, {
+          'x-forwarded-authorization': token
+        })
+
+        expect(response.statusCode).toBe(401)
+        expect(response.headers['www-authenticate']).toBeUndefined()
+        expect(JSON.parse(response.payload)).toStrictEqual({
+          errors: [unauthorizedError('Defra ID token failed verification')]
+        })
+        expect(nock.isDone()).toBe(true)
+        expect(publishedAudit()).toEqual({
+          status: 'failure',
+          errorCodes: ['UNAUTHORIZED'],
+          ip: '127.0.0.1'
+        })
+      })
+
+      test.each(['discovery', 'JWKS'])(
+        'responds 503 when Defra ID %s retrieval fails',
+        async (failure) => {
+          const wellKnownUrl = new URL(config.get('defraId.wellKnownUrl'))
+          const scope = nock(wellKnownUrl.origin)
+
+          if (failure === 'discovery') {
+            scope.get(wellKnownUrl.pathname).reply(503)
+          } else {
+            const issuer = config.get('defraId.issuer')
+            const issuerOrigin = new URL(issuer).origin
+            const jwksPath = '/discovery/v2.0/keys'
+
+            scope.get(wellKnownUrl.pathname).reply(200, {
+              issuer,
+              jwks_uri: `${issuerOrigin}${jwksPath}`
+            })
+
+            nock(issuerOrigin).get(jwksPath).reply(503)
+          }
+
+          const token = signDefraIdToken({
+            contactId: '9234567890'
+          })
+
+          const response = await post(validPayload, authorisedApplicationToken, {
+            'x-forwarded-authorization': token
+          })
+
+          expect(response.statusCode).toBe(503)
+          expect(response.headers['www-authenticate']).toBeUndefined()
+          expect(JSON.parse(response.payload)).toStrictEqual({
+            errors: [
+              {
+                message: 'Service Unavailable',
+                extensions: { code: 'SERVICE UNAVAILABLE' }
+              }
+            ]
+          })
+          expect(nock.isDone()).toBe(true)
+          expect(publishedAudit()).toEqual({
+            status: 'failure',
+            errorCodes: ['SERVICE UNAVAILABLE'],
+            ip: '127.0.0.1'
+          })
+        }
+      )
+    })
 
     describe.each([false, true])('when the dashboard enabled setting is %s', (dashboardEnabled) => {
       useConfig('graphqlDashboardEnabled', dashboardEnabled)

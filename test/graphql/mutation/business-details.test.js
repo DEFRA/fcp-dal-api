@@ -757,7 +757,7 @@ describe('business', () => {
 describe('business - external gateway', () => {
   const tokenValue = signDefraIdToken({
     relationships: ['organisationId:823456789'],
-    contactId: 'crn'
+    contactId: '9234567890'
   })
   afterEach(() => {
     nock.cleanAll()
