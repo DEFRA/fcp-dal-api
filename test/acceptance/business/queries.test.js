@@ -2,9 +2,9 @@ import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
 import { describe, expect, it } from 'vitest'
 import {
-  arrayOfMatcher,
   booleanMatcher,
   isoDateMatcher,
+  nonEmptyArrayOfMatcher,
   numberMatcher,
   numericStringMatcher,
   stringMatcher
@@ -142,7 +142,8 @@ describe('Business Queries - payments', () => {
     date: isoDateMatcher,
     amount: numberMatcher,
     currency: stringMatcher,
-    lineItems: arrayOfMatcher({
+    // the mock generates 1-5 line items for every payment
+    lineItems: nonEmptyArrayOfMatcher({
       agreementNumber: stringMatcher,
       claimReferenceNumber: numericStringMatcher,
       scheme: stringMatcher,
@@ -161,8 +162,7 @@ describe('Business Queries - payments', () => {
 
     const { onHold, payments } = response.business.payments
     expect(onHold).toEqual(booleanMatcher)
-    // faker-generated in the mock (0-50 payments), so only the shape is checked
-    expect(payments).toEqual(arrayOfMatcher(paymentShape))
+    expect(payments).toEqual(nonEmptyArrayOfMatcher(paymentShape))
   })
 
   it('returns only the payments within the fromDate and toDate range', async () => {
@@ -174,8 +174,8 @@ describe('Business Queries - payments', () => {
 
     const { onHold, payments } = response.business.payments
     expect(onHold).toEqual(booleanMatcher)
+    expect(payments).toEqual(nonEmptyArrayOfMatcher(paymentShape))
     for (const payment of payments) {
-      expect(payment).toEqual(paymentShape)
       expect(payment.date >= '2020-03-01' && payment.date <= '2020-06-30').toBe(true)
     }
   })

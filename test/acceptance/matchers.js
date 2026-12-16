@@ -13,22 +13,33 @@ export const booleanMatcher = expect.any(Boolean)
 export const nullOrMatcher = (matcher) =>
   expect.toBeOneOf([null, typeof matcher === 'function' ? expect.any(matcher) : matcher])
 
-// an array whose every item matches: e.g. arrayOfMatcher(numericStringMatcher),
+const itemMatches = (item, matcher) => {
+  try {
+    expect(item).toEqual(matcher)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// an array, possibly EMPTY, whose every item matches: e.g. arrayOfMatcher(numericStringMatcher),
 // arrayOfMatcher({ id: stringMatcher }). Many of the mock's faker-generated lists can be empty,
-// which this allows; arrayContaining would fail on them.
+// which this allows; arrayContaining would fail on them. Use nonEmptyArrayOfMatcher only where
+// the mock guarantees at least one item.
 export const arrayOfMatcher = (matcher) =>
   expect.toSatisfy(
+    (value) => Array.isArray(value) && value.every((item) => itemMatches(item, matcher)),
+    'an array (possibly empty) whose every item matches'
+  )
+
+// an array with at least one item, every item matching. Only use it where the mock guarantees
+// items (a generator minimum of 1 or a static override), not where a faker seed happens to
+// produce some today: a mock release that regenerates them would break the test.
+export const nonEmptyArrayOfMatcher = (matcher) =>
+  expect.toSatisfy(
     (value) =>
-      Array.isArray(value) &&
-      value.every((item) => {
-        try {
-          expect(item).toEqual(matcher)
-          return true
-        } catch {
-          return false
-        }
-      }),
-    'an array whose every item matches'
+      Array.isArray(value) && value.length > 0 && value.every((item) => itemMatches(item, matcher)),
+    'a non-empty array whose every item matches'
   )
 
 // faker picks one of these for each person-business link

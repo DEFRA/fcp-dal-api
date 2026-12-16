@@ -8,6 +8,7 @@ import {
   customerRoleMatcher,
   isoDateMatcher,
   isoDateTimeMatcher,
+  nonEmptyArrayOfMatcher,
   nullOrMatcher,
   numericStringMatcher,
   statusMatcher,
@@ -332,8 +333,10 @@ describe('Customer Queries', () => {
     )
 
     const { messages } = response.customer.business
+    expect(messages).toEqual(
+      nonEmptyArrayOfMatcher({ id: numericStringMatcher, date: isoDateTimeMatcher })
+    )
     for (const message of messages) {
-      expect(message).toEqual({ id: numericStringMatcher, date: isoDateTimeMatcher })
       expect(message.date >= '2024-01-01').toBe(true)
     }
   })
