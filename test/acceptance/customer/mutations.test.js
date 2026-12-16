@@ -30,7 +30,7 @@ const mutation = gql`
     updateCustomerPhone(input: $phoneInput) {
       success
       customer {
-        # crn // TODO: work out why CRN always seems to come back as null!!
+        crn
         personId
         info {
           name {
@@ -143,7 +143,7 @@ const fullMutation = gql`
     updateCustomerAllFields(input: $allFieldsInput) {
       success
       customer {
-        # crn // TODO: work out why CRN always seems to come back as null!!
+        crn
         personId
         info {
           name {
@@ -252,7 +252,7 @@ describe('Customer Mutations - as an internal user', () => {
     expect(response.updateCustomerName.success).toBe(true)
     expect(response.updateCustomerPhone.success).toBe(true)
     expect(response.updateCustomerPhone.customer).toEqual({
-      // crn: '9000000000', // TODO: work out why CRN always seems to come back as null!!
+      crn: '9000000000',
       personId: '9000000',
       info: {
         name: nameInput,
@@ -279,7 +279,7 @@ describe('Customer Mutations - as an internal user', () => {
     expect(response).not.toHaveProperty('errors')
     expect(response.updateCustomerAllFields.success).toBe(true)
     expect(response.updateCustomerAllFields.customer).toEqual({
-      // crn: '9000000000', // TODO: work out why CRN always seems to come back as null!!
+      crn: '9000000000',
       personId: '9000000',
       info: {
         name: nameFullInput,
@@ -418,7 +418,7 @@ describe('Customer Mutations - as an external user', () => {
     expect(response.updateCustomerName.success).toBe(true)
     expect(response.updateCustomerPhone.success).toBe(true)
     expect(response.updateCustomerPhone.customer).toEqual({
-      // crn: '9000000000', // TODO: work out why CRN always seems to come back as null!!
+      crn: '9000000001',
       personId: '9000001',
       info: {
         name: nameInput,
@@ -447,7 +447,7 @@ describe('Customer Mutations - as an external user', () => {
     expect(response).not.toHaveProperty('errors')
     expect(response.updateCustomerAllFields.success).toBe(true)
     expect(response.updateCustomerAllFields.customer).toEqual({
-      // crn: '9000000000', // TODO: work out why CRN always seems to come back as null!!
+      crn: '9000000001',
       personId: '9000001',
       info: {
         name: nameFullInput,

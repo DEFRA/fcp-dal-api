@@ -263,7 +263,7 @@ describe('Customer Mutations', () => {
 
       expect(result).toEqual({
         success: true,
-        customer: { personId: 'currentId' }
+        customer: { personId: 'currentId', crn: 'crn' }
       })
     })
   })
@@ -295,7 +295,7 @@ describe('Customer Mutations', () => {
         expect(mockDataSources.ruralPaymentsCustomer.updatePersonDetails).toHaveBeenCalled()
         expect(result).toEqual({
           success: true,
-          customer: { personId: 'currentId' }
+          customer: { personId: 'currentId', crn: 'crn' }
         })
       })
 
@@ -346,7 +346,7 @@ describe('Customer Mutations', () => {
         expect(mockDataSources.ruralPaymentsCustomer.updatePersonDetails).toHaveBeenCalled()
         expect(result).toEqual({
           success: true,
-          customer: { personId: 'currentId' }
+          customer: { personId: 'currentId', crn: 'crn' }
         })
       })
 
@@ -371,7 +371,7 @@ describe('Customer Mutations', () => {
         expect(mockDataSources.ruralPaymentsCustomer.updatePersonDetails).toHaveBeenCalled()
         expect(result).toEqual({
           success: true,
-          customer: { personId: 'currentId' }
+          customer: { personId: 'currentId', crn: 'crn' }
         })
       })
 
@@ -427,13 +427,14 @@ describe('Customer Mutations', () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       const input = { crn: 'crn', reason: 'my reason', note: 'my note' }
 
-      await Mutation.updateLockCustomer(
+      const result = await Mutation.updateLockCustomer(
         null,
         { input },
         { dataSources: mockDataSources, auditTrail },
         { path: { key: 'updateLockCustomer' } }
       )
 
+      expect(result).toEqual({ success: true, customer: { personId: 'personId', crn: 'crn' } })
       expect(mockDataSources.ruralPaymentsCustomer.lockPerson).toHaveBeenCalledWith(
         'personId',
         'my reason',
@@ -807,13 +808,14 @@ describe('Customer Mutations', () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       const input = { crn: 'crn', reason: 'my reason', note: 'my note' }
 
-      await Mutation.updateUnlockCustomer(
+      const result = await Mutation.updateUnlockCustomer(
         null,
         { input },
         { dataSources: mockDataSources, auditTrail },
         { path: { key: 'updateUnlockCustomer' } }
       )
 
+      expect(result).toEqual({ success: true, customer: { personId: 'personId', crn: 'crn' } })
       expect(mockDataSources.ruralPaymentsCustomer.unlockPerson).toHaveBeenCalledWith(
         'personId',
         'my reason',
@@ -951,7 +953,7 @@ describe('Customer Mutations', () => {
         'my reason',
         'my note'
       )
-      expect(result).toEqual({ success: true, customer: { personId: 'personId' } })
+      expect(result).toEqual({ success: true, customer: { personId: 'personId', crn: 'crn' } })
     })
 
     test.each([

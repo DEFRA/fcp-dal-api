@@ -60,7 +60,7 @@ async function updateCustomerResolver(_, { input }, { dataSources, auditTrail },
 
   return {
     success: true,
-    customer: { personId }
+    customer: { personId, crn: input.crn }
   }
 }
 
@@ -173,7 +173,7 @@ async function updateLockCustomerResolver(
 
   return {
     success: true,
-    customer: { personId }
+    customer: { personId, crn }
   }
 }
 
@@ -204,7 +204,7 @@ async function updateUnlockCustomerResolver(
 
   return {
     success: true,
-    customer: { personId }
+    customer: { personId, crn }
   }
 }
 
@@ -230,7 +230,7 @@ async function updateDeactivateCustomerResolver(
 
   return {
     success: true,
-    customer: { personId }
+    customer: { personId, crn }
   }
 }
 
