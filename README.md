@@ -261,6 +261,9 @@ git config --global core.autocrlf false
 | `GET: /graphql`  | The interactive GraphQL service frontend (like Swagger docs but for GraphQL 😉). |
 | `POST: /graphql` | For making GraphQL requests to the DAL API.                                      |
 
+Where the GraphQL dashboard is enabled, there are also playground routes that show a filtered schema. See
+[Filtered schema playgrounds](#filtered-schema-playgrounds-spike).
+
 ### The `@wip` directive
 
 The `@wip` directive marks fields that are still a work in progress. It is only valid on field definitions:
@@ -335,6 +338,77 @@ introspection needs an authorised token like any other query.
 > - [ext-test](https://github.com/DEFRA/cdp-tf-svc-infra/blob/main/environments/ext-test/apis/fcp-dal-api.yml)
 > - [perf-test](https://github.com/DEFRA/cdp-tf-svc-infra/blob/main/environments/perf-test/apis/fcp-dal-api.yml)
 > - [prod](https://github.com/DEFRA/cdp-tf-svc-infra/blob/main/environments/prod/apis/fcp-dal-api.yml)
+
+### Filtered schema playgrounds (spike)
+
+> **Spike:** two approaches are implemented here so that they can be compared. Expect one of them to be removed.
+
+`/graphql` shows the full schema, including fields the caller's `@auth` access doesn't allow. Where the GraphQL
+dashboard is enabled (`GRAPHQL_DASHBOARD_ENABLED=true`), the playground routes below serve a schema with those fields
+removed, so that a developer can see which fields a consumer, and optionally a type of end user, can use.
+
+A field is hidden when `@auth` would deny it:
+
+- **Consumer:** `@auth(consumers: [...])` doesn't include the consumer or `ALL_CONSUMERS`. `ADMIN` always passes this
+  check.
+- **User type:** `@auth(userType: [...])` doesn't include the user type or `ALL`. Like `checkUserAccess`, `ADMIN`
+  doesn't bypass this check. With no user type given, `userType` restrictions are ignored.
+
+Root fields without `@auth` are hidden, because they are denied to every caller. A `Mutation` type with every field
+hidden is removed.
+
+The filtering only affects what is visible through introspection (for example, the Sandbox Docs panel). Queries are
+executed as they are on `/graphql`: the caller's token is verified and `@auth` is enforced. Where `DISABLE_AUTH=true`,
+the route's consumer is simulated when the query runs.
+
+Visit `/graphql-playground` for links to every route.
+
+#### Approach 1: a route per consumer
+
+| Endpoint                                  | Schema shown                                                     |
+| :---------------------------------------- | :--------------------------------------------------------------- |
+| `/graphql-playground/{consumer}`          | Fields that `{consumer}` can use, ignoring `userType`            |
+| `/graphql-playground/{consumer}/internal` | Fields that `{consumer}` can use for an internal user (`email`)  |
+| `/graphql-playground/{consumer}/external` | Fields that `{consumer}` can use for an external (Defra ID) user |
+
+`{consumer}` is an `authName` from the `auth.entities` config, for example `SINGLE_FRONT_DOOR`.
+
+- **Pros:** you can browse any consumer's view without that consumer's token, and links are easy to share. It uses the
+  standard Apollo hapi integration.
+- **Cons:** the schema follows the route, not the caller. A token for one consumer on another consumer's route shows
+  fields that then fail with `Unauthorized`. Every consumer's access is visible to anyone who can reach the playground.
+  Each consumer needs three servers, all built at startup.
+
+#### Approach 2: one route, filtered by token
+
+`/graphql-playground-by-token` picks the schema for each request from the request's headers:
+
+| Header                      | Effect                                                                            |
+| :-------------------------- | :-------------------------------------------------------------------------------- |
+| `Authorization`             | The consumer is the authorised entity for the verified token                      |
+| `email`                     | Shows the internal user view                                                      |
+| `x-forwarded-authorization` | Shows the external (Defra ID) user view                                           |
+| `x-playground-consumer`     | Only where `DISABLE_AUTH=true`: the consumer to simulate, since there is no token |
+
+Set the headers in the Sandbox connection settings, then reload the schema. With no token, or an unrecognised one, the
+schema shows only `ALL_CONSUMERS` fields, so Sandbox still loads. With neither `email` nor `x-forwarded-authorization`,
+or both, `userType` restrictions are ignored. Responses set `Vary` on these headers, so one caller's view isn't cached
+for another.
+
+- **Pros:** the schema matches what the caller's own token and end user can do. It reveals nothing about other
+  consumers. Servers are only built for the combinations that are used.
+- **Cons:** you need a real token to see a consumer's view, except where `DISABLE_AUTH=true`. The route uses a custom
+  handler instead of the Apollo hapi integration, so it doesn't support incremental delivery. The token is verified
+  twice per request: once to pick the schema and once to run the query.
+
+#### Server caching and memory
+
+Both approaches share one cache of Apollo servers, one per consumer and user type. Each server is kept for the life of
+the process. Only configured consumers and the three user-type options are possible, so the cache is limited to
+(entities + 1) × 3 servers.
+
+Each server holds its own filtered copy of the schema, which uses about 2 MB of heap. Approach 1 builds 18 servers at
+startup, using about 34 MB of heap and 55 MB of RSS. Approach 2 builds servers only when they are first requested.
 
 ### Dummy Defra ID CRN to SBI mapping (dev/test only)
 
