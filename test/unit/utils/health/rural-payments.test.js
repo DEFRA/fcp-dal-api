@@ -17,7 +17,8 @@ vi.doMock('../../../../app/data-sources/rural-payments/RuralPaymentsReferenceDat
   RuralPaymentsReferenceData: RuralPaymentsReferenceDataMock
 }))
 
-const { healthCheck } = await import('../../../../app/utils/health/rural-payments.js')
+const { externalHealthCheck, healthCheck, internalHealthCheck } =
+  await import('../../../../app/utils/health/rural-payments.js')
 
 describe('Rural payments health check', () => {
   beforeEach(() => {
@@ -102,6 +103,30 @@ describe('Rural payments health check', () => {
         error: mockError,
         code: expect.any(String)
       }
+    )
+  })
+
+  it('should check only the internal gateway', async () => {
+    await internalHealthCheck()
+
+    expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledTimes(1)
+    expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledWith(
+      { logger: mockLogger.logger },
+      expect.objectContaining({
+        upstreamAuth: expect.objectContaining({ gatewayRoute: 'internal' })
+      })
+    )
+  })
+
+  it('should check only the external gateway', async () => {
+    await externalHealthCheck()
+
+    expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledTimes(1)
+    expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledWith(
+      { logger: mockLogger.logger },
+      expect.objectContaining({
+        upstreamAuth: expect.objectContaining({ gatewayRoute: 'external', healthcheck: true })
+      })
     )
   })
 })
