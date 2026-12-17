@@ -98,4 +98,54 @@ describe('schema-diff', () => {
       'No breaking, dangerous, access or validation changes found.'
     )
   })
+
+  describe('new fields without acceptance tests', () => {
+    const head = tree(`${inlinePattern}
+      input BusinessInput { sbi: ID! @validateVariable(pattern: "^[1-9][0-9]{8}$"), name: String }
+      type Query {
+        business(sbi: ID! @validateVariable(pattern: "^[1-9][0-9]{8}$"), year: Int): String
+          @auth(consumers: ["CONSOLIDATED_VIEW", "SINGLE_FRONT_DOOR"])
+        draft(id: ID): String @wip @auth(consumers: ["CONSOLIDATED_VIEW"])
+        customer(crn: ID): String @auth(consumers: ["CONSOLIDATED_VIEW"])
+        tested: String @auth(consumers: ["CONSOLIDATED_VIEW"])
+        wipNew: String @wip @auth(consumers: ["CONSOLIDATED_VIEW"])
+      }
+      type Mutation { updateBusiness(input: BusinessInput): String @auth(consumers: ["CONSOLIDATED_VIEW"]) }
+    `)
+
+    // The shape `graphql-inspector coverage` writes: hits per field, and per argument under it
+    const coverage = {
+      types: {
+        Query: {
+          children: {
+            business: { hits: 3, children: { sbi: { hits: 3 }, year: { hits: 0 } } },
+            customer: { hits: 0, children: { crn: { hits: 0 } } },
+            tested: { hits: 1, children: {} },
+            wipNew: { hits: 0, children: {} }
+          }
+        }
+      }
+    }
+
+    it('lists new fields and arguments with no hits, under a ⚠️ heading', () => {
+      const output = report('main', base, head, coverage)
+
+      expect(output).toContain('### ⚠️ Schema changes against `main`')
+      expect(output).toContain('**New fields without acceptance tests (2)**')
+      expect(output).toContain('- `Query.customer`')
+      expect(output).toContain('- `Query.business(year:)`')
+    })
+
+    it('leaves out tested fields, @wip fields, and arguments of a field already listed', () => {
+      const output = report('main', base, head, coverage)
+
+      expect(output).not.toContain('`Query.tested`')
+      expect(output).not.toContain('`Query.wipNew`')
+      expect(output).not.toContain('`Query.customer(crn:)`')
+    })
+
+    it('skips the check without a coverage report', () => {
+      expect(report('main', base, head)).not.toContain('New fields without acceptance tests')
+    })
+  })
 })

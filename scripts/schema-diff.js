@@ -4,7 +4,11 @@
  * Reports breaking and dangerous changes to the published schema, plus the changes the published
  * schema can't show because its directives are stripped: @auth access and @validateVariable rules.
  *
- * Usage: node scripts/schema-diff.js [base-ref]   (default: origin/main)
+ * With --coverage, it also lists new fields and arguments that no acceptance test touches, read
+ * from the report `npm run test:acceptance:coverage` writes (schema-coverage.json).
+ *
+ * Usage: node scripts/schema-diff.js [base-ref] [--coverage <schema-coverage.json>]
+ *        (base-ref defaults to origin/main)
  * Prints a markdown report to stdout. Exits 0 whatever it finds; it only fails if a schema can't
  * be built.
  */
@@ -199,6 +203,31 @@ const compareDirectives = (base, head) => {
   return { access, validation, other }
 }
 
+/**
+ * New fields and arguments with no hits in the acceptance coverage report. The report covers
+ * output types and their arguments only, so input fields and enum values aren't checked. An
+ * argument is left out when its field is already listed, as testing the field covers it.
+ */
+const findUntested = (base, head, coverage) => {
+  const untested = []
+
+  for (const coordinate of Object.keys(head)) {
+    if (base[coordinate]) continue // not new
+
+    const [, typeName, fieldName, argName] = coordinate.match(/^(\w+)\.(\w+)(?:\((\w+):\))?$/)
+    if (head[`${typeName}.${fieldName}`]?.wip) continue // not live in prod yet
+
+    const field = coverage.types?.[typeName]?.children?.[fieldName]
+    const covered = argName ? field?.children?.[argName] : field
+    if (!covered || covered.hits) continue // not in the report, or tested
+
+    if (argName && untested.includes(code(`${typeName}.${fieldName}`))) continue
+    untested.push(code(coordinate))
+  }
+
+  return untested
+}
+
 const section = (title, note, lines) =>
   lines.length
     ? [
@@ -208,7 +237,11 @@ const section = (title, note, lines) =>
       ]
     : []
 
-export const report = (baseRef, base, head) => {
+/**
+ * @param coverage the parsed acceptance coverage report, to list untested new fields; omit it to
+ *                 skip that check
+ */
+export const report = (baseRef, base, head, coverage) => {
   const baseSchema = buildSchema(base.published)
   const headSchema = buildSchema(head.published)
   const describeChange = ({ type, description }) => `${description} (${type})`
@@ -216,9 +249,10 @@ export const report = (baseRef, base, head) => {
   const breaking = findBreakingChanges(baseSchema, headSchema).map(describeChange)
   const dangerous = findDangerousChanges(baseSchema, headSchema).map(describeChange)
   const { access, validation, other } = compareDirectives(base.directives, head.directives)
+  const untested = coverage ? findUntested(base.directives, head.directives, coverage) : []
 
   // 💥 something breaks, ⚠️ nothing breaks for certain but a change needs checking, ✅ no changes
-  const needsReview = [dangerous, access, validation, other].some((list) => list.length)
+  const needsReview = [dangerous, access, validation, other, untested].some((list) => list.length)
   const status = breaking.length ? '💥' : needsReview ? '⚠️' : '✅'
   const lines = [MARKER, `### ${status} Schema changes against ${code(baseRef)} (prod schema)`, '']
 
@@ -236,7 +270,8 @@ export const report = (baseRef, base, head) => {
       "check these don't reject values that were accepted",
       validation
     ),
-    ...section('Other directive changes', '', other)
+    ...section('Other directive changes', '', other),
+    ...section('New fields without acceptance tests', 'add a test that queries them', untested)
   ]
     .join('\n')
     .trimEnd()
@@ -246,7 +281,26 @@ export const report = (baseRef, base, head) => {
 
 const git = (...args) => execFileSync('git', args, { cwd: repoRoot, stdio: 'pipe' })
 
-const main = async (baseRef = 'origin/main') => {
+const main = async (args) => {
+  const coverageFlag = args.indexOf('--coverage')
+  const coveragePath = coverageFlag === -1 ? undefined : args[coverageFlag + 1]
+  const baseRef =
+    args.find(
+      (arg, i) => !arg.startsWith('--') && (coverageFlag === -1 || i !== coverageFlag + 1)
+    ) ?? 'origin/main'
+
+  // An explicit path only: a leftover local report would describe an older schema
+  let coverage
+  if (coveragePath) {
+    try {
+      coverage = JSON.parse(await readFile(resolve(coveragePath), 'utf8'))
+    } catch (error) {
+      console.error(
+        `Skipping the untested fields check, can't read ${coveragePath}: ${error.message}`
+      )
+    }
+  }
+
   const tmp = await mkdtemp(join(tmpdir(), 'schema-diff-'))
   const baseTree = join(tmp, 'base')
 
@@ -257,7 +311,7 @@ const main = async (baseRef = 'origin/main') => {
     const base = await buildTree(baseTree, join(tmp, 'base.json'))
     const head = await buildTree(repoRoot, join(tmp, 'head.json'))
 
-    console.log(report(baseRef, base, head))
+    console.log(report(baseRef, base, head, coverage))
   } finally {
     try {
       git('worktree', 'remove', '--force', baseTree)
@@ -273,6 +327,6 @@ if (process.argv[1] === scriptPath) {
     await dump(process.argv[3], process.argv[4])
     process.exit(0)
   } else {
-    await main(process.argv[2])
+    await main(process.argv.slice(2))
   }
 }

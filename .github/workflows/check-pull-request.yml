@@ -54,17 +54,22 @@ jobs:
       - name: Lint code
         run: npm run lint
 
-      # Report-only: lists breaking schema, access and validation changes in a PR comment and never
-      # fails the build. The comment is found by its marker and updated on each push
+      - name: Check GraphQL schema coverage
+        run: npm run test:acceptance:coverage
+
+      # Report-only: lists breaking schema, access and validation changes, and new fields without
+      # acceptance tests, in a PR comment and never fails the build. Runs after the coverage step
+      # to read its report, even if that step failed. The comment is found by its marker and
+      # updated on each push
       - name: Report breaking schema changes
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_REF: origin/${{ github.base_ref }}
         run: |
-          node scripts/schema-diff.js "$BASE_REF" > schema-diff.md
+          node scripts/schema-diff.js "$BASE_REF" --coverage schema-coverage.json > schema-diff.md
           cat schema-diff.md >> "$GITHUB_STEP_SUMMARY"
           COMMENT_ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
             --jq '.[] | select(.body | startswith("<!-- schema-diff -->")) | .id' | head -1)
@@ -73,9 +78,6 @@ jobs:
           else
             gh pr comment "$PR_NUMBER" --body-file schema-diff.md
           fi
-
-      - name: Check GraphQL schema coverage
-        run: npm run test:acceptance:coverage
 
       # Coverage is only compared and commented on the PR itself
       - name: Download base coverage snapshot from main
