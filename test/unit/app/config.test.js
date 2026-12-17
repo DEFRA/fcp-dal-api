@@ -778,6 +778,71 @@ describe('dummy Defra ID CRN to SBI mapping', () => {
   )
 })
 
+describe('deep health check', () => {
+  beforeEach(() => {
+    vi.stubEnv('DISABLE_AUTH', 'true')
+    vi.stubEnv('KITS_DISABLE_MTLS', 'true')
+    vi.stubEnv('HITACHI_DISABLE_AUTH', 'true')
+    vi.stubEnv('ENVIRONMENT', undefined)
+    vi.stubEnv('HEALTH_DEEP_ENABLED', undefined)
+    vi.stubEnv('HEALTH_DEEP_PROBES', undefined)
+    vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', undefined)
+    vi.stubEnv('HEALTH_DEEP_PROBE_TIMEOUT_MS', undefined)
+  })
+
+  it('is disabled by default and runs the built-in probes every 5 minutes at most', async () => {
+    const { config } = await loadFreshConfig()
+
+    expect(config.get('health.deep.enabled')).toBe(false)
+    expect(config.get('health.deep.probes')).toEqual([
+      'mongo',
+      'jwks',
+      'defra-id',
+      'rp-internal',
+      'rp-external',
+      'hitachi'
+    ])
+    expect(config.get('health.deep.minIntervalSeconds')).toBe(300)
+    expect(config.get('health.deep.probeTimeoutMs')).toBe(10_000)
+  })
+
+  it('reads the settings and probes from the environment', async () => {
+    const probe = {
+      name: 'rp-update-person',
+      gateway: 'internal',
+      method: 'PUT',
+      path: 'person/0',
+      body: {},
+      acceptStatuses: [400]
+    }
+    vi.stubEnv('HEALTH_DEEP_ENABLED', 'true')
+    vi.stubEnv('HEALTH_DEEP_PROBES', JSON.stringify(['mongo', probe]))
+    vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', '60')
+    vi.stubEnv('HEALTH_DEEP_PROBE_TIMEOUT_MS', '2000')
+
+    const { config } = await loadFreshConfig()
+
+    expect(config.get('health.deep.enabled')).toBe(true)
+    expect(config.get('health.deep.probes')).toEqual(['mongo', probe])
+    expect(config.get('health.deep.minIntervalSeconds')).toBe(60)
+    expect(config.get('health.deep.probeTimeoutMs')).toBe(2000)
+  })
+
+  it.each([
+    ['invalid JSON', 'mongo,jwks', 'Must be a JSON array of health probes'],
+    ['an unknown probe', '["redis"]', 'is not a built-in probe'],
+    [
+      'a probe with no path',
+      '[{"name":"x","gateway":"internal","method":"GET","acceptStatuses":[200]}]',
+      'path must be'
+    ]
+  ])('prevents startup with %s', async (_description, value, message) => {
+    vi.stubEnv('HEALTH_DEEP_PROBES', value)
+
+    await expect(loadFreshConfig()).rejects.toThrow(message)
+  })
+})
+
 describe('decodeBase64Config', () => {
   test('should decode base64 strings from config', async () => {
     const encodedString = Buffer.from('test-string').toString('base64')
