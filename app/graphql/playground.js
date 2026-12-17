@@ -18,16 +18,23 @@ export const playgroundConsumers = Object.values(config.get('auth.entities')).ma
   ({ authName }) => authName
 )
 
+/**
+ * End-user types (`@auth(userType: [...])`) the playground can preview alongside a consumer.
+ */
+export const playgroundUserTypes = ['INTERNAL', 'EXTERNAL']
+
 const apolloServerCache = new Map()
 
 /**
  * Lazily builds (and caches) an ApolloServer whose schema only exposes fields visible to the
- * given consumer, for the playground. Real @auth enforcement is unaffected - this is purely about
- * what's visible in the Docs/introspection panel.
+ * given consumer and, if given, end-user type (`INTERNAL`/`EXTERNAL`; omitted, `userType`
+ * restrictions are ignored), for the playground. Real @auth enforcement is unaffected - this is
+ * purely about what's visible in the Docs/introspection panel.
  */
-export async function getPlaygroundApolloServer(authName) {
-  if (!apolloServerCache.has(authName)) {
-    const schema = await createSchemaForConsumer(authName)
+export async function getPlaygroundApolloServer(authName, userType) {
+  const cacheKey = `${authName}|${userType}`
+  if (!apolloServerCache.has(cacheKey)) {
+    const schema = await createSchemaForConsumer(authName, userType)
     const apolloServer = new ApolloServer({
       schema,
       plugins: [
@@ -42,9 +49,9 @@ export async function getPlaygroundApolloServer(authName) {
       formatError
     })
     await apolloServer.start()
-    apolloServerCache.set(authName, apolloServer)
+    apolloServerCache.set(cacheKey, apolloServer)
   }
-  return apolloServerCache.get(authName)
+  return apolloServerCache.get(cacheKey)
 }
 
 /**

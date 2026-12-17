@@ -9,7 +9,8 @@ import { context } from './graphql/context.js'
 import {
   getPlaygroundApolloServer,
   playgroundConsumers,
-  playgroundContext
+  playgroundContext,
+  playgroundUserTypes
 } from './graphql/playground.js'
 import { playgroundByTokenPath, playgroundByTokenRoute } from './graphql/playground-by-token.js'
 import { apolloServer } from './graphql/server.js'
@@ -19,22 +20,26 @@ import { mongoClient } from './mongo.js'
 import { server } from './server.js'
 import { runHealthChecks } from './utils/health/index.js'
 
+const playgroundConsumerPath = (consumer, userType) =>
+  `/graphql-playground/${consumer}${userType ? `/${userType.toLowerCase()}` : ''}`
+
 const registerPlaygroundRoutes = async () => {
   if (!config.get('graphqlDashboardEnabled')) {
     return
   }
 
+  // Per consumer: one route ignoring userType restrictions, plus one per end-user type
   for (const consumer of playgroundConsumers) {
-    const consumerApolloServer = await getPlaygroundApolloServer(consumer)
-
-    await server.register({
-      plugin: { ...hapiApollo.default, multiple: true },
-      options: {
-        apolloServer: consumerApolloServer,
-        path: `/graphql-playground/${consumer}`,
-        context: (args) => playgroundContext(args, consumer)
-      }
-    })
+    for (const userType of [undefined, ...playgroundUserTypes]) {
+      await server.register({
+        plugin: { ...hapiApollo.default, multiple: true },
+        options: {
+          apolloServer: await getPlaygroundApolloServer(consumer, userType),
+          path: playgroundConsumerPath(consumer, userType),
+          context: (args) => playgroundContext(args, consumer)
+        }
+      })
+    }
   }
 
   // Builds the fallback (ALL_CONSUMERS only) schema up front, like the per-consumer ones above
@@ -48,10 +53,21 @@ const registerPlaygroundRoutes = async () => {
       h.response(
         '<!doctype html><body><h1>DAL playground</h1><ul>' +
           playgroundConsumers
-            .map((consumer) => `<li><a href="/graphql-playground/${consumer}">${consumer}</a></li>`)
+            .map(
+              (consumer) =>
+                `<li><a href="${playgroundConsumerPath(consumer)}">${consumer}</a> (` +
+                playgroundUserTypes
+                  .map((userType) => {
+                    const href = playgroundConsumerPath(consumer, userType)
+                    return `<a href="${href}">${userType.toLowerCase()}</a>`
+                  })
+                  .join(' | ') +
+                ')</li>'
+            )
             .join('') +
           `</ul><p><a href="${playgroundByTokenPath}">Filtered by Authorization token</a>` +
-          ' - set the header in Sandbox connection settings</p></body>'
+          ' - set the header in Sandbox connection settings, plus <code>email</code> (internal)' +
+          ' or <code>x-forwarded-authorization</code> (external) to filter by user type</p></body>'
       )
   })
 }

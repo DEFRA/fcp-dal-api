@@ -1,21 +1,21 @@
-import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
-import { Unit } from 'aws-embedded-metrics'
-import { defaultFieldResolver } from 'graphql'
-import { decodeJwt, errors, jwtVerify } from 'jose'
-import StatusCodes from 'http-status-codes'
+import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils';
+import { Unit } from 'aws-embedded-metrics';
+import { defaultFieldResolver } from 'graphql';
+import StatusCodes from 'http-status-codes';
+import { decodeJwt, errors, jwtVerify } from 'jose';
+import { authorisedEntities, config } from '../config.js';
+import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js';
+import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js';
+import { logger } from '../logger/logger.js';
+import { sendMetric } from '../logger/sendMetric.js';
+import { getErrorDetails } from '../logger/utils.js';
+import { normaliseUuid, validateAudiences, validateUuid } from '../utils/config-validators.js';
 import {
-  getEntraApplicationId,
-  getEntraIssuer,
-  getEntraTokenVersion,
-  validateEntraClaims
-} from './entra.js'
-import { authorisedEntities, config } from '../config.js'
-import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js'
-import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
-import { logger } from '../logger/logger.js'
-import { sendMetric } from '../logger/sendMetric.js'
-import { getErrorDetails } from '../logger/utils.js'
-import { normaliseUuid, validateAudiences, validateUuid } from '../utils/config-validators.js'
+    getEntraApplicationId,
+    getEntraIssuer,
+    getEntraTokenVersion,
+    validateEntraClaims
+} from './entra.js';
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
@@ -475,7 +475,7 @@ export function checkServiceAccountAccess (serviceAccount, serviceAccountPermitt
  *
  * @returns {'INTERNAL'|'EXTERNAL'|undefined}
  */
-function getUserAccessType (authContext) {
+export function getUserAccessType(authContext) {
   if (authContext?.internalAuthHeader) {
     return 'INTERNAL'
   }
