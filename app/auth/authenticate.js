@@ -475,7 +475,7 @@ export function checkServiceAccountAccess(serviceAccount, serviceAccountPermitte
  *
  * @returns {'INTERNAL'|'EXTERNAL'|undefined}
  */
-function getUserAccessType(authContext) {
+export function getUserAccessType(authContext) {
   if (authContext?.internalAuthHeader) {
     return 'INTERNAL'
   }

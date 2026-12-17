@@ -1,5 +1,6 @@
 import { HeaderMap } from '@apollo/server'
-import { getAuthorisedEntity } from '../auth/authenticate.js'
+import { getAuthorisedEntity, getUserAccessType } from '../auth/authenticate.js'
+import { endUserAuthContext } from '../auth/end-user-auth-context.js'
 import { config } from '../config.js'
 import { JWKS } from '../data-sources/JWKS.js'
 import { getPlaygroundApolloServer, playgroundConsumers, playgroundContext } from './playground.js'
@@ -28,6 +29,19 @@ async function resolvePlaygroundConsumer(request) {
   return authName
 }
 
+/**
+ * Works out which end-user type's view to serve, from the same headers @auth(userType) checks at
+ * execution: `email` gives `INTERNAL`, `x-forwarded-authorization` gives `EXTERNAL`. With neither
+ * (or an invalid combination, which execution rejects anyway) `userType` restrictions are ignored.
+ */
+function resolvePlaygroundUserType(request) {
+  try {
+    return getUserAccessType(endUserAuthContext(request))
+  } catch {
+    return undefined
+  }
+}
+
 function toHeaderMap(headers) {
   const headerMap = new HeaderMap()
   for (const [key, value] of Object.entries(headers)) {
@@ -39,14 +53,15 @@ function toHeaderMap(headers) {
 }
 
 /**
- * A single playground route whose schema is filtered per request by the caller's token, to
- * compare with the per-consumer `/graphql-playground/{consumer}` routes. Query execution is
- * unchanged: the token is verified again when the context is built and @auth is enforced as
- * normal.
+ * A single playground route whose schema is filtered per request by the caller's token and
+ * end-user header, to compare with the per-consumer `/graphql-playground/{consumer}` routes.
+ * Query execution is unchanged: the token is verified again when the context is built and @auth
+ * is enforced as normal.
  */
 async function handler(request, h) {
   const authName = await resolvePlaygroundConsumer(request)
-  const apolloServer = await getPlaygroundApolloServer(authName)
+  const userType = resolvePlaygroundUserType(request)
+  const apolloServer = await getPlaygroundApolloServer(authName, userType)
 
   const { body, headers, status } = await apolloServer.executeHTTPGraphQLRequest({
     httpGraphQLRequest: {
@@ -66,8 +81,9 @@ async function handler(request, h) {
   for (const [key, value] of headers) {
     response.header(key, value)
   }
-  // Same path, different schema per token: stop anything caching one caller's view for another
-  response.header('vary', 'authorization')
+  // Same path, different schema per token and user: stop anything caching one caller's view for
+  // another
+  response.header('vary', 'authorization, email, x-forwarded-authorization')
   return response
 }
 
