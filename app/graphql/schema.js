@@ -93,11 +93,11 @@ export async function createSchema(...typeDefs) {
 }
 
 /**
- * Create a schema with fields hidden that the given AuthGroup names aren't allowed to see per
- * @auth, for use in a playground-only schema variant. @auth access is still enforced as normal
- * at execution time - this only affects what's visible via introspection.
+ * Create a schema with fields hidden that the given authorised entity (`authName`) isn't allowed
+ * to see per @auth, for use in a playground-only schema variant. @auth access is still enforced as
+ * normal at execution time - this only affects what's visible via introspection.
  */
-export async function createSchemaForGroups(groups, ...typeDefs) {
+export async function createSchemaForConsumer(authName, ...typeDefs) {
   const schema = await createAuthenticatedSchema(...typeDefs)
-  return finalizeSchema(restrictSchemaVisibility(schema, groups))
+  return finalizeSchema(restrictSchemaVisibility(schema, authName))
 }

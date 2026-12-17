@@ -3,13 +3,12 @@ import tls from 'node:tls'
 
 import { secureContext } from '@defra/hapi-secure-context'
 
-import { config } from './config.js'
 import { mappedDefraIdHapiPlugin } from './auth/mapped-defra-id.js'
-import { dummyCrnToSbiMapping } from './config.js'
+import { config, dummyCrnToSbiMapping } from './config.js'
 import { context } from './graphql/context.js'
 import {
   getPlaygroundApolloServer,
-  playgroundAuthGroups,
+  playgroundConsumers,
   playgroundContext
 } from './graphql/playground.js'
 import { apolloServer } from './graphql/server.js'
@@ -24,15 +23,15 @@ const registerPlaygroundRoutes = async () => {
     return
   }
 
-  for (const group of playgroundAuthGroups) {
-    const groupApolloServer = await getPlaygroundApolloServer(group)
+  for (const consumer of playgroundConsumers) {
+    const consumerApolloServer = await getPlaygroundApolloServer(consumer)
 
     await server.register({
       plugin: { ...hapiApollo.default, multiple: true },
       options: {
-        apolloServer: groupApolloServer,
-        path: `/graphql-playground/${group}`,
-        context: (args) => playgroundContext(args, group)
+        apolloServer: consumerApolloServer,
+        path: `/graphql-playground/${consumer}`,
+        context: (args) => playgroundContext(args, consumer)
       }
     })
   }
@@ -43,8 +42,8 @@ const registerPlaygroundRoutes = async () => {
     handler: (_request, h) =>
       h.response(
         '<!doctype html><body><h1>DAL playground</h1><ul>' +
-          playgroundAuthGroups
-            .map((group) => `<li><a href="/graphql-playground/${group}">${group}</a></li>`)
+          playgroundConsumers
+            .map((consumer) => `<li><a href="/graphql-playground/${consumer}">${consumer}</a></li>`)
             .join('') +
           '</ul></body>'
       )

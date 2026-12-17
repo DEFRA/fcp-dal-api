@@ -1,52 +1,74 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
 import { isObjectType } from 'graphql'
 
-function isVisibleToCaller(requires, callerGroups) {
-  return callerGroups.includes('ADMIN') || requires.some((group) => callerGroups.includes(group))
+const allConsumers = 'ALL_CONSUMERS'
+
+function isVisibleToConsumer(consumers, authName) {
+  return consumers.includes(allConsumers) || consumers.includes(authName)
 }
 
 /**
- * Removes fields from the schema that the given caller groups aren't allowed to see per @auth,
- * for use in a playground-only schema variant (the real @auth resolver wrapping from
- * authDirectiveTransformer still enforces access at execution time regardless).
+ * Removes fields from the schema that the given authorised entity (`authName`, e.g.
+ * `SINGLE_FRONT_DOOR`) isn't allowed to see per `@auth(consumers: [...])`, for use in a
+ * playground-only schema variant (the real `@auth` resolver wrapping from authDirectiveTransformer
+ * still enforces access at execution time regardless).
  *
- * A type is never left with zero fields, since GraphQL requires object types to define at least
- * one - if every field on a type would be hidden, the last one is kept visible instead.
+ * Mirrors authDirectiveTransformer: root fields without `@auth` are denied to every caller so are
+ * hidden, other fields without `@auth` are protected by their parents so stay visible, and ADMIN
+ * sees everything else. `userType` restrictions depend on the end user, not the consumer, so are
+ * not considered here.
+ *
+ * If every Mutation/Subscription field would be hidden, that root type is removed. Any other type
+ * is never left with zero fields, since GraphQL requires object types to define at least one - if
+ * every field on it would be hidden, the last one is kept visible instead.
  */
-export function restrictSchemaVisibility(schema, callerGroups) {
-  if (callerGroups.includes('ADMIN')) {
-    return schema
-  }
+export function restrictSchemaVisibility(schema, authName) {
+  const rootTypeNames = new Set(
+    [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
+      .filter(Boolean)
+      .map(({ name }) => name)
+  )
 
-  const typeAuthRequires = {}
-  for (const type of Object.values(schema.getTypeMap())) {
-    if (isObjectType(type)) {
-      const typeDirective = getDirective(schema, type, 'auth')?.[0]
-      if (typeDirective) {
-        typeAuthRequires[type.name] = typeDirective.requires
-      }
-    }
-  }
+  // Mutation/Subscription are optional, so are dropped entirely rather than left with a field the
+  // consumer can't call; Query (required) and other types fall back to keeping one field visible
+  const removableRootTypeNames = new Set(
+    [schema.getMutationType(), schema.getSubscriptionType()].filter(Boolean).map(({ name }) => name)
+  )
 
   const fieldsToHide = new Set()
+  const typesToRemove = new Set()
   for (const type of Object.values(schema.getTypeMap())) {
-    if (!isObjectType(type)) continue
+    if (!isObjectType(type) || type.name.startsWith('__')) continue
 
     const fields = type.getFields()
     const fieldNames = Object.keys(fields)
     const hiddenFieldNames = fieldNames.filter((fieldName) => {
-      const fieldDirective = getDirective(schema, fields[fieldName], 'auth')?.[0]
-      const requires = fieldDirective?.requires ?? typeAuthRequires[type.name]
-      return requires && !isVisibleToCaller(requires, callerGroups)
+      const authDirective = getDirective(schema, fields[fieldName], 'auth')?.[0]
+      if (!authDirective) {
+        return rootTypeNames.has(type.name)
+      }
+      return authName !== 'ADMIN' && !isVisibleToConsumer(authDirective.consumers, authName)
     })
 
-    const keepLastFieldVisible = hiddenFieldNames.length === fieldNames.length
+    const allHidden = hiddenFieldNames.length === fieldNames.length
+    if (allHidden && removableRootTypeNames.has(type.name)) {
+      typesToRemove.add(type.name)
+      continue
+    }
+
+    const keepLastFieldVisible = allHidden
     const toHide = keepLastFieldVisible ? hiddenFieldNames.slice(0, -1) : hiddenFieldNames
 
     toHide.forEach((fieldName) => fieldsToHide.add(`${type.name}.${fieldName}`))
   }
 
   return mapSchema(schema, {
+    [MapperKind.MUTATION](type) {
+      return typesToRemove.has(type.name) ? null : type
+    },
+    [MapperKind.SUBSCRIPTION](type) {
+      return typesToRemove.has(type.name) ? null : type
+    },
     [MapperKind.OBJECT_FIELD](fieldConfig, fieldName, typeName) {
       return fieldsToHide.has(`${typeName}.${fieldName}`) ? null : fieldConfig
     }

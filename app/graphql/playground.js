@@ -3,47 +3,64 @@ import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin
 import { config } from '../config.js'
 import { context } from './context.js'
 import { formatError } from './formatError.js'
-import { createSchemaForGroups } from './schema.js'
+import { accessLogPlugin } from './plugins/access-log.js'
+import { anonymousIntrospectionPlugin } from './plugins/anonymous-introspection.js'
+import { auditPlugin } from './plugins/audit.js'
+import { errorLoggingPlugin } from './plugins/error-logging.js'
+import { createSchemaForConsumer } from './schema.js'
 
 /**
- * AuthGroup names the playground can simulate, one dedicated route/schema per group, so a
- * developer can preview exactly which fields a given group's @auth access would show them.
+ * Authorised entity names (`authName`, as used by `@auth(consumers: [...])`) the playground can
+ * preview, one dedicated route/schema per consumer, so a developer can see exactly which fields a
+ * given consumer's @auth access would show them.
  */
-export const playgroundAuthGroups = Object.keys(config.get('auth.groups'))
+export const playgroundConsumers = Object.values(config.get('auth.entities')).map(
+  ({ authName }) => authName
+)
 
 const apolloServerCache = new Map()
 
 /**
  * Lazily builds (and caches) an ApolloServer whose schema only exposes fields visible to the
- * given AuthGroup name, for the playground. Real @auth enforcement is unaffected - this is
- * purely about what's visible in the Docs/introspection panel.
+ * given consumer, for the playground. Real @auth enforcement is unaffected - this is purely about
+ * what's visible in the Docs/introspection panel.
  */
-export async function getPlaygroundApolloServer(group) {
-  if (!apolloServerCache.has(group)) {
-    const schema = await createSchemaForGroups([group])
+export async function getPlaygroundApolloServer(authName) {
+  if (!apolloServerCache.has(authName)) {
+    const schema = await createSchemaForConsumer(authName)
     const apolloServer = new ApolloServer({
       schema,
-      plugins: [ApolloServerPluginLandingPageLocalDefault()],
+      plugins: [
+        ApolloServerPluginLandingPageLocalDefault(),
+        // Same request-level auth handling as /graphql: unauthorised callers may only introspect
+        anonymousIntrospectionPlugin(),
+        auditPlugin(),
+        errorLoggingPlugin(),
+        accessLogPlugin()
+      ],
       introspection: true,
       formatError
     })
     await apolloServer.start()
-    apolloServerCache.set(group, apolloServer)
+    apolloServerCache.set(authName, apolloServer)
   }
-  return apolloServerCache.get(group)
+  return apolloServerCache.get(authName)
 }
 
 /**
- * Builds request context for a playground route, overriding the caller's auth groups to
- * simulate the given AuthGroup regardless of any real token, so query execution behaves
- * consistently with what the filtered schema shows.
+ * Builds request context for a playground route. The caller's real token is still verified and
+ * used for query execution; only where auth is disabled (local dev) is the given consumer
+ * simulated, so query execution behaves consistently with what the filtered schema shows.
  */
-export async function playgroundContext({ request }, group) {
+export async function playgroundContext({ request }, authName) {
   const ctx = await context({ request })
-  const groupId = config.get(`auth.groups.${group}`)
+
+  if (!config.get('auth.disabled')) {
+    return ctx
+  }
 
   return {
     ...ctx,
-    auth: { ...ctx.auth, groups: groupId ? [groupId] : [] }
+    auth: { ...ctx.auth, authenticated: true, authName }
   }
 }
