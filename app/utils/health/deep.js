@@ -86,8 +86,13 @@ const runProbe = async (probe, timeoutMs) => {
   }
 }
 
-const runProbes = async () => {
-  const probes = config.get('health.deep.probes')
+/**
+ * Runs probes in parallel and logs a summary.
+ *
+ * @param {Array<string|object>} probes built-in probe names and declarative probes
+ * @param {string} label how the summary log names the run
+ */
+const runProbes = async (probes, label) => {
   const timeoutMs = config.get('health.deep.probeTimeoutMs')
   const checkedAt = new Date()
 
@@ -100,7 +105,7 @@ const runProbes = async () => {
   )
 
   const summary = results.map(({ name, status }) => `${name} ${status}`).join(', ')
-  logger.info(`Deep health check ${status === 'pass' ? 'passed' : 'failed'}: ${summary}`, {
+  logger.info(`${label} ${status === 'pass' ? 'passed' : 'failed'}: ${summary}`, {
     code: DAL_HEALTH_CHECK_001
   })
 
@@ -133,7 +138,7 @@ export const runDeepHealthCheck = async () => {
     return { ...lastResult, cached: true }
   }
 
-  inFlight = runProbes()
+  inFlight = runProbes(config.get('health.deep.probes'), 'Deep health check')
     .then((result) => {
       lastResult = result
       return { ...result, cached: false }
@@ -143,6 +148,30 @@ export const runDeepHealthCheck = async () => {
     })
 
   return inFlight
+}
+
+/**
+ * Runs the configured declarative probes once at startup, when the deep health check is enabled,
+ * so a missing route or an unavailable endpoint shows up in the deploy logs. Failures are only
+ * logged: these probes check single endpoints, and one of them being unavailable shouldn't stop
+ * the whole service starting. The built-in probes are left out because the startup health checks
+ * already cover them.
+ *
+ * This doesn't count as a deep health check run, so it doesn't affect the throttle.
+ *
+ * @returns {Promise<void>} never rejects
+ */
+export const runStartupProbes = async () => {
+  if (!config.get('health.deep.enabled')) {
+    return
+  }
+
+  const declarativeProbes = config
+    .get('health.deep.probes')
+    .filter((probe) => typeof probe !== 'string')
+  if (declarativeProbes.length) {
+    await runProbes(declarativeProbes, 'Startup deep health check')
+  }
 }
 
 // Used by tests
