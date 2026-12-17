@@ -10,9 +10,18 @@ updates:
     groups:
       lint:
         patterns:
-          - 'prettier'
+          - '@eslint/*'
+          - '@graphql-eslint/*'
+          - '@stylistic/*'
+          - '@typescript-eslint/*'
+          - '@vitest/eslint-plugin'
+          - 'dependency-cruiser'
           - 'eslint'
           - 'eslint-*'
+          - 'globals'
+          - 'knip'
+          - 'neostandard'
+          - 'prettier'
 
       logging:
         patterns:
@@ -23,6 +32,7 @@ updates:
 
       tools:
         patterns:
+          - 'dotenv-cli'
           - 'husky'
           - 'nodemon'
 
@@ -42,8 +52,12 @@ updates:
     # Schedule run every Monday, local time
     schedule:
       interval: weekly
+      day: monday
       time: '10:30'
       timezone: 'Europe/London'
+
+    cooldown:
+      default-days: 7
 
     versioning-strategy: increase
 
@@ -68,8 +82,12 @@ updates:
     # Schedule run every Monday, local time
     schedule:
       interval: weekly
+      day: monday
       time: '10:30'
       timezone: 'Europe/London'
+
+    cooldown:
+      default-days: 7
 
   # Update Docker Compose images (e.g. the pinned upstream services mock)
   - package-ecosystem: docker-compose
@@ -98,3 +116,6 @@ updates:
       interval: daily
       time: '10:30'
       timezone: 'Europe/London'
+
+    cooldown:
+      default-days: 7
