@@ -6,6 +6,7 @@ const mockDefraIdHealthCheck = vi.fn()
 const mockHitachiHealthCheck = vi.fn()
 const mockAuditHealthCheck = vi.fn()
 const mockMetricsHealthCheck = vi.fn()
+const mockRunStartupProbes = vi.fn()
 
 vi.doMock('../../../../app/utils/health/mongo.js', () => ({
   healthCheck: mockMongoHealthCheck
@@ -31,6 +32,10 @@ vi.doMock('../../../../app/utils/health/hitachi.js', () => ({
   healthCheck: mockHitachiHealthCheck
 }))
 
+vi.doMock('../../../../app/utils/health/deep.js', () => ({
+  runStartupProbes: mockRunStartupProbes
+}))
+
 const { runHealthChecks } = await import('../../../../app/utils/health/index.js')
 
 describe('runHealthChecks', () => {
@@ -42,6 +47,7 @@ describe('runHealthChecks', () => {
     mockHitachiHealthCheck.mockResolvedValue(undefined)
     mockAuditHealthCheck.mockResolvedValue(undefined)
     mockMetricsHealthCheck.mockResolvedValue(undefined)
+    mockRunStartupProbes.mockResolvedValue(undefined)
     vi.spyOn(process, 'exit').mockReturnValue(1)
   })
 
@@ -59,6 +65,8 @@ describe('runHealthChecks', () => {
     expect(mockHitachiHealthCheck).toHaveBeenCalledTimes(1)
     expect(mockAuditHealthCheck).toHaveBeenCalledTimes(1)
     expect(mockMetricsHealthCheck).toHaveBeenCalledTimes(1)
+    expect(mockRunStartupProbes).toHaveBeenCalledTimes(1)
+    expect(process.exit).not.toHaveBeenCalled()
   })
 
   it('should stop and terminate process if any health check fails', async () => {
