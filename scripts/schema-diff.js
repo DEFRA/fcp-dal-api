@@ -217,9 +217,12 @@ export const report = (baseRef, base, head) => {
   const dangerous = findDangerousChanges(baseSchema, headSchema).map(describeChange)
   const { access, validation, other } = compareDirectives(base.directives, head.directives)
 
-  const lines = [MARKER, `### Schema changes against ${code(baseRef)} (prod schema)`, '']
+  // 💥 something breaks, ⚠️ nothing breaks for certain but a change needs checking, ✅ no changes
+  const needsReview = [dangerous, access, validation, other].some((list) => list.length)
+  const status = breaking.length ? '💥' : needsReview ? '⚠️' : '✅'
+  const lines = [MARKER, `### ${status} Schema changes against ${code(baseRef)} (prod schema)`, '']
 
-  if (![breaking, dangerous, access, validation, other].some((list) => list.length)) {
+  if (!breaking.length && !needsReview) {
     return [...lines, 'No breaking, dangerous, access or validation changes found.'].join('\n')
   }
 

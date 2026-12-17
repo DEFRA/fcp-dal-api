@@ -54,6 +54,7 @@ describe('schema-diff', () => {
     const output = report('main', base, head)
 
     expect(output).toContain(MARKER)
+    expect(output).toContain('### ✅ Schema changes against `main`')
     expect(output).toContain('No breaking, dangerous, access or validation changes found.')
   })
 
@@ -69,6 +70,7 @@ describe('schema-diff', () => {
 
     const output = report('main', base, head)
 
+    expect(output).toContain('### 💥 Schema changes against `main`')
     expect(output).toContain('**Breaking (1)**')
     expect(output).toContain('BusinessInput.name changed type from String to String!.')
     expect(output).toContain(
