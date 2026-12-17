@@ -14,7 +14,7 @@
  * @param {import('graphql').GraphQLResolveInfo} info the info argument provided to all resolvers
  * @returns {undefined|string} the root node for the given path
  */
-export function rootKeyFromInfoPath(info) {
+export function rootKeyFromInfoPath (info) {
   let segment = info?.path
   if (!segment) {
     return undefined
@@ -30,7 +30,7 @@ export function rootKeyFromInfoPath(info) {
  * from an upstream call). One instance lives on
  * contextValue for the lifetime of a single request
  */
-export function createAuditTrail(authContext) {
+export function createAuditTrail (authContext) {
   const byRoot = new Map()
   const serviceAccount = authContext?.serviceAccount
 
@@ -52,7 +52,7 @@ export function createAuditTrail(authContext) {
      * @param {string} entityid the unique identifier for the entity operation, e.g. SBI, CRN, FRN
      *   etc
      */
-    recordEntity(info, { entity, action, entityid }) {
+    recordEntity (info, { entity, action, entityid }) {
       const rootKey = rootKeyFromInfoPath(info)
       if (!rootKey) {
         return
@@ -69,7 +69,7 @@ export function createAuditTrail(authContext) {
      * @param {string} accountIdentifier the account identifier value
      */
 
-    recordAccount(info, accountIdentifierName, accountIdentifier) {
+    recordAccount (info, accountIdentifierName, accountIdentifier) {
       const rootKey = rootKeyFromInfoPath(info)
       if (!rootKey || accountIdentifier == null) {
         return
@@ -86,7 +86,7 @@ export function createAuditTrail(authContext) {
      *   accounts: Record<string, string> | undefined
      * }}
      */
-    getForRoot(rootKey) {
+    getForRoot (rootKey) {
       const found = byRoot.get(rootKey)
       return {
         entities: found?.entities.length ? found.entities : undefined,
@@ -99,11 +99,11 @@ export function createAuditTrail(authContext) {
      * event per root without needing to re-parse the query document itself.
      * @returns {string[]}
      */
-    rootKeys() {
+    rootKeys () {
       return Array.from(byRoot.keys())
     },
 
-    serviceAccount() {
+    serviceAccount () {
       return serviceAccount
     }
   }

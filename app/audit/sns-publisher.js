@@ -16,7 +16,7 @@ const topicArn = config.get('audit.sns.topicArn')
  * @param {object} event the AuditEventPayload built by app/graphql/plugins/audit.js
  * @param {object} requestLogger the per-request logger
  */
-export async function snsPublish(event, requestLogger) {
+export async function snsPublish (event, requestLogger) {
   const { valid, errors } = validateAuditEvent(event)
   if (!valid) {
     // Log only the validation errors, never the event itself - it may contain PII. The winston

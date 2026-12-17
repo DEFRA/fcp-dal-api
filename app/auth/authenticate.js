@@ -63,7 +63,7 @@ const schemaAccessDeniedMessage =
  * @param {AuthenticationFailureReason} failureReason The reason authentication was unsuccessful.
  * @returns {AuthenticationResult}
  */
-function authenticationFailure(failureReason) {
+function authenticationFailure (failureReason) {
   return {
     authenticated: false,
     failureReason,
@@ -81,7 +81,7 @@ function authenticationFailure(failureReason) {
  * @param {AuthorisationFailureReason} reason the reason authorisation failed
  * @returns {ConsumerIdentification}
  */
-function unrecognisedConsumer(reason) {
+function unrecognisedConsumer (reason) {
   return {
     entityId: 'no-entityId--no-approved-app-or-groups',
     serviceName: unknownService,
@@ -95,7 +95,7 @@ function unrecognisedConsumer(reason) {
  * @param {unknown} groups the verified token's groups claim
  * @returns {ConsumerIdentification}
  */
-function identifyGroup(groups) {
+function identifyGroup (groups) {
   if (!Array.isArray(groups)) {
     return unrecognisedConsumer('no-authorised-group')
   }
@@ -128,7 +128,7 @@ function identifyGroup(groups) {
  * @param {import('jose').JWTPayload} claims the verified access token claims
  * @returns {ConsumerIdentification}
  */
-function identifyService(claims) {
+function identifyService (claims) {
   const { oid, groups, scp, idtyp } = claims
   const applicationId = normaliseUuid(getEntraApplicationId(claims))
   const subjectId = normaliseUuid(oid)
@@ -170,7 +170,7 @@ function identifyService(claims) {
  * @param {unknown} error
  * @returns {import('../logger/winstonFormatters.js').LogError}
  */
-function getAuthenticationErrorDetails(error) {
+function getAuthenticationErrorDetails (error) {
   if (error instanceof errors.JOSEError) {
     return {
       name: error.code,
@@ -190,7 +190,7 @@ class SigningKeyRetrievalError extends Error {
   /**
    * @param {unknown} cause the underlying signing key retrieval error
    */
-  constructor(cause) {
+  constructor (cause) {
     super('Unable to retrieve consumer signing key', { cause })
     this.name = 'SigningKeyRetrievalError'
   }
@@ -203,7 +203,7 @@ class SigningKeyRetrievalError extends Error {
  * @param {*} request The incoming HTTP request.
  * @returns {AuthenticationResult}
  */
-function handleAuthenticationError(error, request) {
+function handleAuthenticationError (error, request) {
   const signingKeyRetrievalFailed = error instanceof SigningKeyRetrievalError
   const errorDetails = getAuthenticationErrorDetails(
     signingKeyRetrievalFailed ? error.cause : error
@@ -237,7 +237,7 @@ function handleAuthenticationError(error, request) {
  * @param {import('./entra.js').EntraTokenVersion} version the access token version
  * @param {*} jwkDatasource the JWKS data source
  */
-async function resolveSigningKey(kid, version, jwkDatasource) {
+async function resolveSigningKey (kid, version, jwkDatasource) {
   if (typeof kid !== 'string' || !kid.trim()) {
     throw new errors.JWSInvalid('Missing or invalid signing key ID')
   }
@@ -263,7 +263,7 @@ async function resolveSigningKey(kid, version, jwkDatasource) {
  * @param {*} jwkDatasource the JWKS data source
  * @returns {Promise<import('jose').JWTPayload>} the verified access token claims
  */
-async function verifyConsumerToken(token, jwkDatasource) {
+async function verifyConsumerToken (token, jwkDatasource) {
   const audiences = config.get('oidc.audiences')
   const tenantId = config.get('oidc.tenantId')
 
@@ -301,7 +301,7 @@ async function verifyConsumerToken(token, jwkDatasource) {
  *  `serviceName` for the audit/metrics identifier. `failureReason` identifies why authentication
  *  was unsuccessful, if applicable.
  */
-export async function getAuthorisedEntity(request, jwkDatasource) {
+export async function getAuthorisedEntity (request, jwkDatasource) {
   try {
     const authorization = request?.headers?.authorization
     if (authorization === undefined) {
@@ -321,7 +321,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
     const verified = await verifyConsumerToken(token, jwkDatasource)
     const requestTimeMs = Date.now() - requestStart
 
-    void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
+    sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
       code: DAL_REQUEST_AUTHENTICATION_001
     })
 
@@ -370,7 +370,7 @@ export async function getAuthorisedEntity(request, jwkDatasource) {
  * @throws {Forbidden} if the token is valid but does not identify an authorised entity
  * @throws {HttpError} if signing key retrieval fails
  */
-export function requireAuthorisedEntity(auth) {
+export function requireAuthorisedEntity (auth) {
   if (config.get('auth.disabled')) {
     return
   }
@@ -414,7 +414,7 @@ export function requireAuthorisedEntity(auth) {
  * @param authContext the auth context
  * @returns {boolean} true if the caller is a service account, false otherwise
  */
-function isServiceAccount(authContext) {
+function isServiceAccount (authContext) {
   return !!authContext?.serviceAccount
 }
 
@@ -422,7 +422,7 @@ function isServiceAccount(authContext) {
  * Mutations can't be called by service accounts, queries are permitted by service accounts and
  * non-service accounts.
  */
-function isServiceAccountPermitted(schema, typeName) {
+function isServiceAccountPermitted (schema, typeName) {
   const mutationTypeName = schema.getMutationType()?.name
   const isMutationField = typeName === mutationTypeName
 
@@ -442,7 +442,7 @@ const allConsumers = 'ALL_CONSUMERS'
  * @param {string[]} allowedServices the list of services that can access this data
  * @throws {Unauthorized} if access is not granted
  */
-export function checkAuthEntity(authName, allowedServices) {
+export function checkAuthEntity (authName, allowedServices) {
   if (authName && allowedServices.includes(allConsumers)) {
     return
   }
@@ -462,7 +462,7 @@ export function checkAuthEntity(authName, allowedServices) {
  *
  * @throws {Unauthorized} if access is not granted
  */
-export function checkServiceAccountAccess(serviceAccount, serviceAccountPermitted, adminCaller) {
+export function checkServiceAccountAccess (serviceAccount, serviceAccountPermitted, adminCaller) {
   if (serviceAccount && !serviceAccountPermitted && !adminCaller) {
     throw new Unauthorized('Authorization failed, this field is not available to service accounts')
   }
@@ -475,7 +475,7 @@ export function checkServiceAccountAccess(serviceAccount, serviceAccountPermitte
  *
  * @returns {'INTERNAL'|'EXTERNAL'|undefined}
  */
-function getUserAccessType(authContext) {
+function getUserAccessType (authContext) {
   if (authContext?.internalAuthHeader) {
     return 'INTERNAL'
   }
@@ -494,7 +494,7 @@ function getUserAccessType(authContext) {
  *
  * @throws {Unauthorized} if access is not granted
  */
-export function checkUserAccess(authContext, allowedAccess) {
+export function checkUserAccess (authContext, allowedAccess) {
   if (!allowedAccess?.length || allowedAccess.includes('ALL')) {
     return
   }
@@ -509,7 +509,7 @@ export function checkUserAccess(authContext, allowedAccess) {
  *
  * @throws {Unauthorized} always
  */
-function denyUnguardedField() {
+function denyUnguardedField () {
   throw new Unauthorized(schemaAccessDeniedMessage)
 }
 
@@ -525,7 +525,7 @@ function denyUnguardedField() {
  * @param {*} schema the GraphQL schema
  * @returns the compiled/codified/runnable equivalent of the behaviour described in the schema
  */
-export function authDirectiveTransformer(schema) {
+export function authDirectiveTransformer (schema) {
   const directiveName = 'auth'
   const rootTypeNames = new Set(
     [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
@@ -533,7 +533,7 @@ export function authDirectiveTransformer(schema) {
       .map(({ name }) => name)
   )
   return mapSchema(schema, {
-    [MapperKind.OBJECT_FIELD](fieldConfig, fieldName, typeName) {
+    [MapperKind.OBJECT_FIELD] (fieldConfig, fieldName, typeName) {
       const authDirective = getDirective(schema, fieldConfig, directiveName)?.[0]
 
       const { resolve = defaultFieldResolver } = fieldConfig

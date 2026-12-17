@@ -10,7 +10,7 @@ const END_USER_AUTH_HEADERS = ['email', 'service-account', 'x-forwarded-authoriz
  * @param {string|undefined} email the supplied email address
  * @returns {boolean} whether the email address identifies a service account
  */
-function isServiceAccountEmail(email) {
+function isServiceAccountEmail (email) {
   if (!email) {
     return false
   }

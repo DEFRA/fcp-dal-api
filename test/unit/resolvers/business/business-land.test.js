@@ -61,16 +61,16 @@ describe('BusinessLand', () => {
 
     dataSources = {
       ruralPaymentsBusiness: {
-        getParcelsByOrganisationIdAndDate() {
+        getParcelsByOrganisationIdAndDate () {
           return getParcelsByOrganisationIdAndDateResult
         },
-        getCoversByOrgSheetParcelIdDate() {
+        getCoversByOrgSheetParcelIdDate () {
           return getCoversByOrgSheetParcelIdDateResult
         },
-        getCoversSummaryByOrganisationIdAndDate() {
+        getCoversSummaryByOrganisationIdAndDate () {
           return getCoversSummaryByOrganisationIdAndDateResult
         },
-        getLandUseByBusinessParcel() {
+        getLandUseByBusinessParcel () {
           return getLandUseByBusinessParcelResult
         }
       },

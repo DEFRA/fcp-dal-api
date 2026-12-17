@@ -168,13 +168,13 @@ export const businessAllFieldsUpdateResolver = async (
   }
 }
 
-async function upsertOrgIdBySbi(sbi, { mongoBusiness, ruralPaymentsBusiness }) {
+async function upsertOrgIdBySbi (sbi, { mongoBusiness, ruralPaymentsBusiness }) {
   const orgId = (await ruralPaymentsBusiness.organisationSearchBySbi(sbi)).id
   await mongoBusiness.upsertMappingBySbi(sbi, { orgId })
   return orgId
 }
 
-export async function retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext }) {
+export async function retrieveOrgIdBySbi (sbi, { dataSources, defraIdContext }) {
   if (defraIdContext) {
     // A defraIdContext is only built for externally authenticated requests, in which case the org
     // id can be retrieved directly from the token
@@ -188,7 +188,7 @@ export async function retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext }) {
   )
 }
 
-async function fetchAndCacheFrnBySbi(sbi, { dataSources, defraIdContext }) {
+async function fetchAndCacheFrnBySbi (sbi, { dataSources, defraIdContext }) {
   // Reuses the orgId lookup (token, then Mongo cache, then upstream search), so only the
   // organisation fetch is guaranteed to hit Rural Payments
   const orgId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
@@ -228,7 +228,7 @@ async function fetchAndCacheFrnBySbi(sbi, { dataSources, defraIdContext }) {
  * @throws {BadRequest} if the request is external and the SBI is not in the caller's token
  * @throws {NotFound} if the organisation has no FRN in Rural Payments
  */
-export async function retrieveFrnBySbi(sbi, { dataSources, defraIdContext }) {
+export async function retrieveFrnBySbi (sbi, { dataSources, defraIdContext }) {
   if (defraIdContext) {
     defraIdContext.orgId(sbi) // throws unless the SBI is in the caller's token
   }
@@ -242,7 +242,7 @@ export async function retrieveFrnBySbi(sbi, { dataSources, defraIdContext }) {
 // Some fields must always be resolved against the internal gateway even when the request itself
 // arrived with external authorisation. Resolvers for those fields should call this instead of using
 // dataSources.ruralPaymentsBusiness directly.
-export function getRuralPaymentsBusinessDataSource({
+export function getRuralPaymentsBusinessDataSource ({
   dataSources,
   useServiceAccountForExternal = false
 }) {

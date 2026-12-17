@@ -73,7 +73,7 @@ describe('RuralPayments Custom Fetch', () => {
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue([timeout])
   })
 
-  async function importRuralPayments() {
+  async function importRuralPayments () {
     vi.resetModules()
     vi.doMock('../../../../app/config.js', () => ({ config }))
     return import('../../../../app/data-sources/rural-payments/RuralPayments.js')

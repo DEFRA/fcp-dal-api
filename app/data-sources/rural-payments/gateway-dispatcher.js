@@ -10,7 +10,7 @@ const gatewayDispatchers = new Map()
 
 // requestTls is fully determined by route - the gateway URL and mTLS config are both static, set
 // once at module/config load - so it's built lazily here rather than per-request.
-function buildRequestTls(route) {
+function buildRequestTls (route) {
   const gatewayUrl = route === 'external' ? externalGatewayUrl : internalGatewayUrl
   const { hostname, port } = new URL(gatewayUrl)
   return {
@@ -23,7 +23,7 @@ function buildRequestTls(route) {
   }
 }
 
-export function getGatewayDispatcher(route) {
+export function getGatewayDispatcher (route) {
   if (!gatewayDispatchers.has(route)) {
     gatewayDispatchers.set(route, new EnvHttpProxyAgent({ requestTls: buildRequestTls(route) }))
   }
@@ -31,6 +31,6 @@ export function getGatewayDispatcher(route) {
 }
 
 // Used by tests
-export function resetGatewayDispatchers() {
+export function resetGatewayDispatchers () {
   gatewayDispatchers.clear()
 }

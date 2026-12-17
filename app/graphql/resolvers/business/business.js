@@ -15,7 +15,7 @@ import { validateDateInput } from '../../../utils/date.js'
 import { getRuralPaymentsBusinessDataSource, retrieveFrnBySbi } from './common.js'
 
 export const Business = {
-  async info({ organisationId, sbi, info: businessInfo }, __, { dataSources, auditTrail }, info) {
+  async info ({ organisationId, sbi, info: businessInfo }, __, { dataSources, auditTrail }, info) {
     if (businessInfo) {
       return businessInfo
     }
@@ -25,11 +25,11 @@ export const Business = {
     return transformOrganisationToBusiness(response).info
   },
 
-  land({ organisationId, sbi }) {
+  land ({ organisationId, sbi }) {
     return { organisationId, sbi }
   },
 
-  async countyParishHoldings({ sbi }, __, context, info) {
+  async countyParishHoldings ({ sbi }, __, context, info) {
     const { auditTrail } = context
     auditTrail?.recordEntity(info, { entity: 'cph-list', action: 'read', entityid: sbi })
     const countyParishHoldings = await getRuralPaymentsBusinessDataSource({
@@ -40,7 +40,7 @@ export const Business = {
     return transformCountyParishHoldings(countyParishHoldings)
   },
 
-  async customers({ organisationId, sbi }, _, { dataSources, auditTrail }, info) {
+  async customers ({ organisationId, sbi }, _, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, { entity: 'person-list', action: 'read', entityid: sbi })
     const customers =
       await dataSources.ruralPaymentsBusiness.getOrganisationCustomersByOrganisationId(
@@ -50,7 +50,7 @@ export const Business = {
     return transformOrganisationCustomers(customers, sbi)
   },
 
-  async customer(
+  async customer (
     { organisationId, sbi },
     { crn },
     { dataSources, auditTrail, requestLogger },
@@ -78,7 +78,7 @@ export const Business = {
     return transformOrganisationCustomer(customer, sbi)
   },
 
-  async agreements({ sbi }, _, context, info) {
+  async agreements ({ sbi }, _, context, info) {
     const { auditTrail } = context
     auditTrail?.recordEntity(info, { entity: 'agreement-list', action: 'read', entityid: sbi })
     const agreements = await getRuralPaymentsBusinessDataSource({
@@ -89,7 +89,7 @@ export const Business = {
     return transformAgreements(agreements)
   },
 
-  async applications({ sbi }, _, context, info) {
+  async applications ({ sbi }, _, context, info) {
     const { auditTrail } = context
     auditTrail?.recordEntity(info, { entity: 'application-list', action: 'read', entityid: sbi })
     const applications = await getRuralPaymentsBusinessDataSource({
@@ -100,7 +100,7 @@ export const Business = {
     return transformApplications(applications)
   },
 
-  async permittedFunctions(
+  async permittedFunctions (
     { organisationId, sbi },
     { functions },
     { dataSources, auditTrail },
@@ -120,7 +120,7 @@ export const Business = {
     return functions.map((name) => ({ name, permitted: authorisedFunctions?.[name] ?? false }))
   },
 
-  async bankAccounts({ sbi }, __, { dataSources, auditTrail, defraIdContext }, info) {
+  async bankAccounts ({ sbi }, __, { dataSources, auditTrail, defraIdContext }, info) {
     let frn
     try {
       frn = await retrieveFrnBySbi(sbi, { dataSources, defraIdContext })
@@ -135,7 +135,7 @@ export const Business = {
     return response?.accounts ?? []
   },
 
-  async payments(
+  async payments (
     { sbi },
     { fromDate, toDate, userIP },
     { dataSources, auditTrail, defraIdContext },
@@ -168,7 +168,7 @@ export const Business = {
 }
 
 export const BusinessCustomer = {
-  async permissionGroups({ privileges, sbi, crn }, __, { dataSources, auditTrail }, info) {
+  async permissionGroups ({ privileges, sbi, crn }, __, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'permission-list',
       action: 'read',

@@ -5,7 +5,7 @@ import { booleanise } from '../../../transformers/common.js'
 import { transformCustomerUpdateInputToPersonUpdate } from '../../../transformers/rural-payments/customer.js'
 import { retrievePersonIdByCRN, upsertPersonIdByCRN } from './common.js'
 
-async function createCustomerResolver(_, { input }, { dataSources, auditTrail }, info) {
+async function createCustomerResolver (_, { input }, { dataSources, auditTrail }, info) {
   let personCrn
   let personId
   try {
@@ -28,7 +28,7 @@ async function createCustomerResolver(_, { input }, { dataSources, auditTrail },
   }
 }
 
-async function updateCustomerResolver(_, { input }, { dataSources, auditTrail }, info) {
+async function updateCustomerResolver (_, { input }, { dataSources, auditTrail }, info) {
   auditTrail?.recordAccount(info, 'crn', input.crn)
   auditTrail?.recordEntity(info, {
     entity: 'person',
@@ -66,7 +66,7 @@ async function updateCustomerResolver(_, { input }, { dataSources, auditTrail },
 
 // Only available to external users (see the @auth userType restriction), so the customer is always
 // the one identified by the CRN in the request's Defra ID token.
-async function sendConfirmEmailAddressEmailResolver(
+async function sendConfirmEmailAddressEmailResolver (
   _,
   { input },
   { dataSources, auditTrail, defraIdContext },
@@ -135,7 +135,7 @@ async function sendConfirmEmailAddressEmailResolver(
   }
 }
 
-function isProtectedCrn(crn) {
+function isProtectedCrn (crn) {
   const protectedCrns = config.get('customer.protectedCrns')
   if (!protectedCrns || !crn) {
     return false
@@ -146,7 +146,7 @@ function isProtectedCrn(crn) {
     .includes(String(crn))
 }
 
-async function updateLockCustomerResolver(
+async function updateLockCustomerResolver (
   _,
   { input: { crn, reason, note } },
   { dataSources, auditTrail },
@@ -177,7 +177,7 @@ async function updateLockCustomerResolver(
   }
 }
 
-async function updateUnlockCustomerResolver(
+async function updateUnlockCustomerResolver (
   _,
   { input: { crn, reason, note } },
   { dataSources, auditTrail },
@@ -208,7 +208,7 @@ async function updateUnlockCustomerResolver(
   }
 }
 
-async function updateDeactivateCustomerResolver(
+async function updateDeactivateCustomerResolver (
   _,
   { input: { crn, reason, note } },
   { dataSources, auditTrail },
@@ -234,7 +234,7 @@ async function updateDeactivateCustomerResolver(
   }
 }
 
-async function updateCustomerAuthenticationQuestionsResolver(
+async function updateCustomerAuthenticationQuestionsResolver (
   _,
   { input: { crn, memorableDate, memorableEvent, memorableLocation } },
   { dataSources, auditTrail },
@@ -262,7 +262,7 @@ async function updateCustomerAuthenticationQuestionsResolver(
   }
 }
 
-function validateReasonOrNote(reason, note) {
+function validateReasonOrNote (reason, note) {
   const hasReason = typeof reason === 'string' && reason.trim().length > 0
   const hasNote = typeof note === 'string' && note.trim().length > 0
 

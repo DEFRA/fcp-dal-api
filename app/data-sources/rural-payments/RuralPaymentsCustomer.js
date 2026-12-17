@@ -28,7 +28,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * @throws {HttpError} When the upstream request fails, e.g. a 422 when required fields are
    * missing or invalid.
    */
-  async createPerson(personDetails) {
+  async createPerson (personDetails) {
     const response = await this.post('person/create', {
       body: personDetails,
       headers: postPutHeaders
@@ -36,7 +36,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return response._data
   }
 
-  async validateEmail(email) {
+  async validateEmail (email) {
     const response = await this.get(`person/${encodeURIComponent(email)}/validateEmail`, {
       [SENSITIVE_PATH_SEGMENTS]: [EMAIL_PATH_SEGMENT_INDEX]
     })
@@ -56,7 +56,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * @throws {HttpError} When the upstream request fails, e.g. a 409 when the email is already
    * verified (by this or another person), or a 404 when the person has no email address.
    */
-  async confirmEmail(personId, email) {
+  async confirmEmail (personId, email) {
     const response = await this.get(`person/${personId}/${encodeURIComponent(email)}/confirm`, {
       [SENSITIVE_PATH_SEGMENTS]: [EMAIL_PATH_SEGMENT_INDEX]
     })
@@ -77,7 +77,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * @returns {Promise<object>} The upstream response.
    * @throws {HttpError} When the upstream request fails.
    */
-  saveEmailValidation({ customerReference, partyDigitalContactId, email, linkSentDate }) {
+  saveEmailValidation ({ customerReference, partyDigitalContactId, email, linkSentDate }) {
     return this.post('external-auth/email-validation', {
       body: { customerReference, partyDigitalContactId, email, linkSentDate },
       headers: postPutHeaders
@@ -95,7 +95,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * @throws {HttpError} When the upstream request fails, e.g. a 500 when the email is missing or
    * empty.
    */
-  async sendVerificationEmail(digitalContactPartyId, email) {
+  async sendVerificationEmail (digitalContactPartyId, email) {
     const response = await this.post(`verify-email/${digitalContactPartyId}`, {
       body: email,
       headers: { 'Content-Type': 'text/plain' },
@@ -114,7 +114,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * `firstName`, `lastName`, `dateOfBirth`, `landline`, `mobile`), or null if there is no match.
    * @throws {HttpError} When the upstream request fails.
    */
-  async checkPersonDuplicates(personDuplicateRequest) {
+  async checkPersonDuplicates (personDuplicateRequest) {
     const response = await this.post('person/check/duplicates', {
       body: personDuplicateRequest,
       headers: postPutHeaders
@@ -122,7 +122,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return response?._data ?? null
   }
 
-  async getPersonIdByCRN(crn) {
+  async getPersonIdByCRN (crn) {
     // An external user (one with a Defra ID token) may only look up their own CRN. Checked on
     // either gateway route: the DAL service account can take over routing for an external request
     // (sending it internally), but the end user is still external
@@ -140,7 +140,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return (await this.personSearchByCRN(crn)).id
   }
 
-  async personSearchByCRN(crn) {
+  async personSearchByCRN (crn) {
     const body = JSON.stringify({
       searchFieldType: 'CUSTOMER_REFERENCE',
       primarySearchPhrase: crn,
@@ -167,7 +167,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return customerResponse._data[0]
   }
 
-  async personSearch(searchType, primarySearchPhrase, pagination) {
+  async personSearch (searchType, primarySearchPhrase, pagination) {
     const { offset, limit } = getSearchOffsetAndLimit(pagination)
 
     const body = JSON.stringify({
@@ -188,17 +188,17 @@ export class RuralPaymentsCustomer extends RuralPayments {
     }
   }
 
-  async getCustomerByCRN(crn) {
+  async getCustomerByCRN (crn) {
     const personId = await this.getPersonIdByCRN(crn)
     return this.getPersonByPersonId(personId)
   }
 
-  async getExternalPerson() {
+  async getExternalPerson () {
     // This personId will return details for the CRN specified in external user's DEFRA ID token
     return this.getPersonByPersonId(config.get('kits.external.personIdOverride'))
   }
 
-  async getPersonByPersonId(personId) {
+  async getPersonByPersonId (personId) {
     if (this.isExternalRoute()) {
       personId = config.get('kits.external.personIdOverride')
     }
@@ -221,7 +221,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return response._data
   }
 
-  async getPersonBusinessesByPersonId(personId) {
+  async getPersonBusinessesByPersonId (personId) {
     const personBusinessSummaries = await this.get(
       // Currently requires and empty search parameter or it returns 500 error
       // page-size param set to ensure all orgs are retrieved
@@ -231,7 +231,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return personBusinessSummaries._data
   }
 
-  async getNotificationsByOrganisationIdAndPersonId(organisationId, personId, dateFrom) {
+  async getNotificationsByOrganisationIdAndPersonId (organisationId, personId, dateFrom) {
     const makeRecursiveRequest = async (page = 1, accumulatedNotifications = []) => {
       // Fetch notifications for the given page
       const response = await this.get('notifications', {
@@ -248,8 +248,8 @@ export class RuralPaymentsCustomer extends RuralPayments {
       // Filter notifications based on creation date if dateFrom is provided
       const newNotifications = dateFrom
         ? currentPageNotifications.filter(
-            (notification) => notification.createdAt > dateFrom.valueOf()
-          )
+          (notification) => notification.createdAt > dateFrom.valueOf()
+        )
         : currentPageNotifications
 
       // Combine new notifications with existing ones
@@ -270,7 +270,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return notifications
   }
 
-  async getAuthenticateAnswersByCRN(crn) {
+  async getAuthenticateAnswersByCRN (crn) {
     this.defraIdContext?.assertCrnMatchesToken(crn) // external users may only access their own CRN
     const response = await this.get(`external-auth/security-answers/${crn}`)
     if (response.status === StatusCodes.NO_CONTENT) {
@@ -293,7 +293,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
    * @throws {HttpError} When the upstream request fails, e.g. a 404 when no customer exists for
    * the CRN.
    */
-  async saveAuthenticateAnswersByCRN(crn, { memorableDate, memorableEvent, memorableLocation }) {
+  async saveAuthenticateAnswersByCRN (crn, { memorableDate, memorableEvent, memorableLocation }) {
     this.defraIdContext?.assertCrnMatchesToken(crn) // external users may only access their own CRN
     await this.post(`external-auth/security-answers/${crn}`, {
       // upstream only accepts strings, so a cleared answer is omitted rather than sent as null
@@ -306,14 +306,14 @@ export class RuralPaymentsCustomer extends RuralPayments {
     })
   }
 
-  updatePersonDetails(personId, personDetails) {
+  updatePersonDetails (personId, personDetails) {
     return this.put(`person/${personId}`, {
       body: personDetails,
       headers: postPutHeaders
     })
   }
 
-  async getInternalUserAuthorisedFunctions(functions) {
+  async getInternalUserAuthorisedFunctions (functions) {
     const query = new URLSearchParams({
       functions: functions.join('|'),
       module: SELF_SERVICE_PORTAL_MODULE,
@@ -323,7 +323,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return response.data
   }
 
-  async lockPerson(personId, reason, note) {
+  async lockPerson (personId, reason, note) {
     const body = JSON.stringify({
       reason,
       note,
@@ -336,7 +336,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return response._data
   }
 
-  async unlockPerson(personId, reason, note) {
+  async unlockPerson (personId, reason, note) {
     const body = JSON.stringify({
       reason,
       note,
@@ -349,7 +349,7 @@ export class RuralPaymentsCustomer extends RuralPayments {
     return response._data
   }
 
-  async deactivatePerson(personId, reason, note) {
+  async deactivatePerson (personId, reason, note) {
     const body = JSON.stringify({
       reason,
       note,

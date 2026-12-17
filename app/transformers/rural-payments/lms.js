@@ -2,7 +2,7 @@ import { validateUpstreamTimestampToISO } from '../../utils/date.js'
 import { convertSquareMetersToHectares } from '../../utils/numbers.js'
 import { transformDateTimeToISO } from '../common.js'
 
-export function transformLandCovers(landCover) {
+export function transformLandCovers (landCover) {
   const items = landCover?.features || []
   return items
     .filter((item) => item?.properties?.area !== '0')
@@ -12,13 +12,13 @@ export function transformLandCovers(landCover) {
         id,
         code,
         area: convertSquareMetersToHectares(area),
-        name: name,
+        name,
         isBpsEligible: isBpsEligible === 'true'
       }
     })
 }
 
-export function transformLandParcelsEffectiveDates(parcelId, sheetId, parcels) {
+export function transformLandParcelsEffectiveDates (parcelId, sheetId, parcels) {
   const parcel = parcels.find((p) => p.parcelId === parcelId && p.sheetId === sheetId)
 
   return {
@@ -27,7 +27,7 @@ export function transformLandParcelsEffectiveDates(parcelId, sheetId, parcels) {
   }
 }
 
-export function transformLandCoversToArea(name, landCovers) {
+export function transformLandCoversToArea (name, landCovers) {
   if (!landCovers || !Array.isArray(landCovers)) {
     return 0
   }
@@ -38,7 +38,7 @@ export function transformLandCoversToArea(name, landCovers) {
   return convertSquareMetersToHectares(landCover.area)
 }
 
-export function transformLandParcels(landParcels) {
+export function transformLandParcels (landParcels) {
   return landParcels.map((parcel) => {
     return {
       ...parcel,
@@ -48,16 +48,16 @@ export function transformLandParcels(landParcels) {
   })
 }
 
-export function transformTotalParcels(landParcels) {
+export function transformTotalParcels (landParcels) {
   return landParcels.length
 }
 
-export function transformTotalArea(landCovers) {
+export function transformTotalArea (landCovers) {
   const totalMeterageArea = landCovers.reduce((totalArea, { area }) => totalArea + area, 0)
   return convertSquareMetersToHectares(totalMeterageArea)
 }
 
-export function transformLandUses(landUses) {
+export function transformLandUses (landUses) {
   return landUses.map((landUse) => ({
     startDate: transformDateTimeToISO(landUse.start_date),
     endDate: transformDateTimeToISO(landUse.end_date),

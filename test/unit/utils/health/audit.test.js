@@ -19,8 +19,7 @@ describe('audit startup health check', () => {
   it('publishes a dummy audit event when SNS is configured', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
-      if (key === 'audit.sns.topicArn')
-        return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic'
+      if (key === 'audit.sns.topicArn') { return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic' }
       if (key === 'cdp.env') return null
       return null
     })
@@ -42,8 +41,7 @@ describe('audit startup health check', () => {
   it('sets a cdp-prefixed environment when cdp.env is configured', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
-      if (key === 'audit.sns.topicArn')
-        return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic'
+      if (key === 'audit.sns.topicArn') { return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic' }
       if (key === 'cdp.env') return 'dev'
       return null
     })
@@ -73,8 +71,7 @@ describe('audit startup health check', () => {
   it('logs and rethrows when SNS publishing fails', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
-      if (key === 'audit.sns.topicArn')
-        return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic'
+      if (key === 'audit.sns.topicArn') { return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic' }
       if (key === 'cdp.env') return null
       return null
     })

@@ -31,7 +31,7 @@ export const formatDateDDMMMYY = (date) => {
 }
 
 export class RuralPaymentsBusiness extends RuralPayments {
-  async createOrganisationByPersonId(personId, orgDetails) {
+  async createOrganisationByPersonId (personId, orgDetails) {
     const response = await this.post(`organisation/create/${personId}`, {
       body: orgDetails,
       headers: postPutHeaders
@@ -39,7 +39,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return response._data
   }
 
-  async getOrganisationById(organisationId) {
+  async getOrganisationById (organisationId) {
     const organisationResponse = await this.get(`organisation/${organisationId}`)
 
     if (!organisationResponse?._data?.id) {
@@ -60,7 +60,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
    * @returns {Promise<object>} the first matching organisation search result (includes its id)
    * @throws {NotFound} if no organisation matches the SBI
    */
-  async organisationSearchBySbi(sbi) {
+  async organisationSearchBySbi (sbi) {
     const { data } = await this.organisationSearch('SBI', sbi, { perPage: 1 })
 
     if (!data.length) {
@@ -74,7 +74,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return data[0]
   }
 
-  async organisationSearch(searchFieldType, primarySearchPhrase, pagination) {
+  async organisationSearch (searchFieldType, primarySearchPhrase, pagination) {
     const { offset, limit } = getSearchOffsetAndLimit(pagination)
 
     const body = JSON.stringify({
@@ -95,24 +95,24 @@ export class RuralPaymentsBusiness extends RuralPayments {
     }
   }
 
-  async getOrganisationCustomersByOrganisationId(organisationId) {
+  async getOrganisationCustomersByOrganisationId (organisationId) {
     const response = await this.get(`authorisation/organisation/${organisationId}`)
     return response._data
   }
 
-  getParcelsByOrganisationIdAndDate(organisationId, date) {
+  getParcelsByOrganisationIdAndDate (organisationId, date) {
     const formattedDate = formatDateDDMMMYY(new Date(date))
 
     return this.get(`lms/organisation/${organisationId}/parcels/historic/${formattedDate}`)
   }
 
-  getParcelEffectiveDatesByOrganisationIdAndDate(organisationId, date) {
+  getParcelEffectiveDatesByOrganisationIdAndDate (organisationId, date) {
     const formattedDate = formatDateDDMMMYY(new Date(date))
 
     return this.get(`lms/organisation/${organisationId}/parcel-details/historic/${formattedDate}`)
   }
 
-  getCoversByOrgSheetParcelIdDate(organisationId, sheetId, parcelId, date) {
+  getCoversByOrgSheetParcelIdDate (organisationId, sheetId, parcelId, date) {
     const formattedDate = formatDateDDMMMYY(new Date(date))
 
     return this.get(
@@ -120,13 +120,13 @@ export class RuralPaymentsBusiness extends RuralPayments {
     )
   }
 
-  getCoversSummaryByOrganisationIdAndDate(organisationId, date) {
+  getCoversSummaryByOrganisationIdAndDate (organisationId, date) {
     const formattedDate = formatDateDDMMMYY(new Date(date))
 
     return this.get(`lms/organisation/${organisationId}/covers-summary/historic/${formattedDate}`)
   }
 
-  async getCountyParishHoldingsBySBI(sbi) {
+  async getCountyParishHoldingsBySBI (sbi) {
     const response = await this.get(`SitiAgriApi/cv/cphByBusiness/sbi/${sbi}/list`, {
       params: {
         pointInTime: formatDateAsUtcDateTime(new Date())
@@ -135,7 +135,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return response.data
   }
 
-  async updateOrganisationDetails(organisationId, orgDetails) {
+  async updateOrganisationDetails (organisationId, orgDetails) {
     const response = this.put(`organisation/${organisationId}/business-details`, {
       body: orgDetails,
       headers: postPutHeaders
@@ -144,17 +144,17 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return response
   }
 
-  async getAgreementsBySBI(sbi) {
+  async getAgreementsBySBI (sbi) {
     const response = await this.get(`SitiAgriApi/cv/agreementsByBusiness/sbi/${sbi}/list`)
     return response.data
   }
 
-  async getApplicationsBySBI(sbi) {
+  async getApplicationsBySBI (sbi) {
     const response = await this.get(`SitiAgriApi/cv/appByBusiness/sbi/${sbi}/list`)
     return response.data
   }
 
-  async updateOrganisationAdditionalDetails(organisationId, orgAdditionalDetails) {
+  async updateOrganisationAdditionalDetails (organisationId, orgAdditionalDetails) {
     const response = this.put(`organisation/${organisationId}/additional-business-details`, {
       body: orgAdditionalDetails,
       headers: postPutHeaders
@@ -163,7 +163,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return response
   }
 
-  async lockOrganisation(organisationId, body) {
+  async lockOrganisation (organisationId, body) {
     try {
       const response = await this.post(`organisation/${organisationId}/lock`, {
         body: {
@@ -185,7 +185,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     }
   }
 
-  async unlockOrganisation(organisationId, body) {
+  async unlockOrganisation (organisationId, body) {
     try {
       const response = await this.post(`organisation/${organisationId}/unlock`, {
         body: {
@@ -207,7 +207,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     }
   }
 
-  async reactivateOrganisation(organisationId, body) {
+  async reactivateOrganisation (organisationId, body) {
     try {
       const response = await this.post(`organisation/${organisationId}/reactivate`, {
         body: {
@@ -229,7 +229,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     }
   }
 
-  async deactivateOrganisation(organisationId, body) {
+  async deactivateOrganisation (organisationId, body) {
     try {
       const response = await this.post(`organisation/${organisationId}/deactivate`, {
         body: {
@@ -254,33 +254,33 @@ export class RuralPaymentsBusiness extends RuralPayments {
     }
   }
 
-  async submitBankChange(submission) {
+  async submitBankChange (submission) {
     return this.post('bank-change-service/v1/submit', {
       body: submission,
       headers: postPutHeaders
     })
   }
 
-  async validateBankChange(submission) {
+  async validateBankChange (submission) {
     return this.post('bank-change-service/v1/validate', {
       body: submission,
       headers: postPutHeaders
     })
   }
 
-  async getBankChangeLockedStatus(organisationId, personId) {
+  async getBankChangeLockedStatus (organisationId, personId) {
     return this.get(`bank-change-service/v1/locked-status/${organisationId}/${personId}`)
   }
 
-  async getBankChangeAccountStatus(organisationId) {
+  async getBankChangeAccountStatus (organisationId) {
     return this.get(`bank-change-service/v1/account-status/${organisationId}`)
   }
 
-  async getExistingBankAccounts(frn) {
+  async getExistingBankAccounts (frn) {
     return this.get(`bank-change-service/v1/existing-accounts/${frn}`)
   }
 
-  async getAuthorisedFunctionsByOrganisationId(organisationId, functions) {
+  async getAuthorisedFunctionsByOrganisationId (organisationId, functions) {
     const query = new URLSearchParams({
       functions: functions.join('|'),
       module: SELF_SERVICE_PORTAL_MODULE,
@@ -292,7 +292,7 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return response.data
   }
 
-  async getLandUseByBusinessParcel(sbi, sheetId, parcelId, date = new Date()) {
+  async getLandUseByBusinessParcel (sbi, sheetId, parcelId, date = new Date()) {
     const response = await this.get(
       `SitiAgriApi/cv/landUseByBusinessParcel/sheet/${sheetId}/parcel/${parcelId}/sbi/${sbi}/list`,
       {
@@ -305,14 +305,14 @@ export class RuralPaymentsBusiness extends RuralPayments {
     return response.data
   }
 
-  async createAuthorisationForOrganisation(organisationId, body) {
+  async createAuthorisationForOrganisation (organisationId, body) {
     return this.post(`SitiAgriApi/authorisation/organisation/${organisationId}/authorisation`, {
       body,
       headers: postPutHeaders
     })
   }
 
-  async updateAuthorisationForPersonOnOrganisation(organisationId, personId, body) {
+  async updateAuthorisationForPersonOnOrganisation (organisationId, personId, body) {
     return this.put(
       `SitiAgriApi/authorisation/organisation/${organisationId}/authorisation/person/${personId}`,
       {

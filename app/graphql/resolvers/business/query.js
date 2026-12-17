@@ -3,7 +3,7 @@ import { transformOrganisationSearchResult } from '../../../transformers/rural-p
 import { retrieveOrgIdBySbi } from './common.js'
 
 export const Query = {
-  async business(__, { sbi }, { dataSources, auditTrail, defraIdContext }, info) {
+  async business (__, { sbi }, { dataSources, auditTrail, defraIdContext }, info) {
     auditTrail?.recordAccount(info, 'sbi', sbi)
     const organisationId = await retrieveOrgIdBySbi(sbi, { dataSources, defraIdContext })
 
@@ -17,7 +17,7 @@ export const Query = {
     }
   },
 
-  async businessSearch(
+  async businessSearch (
     __,
     { searchString, searchType, pagination },
     { dataSources, auditTrail },

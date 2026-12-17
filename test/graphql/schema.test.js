@@ -10,7 +10,7 @@ import { cdpEnvironments, config } from '../../app/config.js'
 import { wipEnabledEnvironments } from '../../app/graphql/directives/wipDirectiveTransformer.js'
 import { createRawSchema, createSchema } from '../../app/graphql/schema.js'
 
-function isFieldProtected(field) {
+function isFieldProtected (field) {
   const astNode = field.astNode
   if (!astNode?.directives) return false
 
@@ -18,7 +18,7 @@ function isFieldProtected(field) {
 }
 
 // Traverse top-level types
-function getUnprotectedFields(schema) {
+function getUnprotectedFields (schema) {
   const unprotected = []
   //  These are all the possible entrypoints for ApolloGQL
   const rootTypes = ['Query', 'Mutation', 'Subscription']

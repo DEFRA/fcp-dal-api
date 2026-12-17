@@ -67,7 +67,7 @@ const dataSources = {
     getPersonByPersonId: vi.fn(),
     getPersonBusinessesByPersonId: vi.fn(),
     getNotificationsByOrganisationIdAndPersonId: vi.fn(),
-    getAuthenticateAnswersByCRN() {
+    getAuthenticateAnswersByCRN () {
       return {
         memorableDate: 'some date',
         memorableEvent: 'some event',
@@ -77,7 +77,7 @@ const dataSources = {
   },
 
   ruralPaymentsBusiness: {
-    getOrganisationCustomersByOrganisationId() {
+    getOrganisationCustomersByOrganisationId () {
       return [
         {
           id: 5263421,

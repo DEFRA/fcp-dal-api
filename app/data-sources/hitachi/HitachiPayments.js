@@ -22,7 +22,7 @@ const clientCredentialRequest = {
 
 let msalClient = null
 
-function getMsalClient() {
+function getMsalClient () {
   if (!msalClient) {
     msalClient = new ConfidentialClientApplication(clientApplicationConfiguration)
   }
@@ -31,13 +31,13 @@ function getMsalClient() {
 }
 
 export class HitachiPayments extends BaseRESTDataSource {
-  constructor(config) {
+  constructor (config) {
     super(config, { name: 'Hitachi payments', code: HITACHI_API_REQUEST_001 })
     this.baseURL = baseUrl
     this.audit = config.audit
   }
 
-  async addAuthentication(request) {
+  async addAuthentication (request) {
     if (appConfig.get('hitachi.disableAuth')) {
       request.headers = {
         ...request.headers,
@@ -62,7 +62,7 @@ export class HitachiPayments extends BaseRESTDataSource {
     }
   }
 
-  #validateAuditValues({ userIP, resourceId }) {
+  #validateAuditValues ({ userIP, resourceId }) {
     // Validate client-provided values
     if (!userIP) {
       throw new HttpError(StatusCodes.UNPROCESSABLE_ENTITY, {
@@ -111,7 +111,7 @@ export class HitachiPayments extends BaseRESTDataSource {
     return { ...serverAuditValues, userIP }
   }
 
-  async getSupplierPayments({ frn, fromDate, toDate, userIP, resourceId }) {
+  async getSupplierPayments ({ frn, fromDate, toDate, userIP, resourceId }) {
     const audit = this.#validateAuditValues({ userIP, resourceId })
 
     const paymentRequest = {

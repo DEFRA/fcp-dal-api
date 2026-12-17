@@ -2,3 +2,9 @@ package-lock.json
 node_modules
 coverage
 postman
+
+# JavaScript formatting is handled by neostandard
+**/*.js
+**/*.mjs
+**/*.cjs
+**/*.jsx

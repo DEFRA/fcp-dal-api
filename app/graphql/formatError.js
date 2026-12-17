@@ -10,13 +10,13 @@ const SAFE_EXTENSION_KEYS = new Set([
   'additionalBusinessDetailsUpdated'
 ])
 
-function sanitizeExtensions(extensions = {}) {
+function sanitizeExtensions (extensions = {}) {
   return Object.fromEntries(
     Object.entries(extensions).filter(([key]) => SAFE_EXTENSION_KEYS.has(key))
   )
 }
 
-export function formatError(formattedError) {
+export function formatError (formattedError) {
   return {
     ...formattedError,
     extensions: sanitizeExtensions(formattedError.extensions)

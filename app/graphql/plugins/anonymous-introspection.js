@@ -9,13 +9,13 @@ import { fragmentsByName, rootFieldNodes } from '../operation-fields.js'
 
 export const INTROSPECTION_ROOT_FIELDS = new Set(['__schema', '__type', '__typename'])
 
-export function anonymousIntrospectionPlugin() {
+export function anonymousIntrospectionPlugin () {
   return {
-    async requestDidStart() {
+    async requestDidStart () {
       return {
         // Apollo calls this once the query has been parsed and validated and the operation to run
         // is known, but before any resolver runs. Throwing here fails the whole request
-        async didResolveOperation({ document, operation, contextValue }) {
+        async didResolveOperation ({ document, operation, contextValue }) {
           const deferredAuthError = contextValue?.deferredAuthError
           // No deferred error: the caller is authorised, or auth is disabled, so nothing to do here
           if (!deferredAuthError) {

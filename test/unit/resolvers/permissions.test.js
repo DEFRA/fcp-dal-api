@@ -199,26 +199,26 @@ const personByIdData = {
 
 const dataSources = {
   ruralPaymentsBusiness: {
-    getOrganisationCustomersByOrganisationId(_organisationId) {
+    getOrganisationCustomersByOrganisationId (_organisationId) {
       return organisationPeopleData._data
     },
-    organisationSearchBySbi(_sbi) {
+    organisationSearchBySbi (_sbi) {
       return organisationBySbiData._data[0]
     }
   },
   mongoBusiness: {
-    getOrgIdBySbi(_sbi) {
+    getOrgIdBySbi (_sbi) {
       return undefined
     },
-    upsertMappingBySbi() {}
+    upsertMappingBySbi () {}
   },
   ruralPaymentsCustomer: {
-    getCustomerByCRN() {
+    getCustomerByCRN () {
       return personByIdData._data
     }
   },
   permissions: {
-    getPermissionGroups() {
+    getPermissionGroups () {
       return [
         {
           id: 'MOCK_PERMISSION_GROUP_ID',
