@@ -11,6 +11,7 @@ import {
   playgroundConsumers,
   playgroundContext
 } from './graphql/playground.js'
+import { playgroundByTokenPath, playgroundByTokenRoute } from './graphql/playground-by-token.js'
 import { apolloServer } from './graphql/server.js'
 import { DAL_UNHANDLED_ERROR_001 } from './logger/codes.js'
 import { logger } from './logger/logger.js'
@@ -36,6 +37,10 @@ const registerPlaygroundRoutes = async () => {
     })
   }
 
+  // Builds the fallback (ALL_CONSUMERS only) schema up front, like the per-consumer ones above
+  await getPlaygroundApolloServer(undefined)
+  server.route(playgroundByTokenRoute)
+
   server.route({
     method: 'GET',
     path: '/graphql-playground',
@@ -45,7 +50,8 @@ const registerPlaygroundRoutes = async () => {
           playgroundConsumers
             .map((consumer) => `<li><a href="/graphql-playground/${consumer}">${consumer}</a></li>`)
             .join('') +
-          '</ul></body>'
+          `</ul><p><a href="${playgroundByTokenPath}">Filtered by Authorization token</a>` +
+          ' - set the header in Sandbox connection settings</p></body>'
       )
   })
 }
