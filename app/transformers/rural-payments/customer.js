@@ -6,13 +6,13 @@ import {
 import { transformMapping } from '../../utils/mapping.js'
 import { booleanise, kitsAddressToDalAddress, transformEntityStatus } from '../common.js'
 
-export function transformBusinessCustomerToCustomerRole(crn, customers) {
+export function transformBusinessCustomerToCustomerRole (crn, customers) {
   const customer = customers.find(({ customerReference }) => customerReference === crn)
 
   return customer.role
 }
 
-export function transformBusinessCustomerToCustomerPermissionGroups(
+export function transformBusinessCustomerToCustomerPermissionGroups (
   crn,
   customers,
   permissionGroups
@@ -43,7 +43,7 @@ export function transformBusinessCustomerToCustomerPermissionGroups(
   })
 }
 
-export function transformPersonSummaryToCustomerAuthorisedBusinesses(properties, summary) {
+export function transformPersonSummaryToCustomerAuthorisedBusinesses (properties, summary) {
   // Remove any businesses that have no SBI
   const transformed = summary
     .filter(({ sbi }) => sbi !== null)
@@ -131,7 +131,7 @@ export const transformPersonDuplicateToCustomerDuplicate = (data) => ({
   }
 })
 
-export function transformNotificationsToMessages(notifications = []) {
+export function transformNotificationsToMessages (notifications = []) {
   return notifications.map((message) => ({
     id: message.id,
     subject: message.title,
@@ -142,7 +142,7 @@ export function transformNotificationsToMessages(notifications = []) {
   }))
 }
 
-export function transformPersonSummaryToCustomerAuthorisedFilteredBusiness(properties, summary) {
+export function transformPersonSummaryToCustomerAuthorisedFilteredBusiness (properties, summary) {
   const filteredBusinessForCustomer = summary.find(
     (person) => `${person.sbi}` === `${properties.sbi}`
   )
@@ -190,7 +190,7 @@ const customerUpdateInputMapping = {
   }
 }
 
-export function transformCustomerUpdateInputToPersonUpdate(person, input) {
+export function transformCustomerUpdateInputToPersonUpdate (person, input) {
   const mappedInput = transformMapping(customerUpdateInputMapping, input)
 
   return {

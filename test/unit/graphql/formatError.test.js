@@ -6,7 +6,7 @@ import { BadRequest, HttpError, NotFound, Unauthorized } from '../../../app/erro
 // Mirrors what graphql-js's execution engine does with a value thrown from a resolver -
 // wraps it in a new, "located" GraphQLError with `originalError` set to the thrown value -
 // then runs it through formatError exactly as Apollo would.
-function formatThrownError(thrownValue) {
+function formatThrownError (thrownValue) {
   const error = locatedError(thrownValue, undefined, ['someField'])
   const formattedError = { message: error.message, path: error.path, extensions: error.extensions }
 

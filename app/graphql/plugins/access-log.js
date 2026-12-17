@@ -11,11 +11,11 @@
 
 import { Kind } from 'graphql'
 
-export function accessLogPlugin() {
+export function accessLogPlugin () {
   return {
-    async requestDidStart() {
+    async requestDidStart () {
       return {
-        async willSendResponse({ contextValue, response, operation, document }) {
+        async willSendResponse ({ contextValue, response, operation, document }) {
           const request = contextValue?.request
           if (!request) {
             return
@@ -60,7 +60,7 @@ export function accessLogPlugin() {
  *   fragment spreads. Without it, fields inside fragment spreads are not listed.
  * @returns {string[]} The schema operation names called by the request.
  */
-function schemaOperationNames(operation, document) {
+function schemaOperationNames (operation, document) {
   const names = new Set()
   const visitedFragments = new Set()
 

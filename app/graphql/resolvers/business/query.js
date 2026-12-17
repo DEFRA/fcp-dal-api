@@ -2,7 +2,7 @@ import { transformPageInfo } from '../../../transformers/common.js'
 import { transformOrganisationSearchResult } from '../../../transformers/rural-payments/business.js'
 
 export const Query = {
-  async business(__, { sbi }, { services, auditTrail }, info) {
+  async business (__, { sbi }, { services, auditTrail }, info) {
     auditTrail?.recordAccount(info, 'sbi', sbi)
     const organisationId = await services.business.retrieveOrgIdBySbi(sbi)
 
@@ -16,7 +16,7 @@ export const Query = {
     }
   },
 
-  async businessSearch(
+  async businessSearch (
     __,
     { searchString, searchType, pagination },
     { dataSources, auditTrail },

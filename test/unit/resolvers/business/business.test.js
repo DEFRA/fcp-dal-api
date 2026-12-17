@@ -19,13 +19,13 @@ const logger = {
 
 const dataSources = {
   permissions: {
-    getPermissionGroups() {
+    getPermissionGroups () {
       return permissionGroups
     }
   },
 
   ruralPaymentsBusiness: {
-    getOrganisationCustomersByOrganisationId() {
+    getOrganisationCustomersByOrganisationId () {
       return [
         {
           id: 5263421,
@@ -147,7 +147,7 @@ const dataSources = {
   },
 
   ruralPaymentsPortalApi: {
-    getApplicationsCountrysideStewardship() {
+    getApplicationsCountrysideStewardship () {
       return {
         applications: [
           {

@@ -4,11 +4,11 @@ import { config } from '../../config.js'
 // WIP fields are only enabled in environments backed by the mock
 export const wipEnabledEnvironments = new Set(['dev', 'perf-test'])
 
-export function wipDirectiveTransformer(schema) {
+export function wipDirectiveTransformer (schema) {
   const isWipEnabled = wipEnabledEnvironments.has(config.get('cdp.env'))
 
   return mapSchema(schema, {
-    [MapperKind.FIELD](fieldConfig) {
+    [MapperKind.FIELD] (fieldConfig) {
       if (getDirective(schema, fieldConfig, 'wip')) {
         if (!isWipEnabled) {
           // Remove WIP fields when not in a WIP-enabled environment

@@ -10,7 +10,7 @@ import { logger } from '../../logger/logger.js'
  * @returns {Promise<void>}
  * @throws {Error} if discovery or signing key retrieval fails.
  */
-export async function healthCheck() {
+export async function healthCheck () {
   if (config.get('auth.disabled')) {
     return
   }

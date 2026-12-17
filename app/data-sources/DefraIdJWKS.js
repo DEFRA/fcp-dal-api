@@ -6,7 +6,7 @@ import { discoverJwksUri } from '../utils/oidc.js'
 let jwksSet = null
 
 export class DefraIdJWKS {
-  async getRemoteJwksSet() {
+  async getRemoteJwksSet () {
     if (!jwksSet) {
       const wellKnownUrl = config.get('defraId.wellKnownUrl')
       const issuer = config.get('defraId.issuer')
@@ -33,14 +33,14 @@ export class DefraIdJWKS {
     return jwksSet
   }
 
-  async getPublicKey(kid) {
+  async getPublicKey (kid) {
     const getKey = await this.getRemoteJwksSet()
     return getKey({ kid, alg: 'RS256' })
   }
 
   // jwksSet is cached at module scope (shared across every instance), not per-instance - clears
   // that cache so the next getRemoteJwksSet() call re-discovers it from scratch. Exists for tests.
-  clearJwksSet() {
+  clearJwksSet () {
     jwksSet = null
   }
 }

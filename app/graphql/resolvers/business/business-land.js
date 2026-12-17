@@ -12,7 +12,7 @@ import { validateDateInput } from '../../../utils/date.js'
 import { getRuralPaymentsBusinessDataSource } from './common.js'
 
 export const BusinessLand = {
-  summary({ organisationId, sbi }, { date }, { auditTrail }, info) {
+  summary ({ organisationId, sbi }, { date }, { auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'land-summary',
       action: 'read',
@@ -22,7 +22,7 @@ export const BusinessLand = {
     return { organisationId, date }
   },
 
-  async parcel(
+  async parcel (
     { organisationId, sbi },
     { date = new Date(), parcelId, sheetId },
     { dataSources, auditTrail },
@@ -49,7 +49,7 @@ export const BusinessLand = {
     }
   },
 
-  async parcels({ organisationId, sbi }, { date = new Date() }, { dataSources, auditTrail }, info) {
+  async parcels ({ organisationId, sbi }, { date = new Date() }, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'parcel-list',
       action: 'read',
@@ -65,7 +65,7 @@ export const BusinessLand = {
     )
   },
 
-  async parcelCovers(
+  async parcelCovers (
     { organisationId },
     { date = new Date(), sheetId, parcelId },
     { dataSources, auditTrail },
@@ -94,7 +94,7 @@ export const BusinessLand = {
     )
   },
 
-  async parcelLandUses({ sbi }, { sheetId, parcelId, date = new Date() }, context, info) {
+  async parcelLandUses ({ sbi }, { sheetId, parcelId, date = new Date() }, context, info) {
     const { auditTrail } = context
     auditTrail?.recordEntity(info, {
       entity: 'land-use-list',
@@ -126,13 +126,13 @@ const getParcelEffectiveDates = async (
 }
 
 export const BusinessLandParcel = {
-  async effectiveToDate(parcel, __, { dataSources }) {
+  async effectiveToDate (parcel, __, { dataSources }) {
     const { effectiveTo } = await getParcelEffectiveDates(dataSources, parcel)
 
     return effectiveTo
   },
 
-  async effectiveFromDate(parcel, __, { dataSources }) {
+  async effectiveFromDate (parcel, __, { dataSources }) {
     const { effectiveFrom } = await getParcelEffectiveDates(dataSources, parcel)
 
     return effectiveFrom
@@ -140,7 +140,7 @@ export const BusinessLandParcel = {
 }
 
 export const BusinessLandSummary = {
-  async totalParcels({ organisationId, date = new Date() }, __, { dataSources }) {
+  async totalParcels ({ organisationId, date = new Date() }, __, { dataSources }) {
     return transformTotalParcels(
       await dataSources.ruralPaymentsBusiness.getParcelsByOrganisationIdAndDate(
         organisationId,
@@ -149,7 +149,7 @@ export const BusinessLandSummary = {
     )
   },
 
-  async totalArea({ organisationId, date = new Date() }, __, { dataSources }) {
+  async totalArea ({ organisationId, date = new Date() }, __, { dataSources }) {
     return transformTotalArea(
       await dataSources.ruralPaymentsBusiness.getParcelsByOrganisationIdAndDate(
         organisationId,
@@ -158,7 +158,7 @@ export const BusinessLandSummary = {
     )
   },
 
-  async arableLandArea({ organisationId, date = new Date() }, __, { dataSources }) {
+  async arableLandArea ({ organisationId, date = new Date() }, __, { dataSources }) {
     return transformLandCoversToArea(
       'Arable Land',
       await dataSources.ruralPaymentsBusiness.getCoversSummaryByOrganisationIdAndDate(
@@ -168,7 +168,7 @@ export const BusinessLandSummary = {
     )
   },
 
-  async permanentGrasslandArea({ organisationId, date = new Date() }, __, { dataSources }) {
+  async permanentGrasslandArea ({ organisationId, date = new Date() }, __, { dataSources }) {
     return transformLandCoversToArea(
       'Permanent Grassland',
       await dataSources.ruralPaymentsBusiness.getCoversSummaryByOrganisationIdAndDate(
@@ -178,7 +178,7 @@ export const BusinessLandSummary = {
     )
   },
 
-  async permanentCropsArea({ organisationId, date = new Date() }, __, { dataSources }) {
+  async permanentCropsArea ({ organisationId, date = new Date() }, __, { dataSources }) {
     return transformLandCoversToArea(
       'Permanent Crops',
       await dataSources.ruralPaymentsBusiness.getCoversSummaryByOrganisationIdAndDate(

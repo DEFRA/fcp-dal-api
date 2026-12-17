@@ -290,7 +290,7 @@ const setupAnnotatedFieldsNock = (internalUpstream, email) => {
   internalUpstream.matchHeader('email', email)
 
   internalUpstream
-    .get(`/SitiAgriApi/cv/landUseByBusinessParcel/sheet/sheetId/parcel/parcelId/sbi/823456789/list`)
+    .get('/SitiAgriApi/cv/landUseByBusinessParcel/sheet/sheetId/parcel/parcelId/sbi/823456789/list')
     .query(({ pointInTime }) => /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(pointInTime))
     .reply(200, {
       data: [

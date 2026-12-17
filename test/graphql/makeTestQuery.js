@@ -17,8 +17,8 @@ export const makeTestQuery = async (
   const entity = isAuthenticated
     ? Object.values(authorisedEntities).find(({ authName }) => authName === 'ADMIN')
     : Object.values(authorisedEntities).find(({ entityId }) =>
-        authorizedEntityIds.includes(entityId)
-      )
+      authorizedEntityIds.includes(entityId)
+    )
   try {
     return await graphql({
       source,

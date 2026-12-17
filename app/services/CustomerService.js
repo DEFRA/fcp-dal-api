@@ -16,12 +16,12 @@ export class CustomerService {
    * @param {object} [options.defraIdContext] the Defra ID context, only present for externally
    *  authenticated requests
    */
-  constructor({ dataSources, defraIdContext }) {
+  constructor ({ dataSources, defraIdContext }) {
     this.#dataSources = dataSources
     this.#defraIdContext = defraIdContext
   }
 
-  #logMongoError(message, crn, error) {
+  #logMongoError (message, crn, error) {
     const { ruralPaymentsCustomer } = this.#dataSources
     ruralPaymentsCustomer.logger.warn(`${message}: ${maskAllButLastFour(crn)}`, {
       crn,
@@ -40,7 +40,7 @@ export class CustomerService {
    * @returns {Promise<string | number>} The customer's personId.
    * @throws {HttpError} When the Rural Payments lookup fails.
    */
-  async upsertPersonIdByCRN(crn) {
+  async upsertPersonIdByCRN (crn) {
     const { mongoCustomer, ruralPaymentsCustomer } = this.#dataSources
     const personId = await ruralPaymentsCustomer.getPersonIdByCRN(crn)
 
@@ -70,7 +70,7 @@ export class CustomerService {
    * @throws {Forbidden} When the request has a Defra ID token for a different CRN.
    * @throws {HttpError} When the Rural Payments lookup fails. Only a failed cache read is caught.
    */
-  async retrievePersonIdByCRN(crn) {
+  async retrievePersonIdByCRN (crn) {
     // A request with a Defra ID token may only look up the token's own CRN. This must happen
     // before the Mongo cache is read: a cache hit never reaches the data source, so it would
     // otherwise hand back another customer's personId

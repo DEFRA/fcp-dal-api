@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('undici', async () => {
   const actual = await vi.importActual('undici')
-  function EnvHttpProxyAgentMock(opts) {
+  function EnvHttpProxyAgentMock (opts) {
     this.opts = opts
   }
   return {
@@ -51,7 +51,7 @@ describe('gateway-dispatcher', () => {
 
   // Each test dynamically reimports the module (rather than calling resetGatewayDispatchers) to
   // get a fully fresh dispatcher cache, isolated from every other test in this file.
-  async function freshModule() {
+  async function freshModule () {
     vi.resetModules()
     vi.doMock('../../../../app/config.js', () => ({ config }))
     return import('../../../../app/data-sources/rural-payments/gateway-dispatcher.js')

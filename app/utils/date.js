@@ -1,6 +1,6 @@
 import { BadRequest } from '../errors/graphql.js'
 
-export function validateDateInput(dateString) {
+export function validateDateInput (dateString) {
   const dateObject = new Date(dateString)
   if (Number.isNaN(dateObject.getTime())) {
     throw new BadRequest(
@@ -12,7 +12,7 @@ export function validateDateInput(dateString) {
   return dateObject
 }
 
-export function validatePastDateInput(dateString) {
+export function validatePastDateInput (dateString) {
   const dateObject = validateDateInput(dateString)
   const now = new Date()
   if (dateObject >= now) {

@@ -19,7 +19,7 @@ import { createServices } from '../services/index.js'
 import { publishContextFailureAudit } from './plugins/audit.js'
 import { logGraphQLError } from './plugins/error-logging.js'
 
-export async function context({ request }) {
+export async function context ({ request }) {
   // Filled in by buildContext as it goes, so a failure can be audited with whatever was known
   const progress = {}
   try {
@@ -51,7 +51,7 @@ export async function context({ request }) {
  *  anonymous-introspection plugin, if the caller is unauthorised and the dashboard is enabled
  * @throws {Error} if authentication or authorisation fails and the dashboard is disabled
  */
-function applyAuthGate(auth) {
+function applyAuthGate (auth) {
   try {
     // Where the dashboard is disabled, block unauthorised callers before any Defra ID, upstream
     // or Mongo work is done. Where it is enabled, the error is deferred (below), so the rest of
@@ -76,7 +76,7 @@ function applyAuthGate(auth) {
  * @param {string|undefined} serviceAccountEmail the supplied service account email address
  * @throws {Forbidden} if the consumer is not permitted to use the service account
  */
-function requireAuthorisedServiceAccount(authName, serviceAccountEmail) {
+function requireAuthorisedServiceAccount (authName, serviceAccountEmail) {
   if (!serviceAccountEmail || config.get('auth.disabled')) {
     return
   }
@@ -100,7 +100,7 @@ function requireAuthorisedServiceAccount(authName, serviceAccountEmail) {
  * @param {object} [options.progress] given `auth` and `authContext` as soon as each is known, so
  *  the caller can audit a request whose context fails part way through
  */
-export async function buildContext(request, { enforceAuth = true, progress = {} } = {}) {
+export async function buildContext (request, { enforceAuth = true, progress = {} } = {}) {
   const auth = await getAuthorisedEntity(request, new JWKS()) // TODO: make JWKS a singleton
   progress.auth = auth
   const requestingService = auth.serviceName

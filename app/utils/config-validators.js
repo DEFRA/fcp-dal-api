@@ -5,7 +5,7 @@
  * @throws {TypeError} if the value is not a string
  * @throws {Error} if the value is not a valid UUID
  */
-export function validateUuid(value) {
+export function validateUuid (value) {
   if (typeof value !== 'string') {
     throw new TypeError('Must be a valid UUID')
   }
@@ -21,7 +21,7 @@ export function validateUuid(value) {
  * @param {unknown} value the UUID value
  * @returns {string|null} the normalised UUID or null if invalid
  */
-export function normaliseUuid(value) {
+export function normaliseUuid (value) {
   try {
     validateUuid(value)
     return value.toLowerCase()
@@ -37,7 +37,7 @@ export function normaliseUuid(value) {
  * @throws {TypeError} if the value is not a string
  * @throws {Error} if the value is not a valid HTTP or HTTPS URL
  */
-export function validateHttpUrl(value) {
+export function validateHttpUrl (value) {
   if (typeof value !== 'string') {
     throw new TypeError('Must be a valid HTTP or HTTPS URL')
   }
@@ -54,7 +54,7 @@ export function validateHttpUrl(value) {
  * @param {unknown} value the configured audiences
  * @throws {Error} if the list is missing or contains invalid entries
  */
-export function validateAudiences(value) {
+export function validateAudiences (value) {
   if (!Array.isArray(value)) {
     throw new TypeError('Must be a comma-separated list of audiences')
   }

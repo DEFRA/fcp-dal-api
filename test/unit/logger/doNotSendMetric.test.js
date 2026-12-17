@@ -30,7 +30,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
     vi.doMock('aws-embedded-metrics', () => mockAwsEmbeddedReturnValue)
     const { sendMetric } = await import('../../../app/logger/sendMetric.js')
 
-    expect(await sendMetric('TestMetric')).toBeUndefined()
+    expect(sendMetric('TestMetric')).toBeUndefined()
     expect(createMetricsLogger).not.toHaveBeenCalled()
   })
 })

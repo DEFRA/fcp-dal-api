@@ -1,32 +1,18 @@
-import js from '@eslint/js'
 import stylistic from '@stylistic/eslint-plugin'
 import graphqlPlugin from '@graphql-eslint/eslint-plugin'
-import globals from 'globals'
+import { globalIgnores } from 'eslint/config'
+import { neostandard, resolveIgnoresFromGitignore } from 'neostandard'
 
 export default [
-  {
-    files: ['**/*.js'],
-    ...js.configs.recommended,
-    languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'module',
-      globals: { ...globals.node, ...globals.es2021 }
-    },
-    rules: {
-      ...js.configs.recommended.rules,
-      'no-unused-vars': [
-        'error',
-        {
-          varsIgnorePattern: '^_',
-          argsIgnorePattern: '^_'
-        }
-      ]
-    }
-  },
+  globalIgnores(resolveIgnoresFromGitignore()),
+  ...neostandard(),
   {
     files: ['**/*.gql'],
     languageOptions: { parser: graphqlPlugin.parser },
-    plugins: { '@graphql-eslint': graphqlPlugin },
+    plugins: {
+      '@graphql-eslint': graphqlPlugin,
+      '@stylistic': stylistic
+    },
     rules: {
       '@graphql-eslint/naming-convention': [
         'error',
@@ -72,13 +58,7 @@ export default [
         'error',
         { checkInputType: true, caseSensitiveInputType: false }
       ],
-      '@graphql-eslint/no-typename-prefix': 'error'
-    }
-  },
-  {
-    files: ['**/*.js', '**/*.gql'],
-    plugins: { '@stylistic': stylistic },
-    rules: {
+      '@graphql-eslint/no-typename-prefix': 'error',
       // Matches prettier printWidth; prettier can't wrap comments, strings or
       // single-specifier imports
       '@stylistic/max-len': [

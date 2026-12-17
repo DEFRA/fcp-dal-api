@@ -63,7 +63,7 @@ describe('CustomerService.retrievePersonIdByCRN', () => {
     expect(dataSources.ruralPaymentsCustomer.logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Error retrieving personId from MongoDB for CRN: ******7890'),
       expect.objectContaining({
-        crn: crn,
+        crn,
         error: mongoError
       })
     )

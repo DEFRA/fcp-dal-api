@@ -22,7 +22,7 @@ import * as PermissionsQuery from './resolvers/permissions/query.js'
 import * as ReferenceDataQuery from './resolvers/reference-data/query.js'
 import * as Scalars from './resolvers/scalars.js'
 
-async function getFiles(path) {
+async function getFiles (path) {
   const dir = join(dirname(fileURLToPath(import.meta.url)), path)
   const files = (await readdir(dir, { recursive: true }))
     .filter((file) => file.endsWith('.gql'))
@@ -33,7 +33,7 @@ async function getFiles(path) {
 /**
  * Create a schema with no directive transformers applied
  */
-export async function createRawSchema(...typeDefs) {
+export async function createRawSchema (...typeDefs) {
   return makeExecutableSchema({
     typeDefs: [...(await getFiles('types')), IBANTypeDefinition, ...typeDefs],
     resolvers: mergeResolvers([
@@ -54,7 +54,7 @@ export async function createRawSchema(...typeDefs) {
 /**
  * Create a schema
  */
-export async function createSchema(...typeDefs) {
+export async function createSchema (...typeDefs) {
   let schema = await createRawSchema(...typeDefs)
 
   schema = wipDirectiveTransformer(schema)

@@ -6,7 +6,7 @@ import { mockOrganisationSearch, signDefraIdToken } from '../helpers.js'
 import { makeTestQuery } from '../makeTestQuery.js'
 
 const v1 = nock(config.get('kits.internal.gatewayUrl'))
-const v1_external = nock(config.get('kits.external.gatewayUrl'))
+const v1External = nock(config.get('kits.external.gatewayUrl'))
 
 const orgAdditionalDetailsUpdatePayload = {
   id: 'organisationId',
@@ -317,7 +317,7 @@ describe('business - external', () => {
   beforeEach(() => {
     nock.disableNetConnect()
 
-    v1_external.get('/organisation/organisationId').reply(200, {
+    v1External.get('/organisation/organisationId').reply(200, {
       _data: orgAdditionalDetailsUpdatePayload
     })
   })
@@ -339,11 +339,11 @@ describe('business - external', () => {
       ...transformedInput
     }
 
-    v1_external
+    v1External
       .put('/organisation/organisationId/additional-business-details', expectedPutPayload)
       .reply(204)
 
-    v1_external.get('/organisation/organisationId').reply(200, {
+    v1External.get('/organisation/organisationId').reply(200, {
       _data: {
         id: 'organisationId',
         legalStatus: { id: 102111, type: 'Sole Proprietorship' }

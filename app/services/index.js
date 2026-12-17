@@ -12,7 +12,7 @@ import { CustomerService } from './CustomerService.js'
  *  authenticated requests
  * @returns {{ customer: CustomerService, business: BusinessService }}
  */
-export function createServices({ dataSources, defraIdContext }) {
+export function createServices ({ dataSources, defraIdContext }) {
   return {
     customer: new CustomerService({ dataSources, defraIdContext }),
     business: new BusinessService({ dataSources, defraIdContext })

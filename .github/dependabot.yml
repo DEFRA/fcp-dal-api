@@ -45,10 +45,6 @@ updates:
           - 'vitest'
           - '@vitest/*'
 
-    ignore:
-      - dependency-name: 'eslint-*'
-      - dependency-name: 'eslint'
-
     # Schedule run every Monday, local time
     schedule:
       interval: weekly

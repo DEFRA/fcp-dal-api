@@ -171,7 +171,7 @@ export const businessAllFieldsUpdateResolver = async (
 // Some fields must always be resolved against the internal gateway even when the request itself
 // arrived with external authorisation. Resolvers for those fields should call this instead of using
 // dataSources.ruralPaymentsBusiness directly.
-export function getRuralPaymentsBusinessDataSource({
+export function getRuralPaymentsBusinessDataSource ({
   dataSources,
   useServiceAccountForExternal = false
 }) {

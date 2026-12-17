@@ -1,17 +1,17 @@
 import { transformOrganisationAuthorisationToCustomerBusinessPermissionLevel } from '../../../transformers/rural-payments/permissions.js'
 
 export const Query = {
-  async permissionGroups(_, __, { dataSources }) {
+  async permissionGroups (_, __, { dataSources }) {
     return dataSources.permissions.getPermissionGroups()
   },
 
-  internalUser() {
+  internalUser () {
     return {}
   }
 }
 
 export const InternalUser = {
-  async permittedFunctions(_, { functions }, { dataSources, auditTrail }, info) {
+  async permittedFunctions (_, { functions }, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, { entity: 'permitted-function-list', action: 'read' })
     const authorisedFunctions =
       await dataSources.ruralPaymentsCustomer.getInternalUserAuthorisedFunctions(functions)
@@ -21,7 +21,7 @@ export const InternalUser = {
 }
 
 export const Permission = {
-  async active(permissionGroup, { crn, sbi }, { dataSources, services }) {
+  async active (permissionGroup, { crn, sbi }, { dataSources, services }) {
     const [person, organisationId] = await Promise.all([
       dataSources.ruralPaymentsCustomer.getCustomerByCRN(crn),
       services.business.retrieveOrgIdBySbi(sbi)
