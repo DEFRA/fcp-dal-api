@@ -68,10 +68,10 @@ const runProbe = async (probe, timeoutMs) => {
     }
   } catch (error) {
     const latencyMs = Date.now() - start
-    logger.error('#DAL - Deep health check probe failed', {
+    // The probe name goes in the message: the log formatter drops fields it doesn't recognise
+    logger.error(`#DAL - Deep health check probe "${name}" failed`, {
       error,
-      probe: name,
-      latencyMs,
+      requestTimeMs: latencyMs,
       code: DAL_HEALTH_CHECK_001
     })
     // Only the reason and status go in the response: error messages can include upstream URLs
@@ -99,8 +99,8 @@ const runProbes = async () => {
     checkedAt.getTime() + config.get('health.deep.minIntervalSeconds') * 1000
   )
 
-  logger.info(`Deep health check ${status === 'pass' ? 'passed' : 'failed'}`, {
-    probes: results.map(({ name, status }) => `${name}: ${status}`).join(', '),
+  const summary = results.map(({ name, status }) => `${name} ${status}`).join(', ')
+  logger.info(`Deep health check ${status === 'pass' ? 'passed' : 'failed'}: ${summary}`, {
     code: DAL_HEALTH_CHECK_001
   })
 

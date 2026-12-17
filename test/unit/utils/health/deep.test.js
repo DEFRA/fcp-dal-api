@@ -75,6 +75,12 @@ describe('runDeepHealthCheck', () => {
     })
     expect(mocks.declarative).not.toHaveBeenCalled()
     expect(Date.parse(result.nextAllowedAt) - Date.parse(result.checkedAt)).toBe(300_000)
+    expect(mockLogger.logger.info).toHaveBeenCalledWith(
+      'Deep health check passed: mongo pass, jwks pass, defra-id pass, rp-internal pass, ' +
+        'rp-external pass, hitachi pass',
+      { code: 'DAL_HEALTH_CHECK_001' }
+    )
+    expect(mockLogger.logger.error).not.toHaveBeenCalled()
   })
 
   it('runs only the configured probes, including declarative ones', async () => {
@@ -121,8 +127,20 @@ describe('runDeepHealthCheck', () => {
       }
     ])
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Deep health check probe failed',
-      expect.objectContaining({ probe: 'rp-internal', code: 'DAL_HEALTH_CHECK_001' })
+      '#DAL - Deep health check probe "rp-internal" failed',
+      {
+        error: expect.any(HttpError),
+        requestTimeMs: expect.any(Number),
+        code: 'DAL_HEALTH_CHECK_001'
+      }
+    )
+    expect(mockLogger.logger.error).toHaveBeenCalledWith(
+      '#DAL - Deep health check probe "rp-update-person" failed',
+      expect.objectContaining({ error: expect.any(DeepHealthProbeError) })
+    )
+    expect(mockLogger.logger.info).toHaveBeenCalledWith(
+      'Deep health check failed: mongo pass, rp-internal fail, rp-update-person fail',
+      { code: 'DAL_HEALTH_CHECK_001' }
     )
   })
 
