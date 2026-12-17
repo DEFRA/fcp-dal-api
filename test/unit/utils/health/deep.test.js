@@ -29,7 +29,7 @@ vi.doMock('../../../../app/utils/health/declarative-probe.js', () => ({
 }))
 
 const { HttpError } = await import('../../../../app/errors/graphql.js')
-const { resetDeepHealthCheck, runDeepHealthCheck } =
+const { resetDeepHealthCheck, runDeepHealthCheck, runStartupProbes } =
   await import('../../../../app/utils/health/deep.js')
 
 const declarativeProbe = {
@@ -219,5 +219,84 @@ describe('runDeepHealthCheck', () => {
 
     expect(await second).toEqual(await first)
     expect(mocks.mongo).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('runStartupProbes', () => {
+  const defaults = {
+    enabled: config.get('health.deep.enabled'),
+    probes: config.get('health.deep.probes')
+  }
+  const otherProbe = { ...declarativeProbe, name: 'rp-country-codes' }
+
+  beforeEach(() => {
+    resetDeepHealthCheck()
+    Object.values(mocks).forEach((mock) => mock.mockResolvedValue(undefined))
+    mocks.declarative.mockResolvedValue({ httpStatus: 400 })
+    config.set('health.deep.enabled', true)
+    config.set('health.deep.probes', ['mongo', 'rp-internal', declarativeProbe, otherProbe])
+  })
+
+  afterEach(() => {
+    config.set('health.deep.enabled', defaults.enabled)
+    config.set('health.deep.probes', defaults.probes)
+  })
+
+  it('runs only the declarative probes and logs a summary', async () => {
+    await runStartupProbes()
+
+    expect(mocks.declarative).toHaveBeenCalledTimes(2)
+    expect(mocks.declarative).toHaveBeenCalledWith(declarativeProbe, expect.any(Object))
+    expect(mocks.declarative).toHaveBeenCalledWith(otherProbe, expect.any(Object))
+    expect(mocks.mongo).not.toHaveBeenCalled()
+    expect(mocks.rpInternal).not.toHaveBeenCalled()
+    expect(mockLogger.logger.info).toHaveBeenCalledWith(
+      'Startup deep health check passed: rp-update-person pass, rp-country-codes pass',
+      { code: 'DAL_HEALTH_CHECK_001' }
+    )
+  })
+
+  it('logs failures without rejecting', async () => {
+    mocks.declarative
+      .mockResolvedValueOnce({ httpStatus: 400 })
+      .mockRejectedValueOnce(new DeepHealthProbeError('unexpected-status', { httpStatus: 403 }))
+
+    await expect(runStartupProbes()).resolves.toBeUndefined()
+
+    expect(mockLogger.logger.error).toHaveBeenCalledWith(
+      '#DAL - Deep health check probe "rp-country-codes" failed',
+      expect.objectContaining({ code: 'DAL_HEALTH_CHECK_001' })
+    )
+    expect(mockLogger.logger.info).toHaveBeenCalledWith(
+      'Startup deep health check failed: rp-update-person pass, rp-country-codes fail',
+      { code: 'DAL_HEALTH_CHECK_001' }
+    )
+  })
+
+  it('does nothing when the deep health check is disabled', async () => {
+    config.set('health.deep.enabled', false)
+
+    await runStartupProbes()
+
+    expect(mocks.declarative).not.toHaveBeenCalled()
+    expect(mockLogger.logger.info).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when only built-in probes are configured', async () => {
+    config.set('health.deep.probes', ['mongo', 'rp-internal'])
+
+    await runStartupProbes()
+
+    expect(mocks.mongo).not.toHaveBeenCalled()
+    expect(mockLogger.logger.info).not.toHaveBeenCalled()
+  })
+
+  it('does not count as a deep health check run', async () => {
+    await runStartupProbes()
+    const result = await runDeepHealthCheck()
+
+    expect(result.cached).toBe(false)
+    expect(mocks.mongo).toHaveBeenCalledTimes(1)
+    expect(mocks.declarative).toHaveBeenCalledTimes(4)
   })
 })
