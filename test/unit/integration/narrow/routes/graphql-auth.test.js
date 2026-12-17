@@ -192,6 +192,115 @@ describe('GraphQL endpoint authorisation', () => {
   describe('when auth is enabled', () => {
     useConfig('auth.disabled', false)
 
+    describe.each([false, true])(
+      'service account authorisation when the dashboard enabled setting is %s',
+      (dashboardEnabled) => {
+        const landGrantsServiceAccountEmail = config.get(
+          'auth.entities.LAND_GRANTS_API.serviceAccountEmail'
+        )
+        const adminServiceAccountEmail = config.get('auth.entities.ADMIN.serviceAccountEmail')
+
+        const landGrantsClaims = {
+          appid: config.get('auth.entities.LAND_GRANTS_API.entityId'),
+          oid: config.get('auth.entities.LAND_GRANTS_API.servicePrincipalId')
+        }
+
+        const landGrantsToken = signToken(landGrantsClaims)
+
+        const consolidatedViewToken = signToken({
+          appid: config.get('auth.entities.CONSOLIDATED_VIEW.entityId'),
+          oid: config.get('auth.entities.CONSOLIDATED_VIEW.servicePrincipalId')
+        })
+
+        useConfig('graphqlDashboardEnabled', dashboardEnabled)
+
+        test.each([
+          ['v1', landGrantsToken],
+          ['v2', signV2Token(landGrantsClaims)]
+        ])('responds 200 to an authorised %s service account request', async (_version, token) => {
+          const response = await post(typenamePayload, token, {
+            'service-account': landGrantsServiceAccountEmail
+          })
+
+          expect(response.statusCode).toBe(200)
+          expect(JSON.parse(response.payload)).toEqual({
+            data: { __typename: 'Query' }
+          })
+
+          expect(publishedAudit()).toEqual({
+            status: 'success',
+            errorCodes: [],
+            ip: '127.0.0.1'
+          })
+
+          const [event] = snsPublishMock.mock.calls[0]
+
+          expect(event.user).toBe(landGrantsServiceAccountEmail)
+          expect(event.audit.details.sourceSystem).toBe('land-grants-api')
+          expect(event.audit.details.serviceAccount).toBe(landGrantsServiceAccountEmail)
+        })
+
+        test.each([
+          ['consolidated-view', consolidatedViewToken, landGrantsServiceAccountEmail],
+          ['single-front-door', authorisedToken, landGrantsServiceAccountEmail],
+          ['land-grants-api', landGrantsToken, adminServiceAccountEmail]
+        ])(
+          'responds 403 to %s using an unauthorised service account',
+          async (serviceName, token, serviceAccountEmail) => {
+            const response = await post(validPayload, token, {
+              'service-account': serviceAccountEmail
+            })
+
+            expect(response.statusCode).toBe(403)
+            expect(response.headers['www-authenticate']).toBeUndefined()
+            expect(JSON.parse(response.payload)).toStrictEqual({
+              errors: [
+                {
+                  message:
+                    'Authorization failed, requester is not permitted to use this service account',
+                  extensions: { code: 'FORBIDDEN' }
+                }
+              ]
+            })
+
+            expect(publishedAudit()).toEqual({
+              status: 'failure',
+              errorCodes: ['FORBIDDEN'],
+              ip: '127.0.0.1'
+            })
+
+            const [event] = snsPublishMock.mock.calls[0]
+
+            expect(event.user).toBe(serviceAccountEmail)
+            expect(event.audit.details.sourceSystem).toBe(serviceName)
+          }
+        )
+
+        describe('service account addresses in the email header', () => {
+          const nonStandardServiceAccountEmail = 'land-grants-service@example.com'
+
+          useConfig(
+            'auth.entities.LAND_GRANTS_API.serviceAccountEmail',
+            nonStandardServiceAccountEmail
+          )
+
+          test.each([
+            adminServiceAccountEmail,
+            adminServiceAccountEmail.toUpperCase(),
+            nonStandardServiceAccountEmail,
+            nonStandardServiceAccountEmail.toUpperCase()
+          ])('responds 401 when the email header contains a service account: %s', async (email) => {
+            const response = await post(validPayload, consolidatedViewToken, { email })
+
+            expect(response.statusCode).toBe(401)
+            expect(JSON.parse(response.payload)).toStrictEqual({
+              errors: [unauthorizedError('Service accounts must not use email header')]
+            })
+          })
+        })
+      }
+    )
+
     describe('Defra ID authentication', () => {
       useConfig('graphqlDashboardEnabled', false)
 

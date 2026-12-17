@@ -121,11 +121,12 @@ They are not independently configurable.
 Each consumer is configured using the following environment variables, where `<CONSUMER>` is the consumer's
 configuration prefix.
 
-| Environment variable              | Description                                                          |
-| --------------------------------- | -------------------------------------------------------------------- |
-| `<CONSUMER>_ENTITY_ID`            | The active application or group ID.                                  |
-| `<CONSUMER>_SERVICE_PRINCIPAL_ID` | The service principal Object ID for application-based authorisation. |
-| `<CONSUMER>_AD_GROUP_ID`          | The group Object ID for legacy group-based authorisation.            |
+| Environment variable               | Description                                                            |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `<CONSUMER>_ENTITY_ID`             | The active application or group ID.                                    |
+| `<CONSUMER>_AD_GROUP_ID`           | The group Object ID for legacy group-based authorisation.              |
+| `<CONSUMER>_SERVICE_PRINCIPAL_ID`  | The service principal Object ID for application-based authorisation.   |
+| `<CONSUMER>_SERVICE_ACCOUNT_EMAIL` | The optional permitted service account email address for the consumer. |
 
 All tenant, application, service principal and group IDs must be valid UUIDs.
 
@@ -209,10 +210,10 @@ internal user, `x-forwarded-authorization` for an external user, or `service-acc
 account. The DAL checks authorisation against this end user, so it must be the same identity the
 DAL uses when calling upstream services.
 
-| Request                                                                    | HTTP status | GraphQL error code | Message                                                                               |
-| -------------------------------------------------------------------------- | ----------- | ------------------ | ------------------------------------------------------------------------------------- |
-| More than one of `email`, `service-account` or `x-forwarded-authorization` | 401         | `UNAUTHORIZED`     | Only one of email, service-account, x-forwarded-authorization headers may be supplied |
-| A service account (`robot-account.`) address in the `email` header         | 401         | `UNAUTHORIZED`     | Service accounts must not use email header                                            |
+| Request                                                                                              | HTTP status | GraphQL error code | Message                                                                               |
+| ---------------------------------------------------------------------------------------------------- | ----------- | ------------------ | ------------------------------------------------------------------------------------- |
+| More than one of `email`, `service-account` or `x-forwarded-authorization`                           | 401         | `UNAUTHORIZED`     | Only one of email, service-account, x-forwarded-authorization headers may be supplied |
+| A configured service account address or an address containing `robot-account.` in the `email` header | 401         | `UNAUTHORIZED`     | Service accounts must not use email header                                            |
 
 Any combination of these headers is rejected, including `email` with `x-forwarded-authorization`,
 which was previously accepted (the request was treated as an internal user).
@@ -342,5 +343,11 @@ the [Service Account](https://eaflood.atlassian.net/wiki/spaces/FDM/pages/653593
 documentation for more information.
 
 - The email address of the service account should be added to the `service-account` header.
+- The supplied email address must exactly match the service account email address configured for the authenticated
+  consumer in the target environment.
+- When authentication is enabled, consumers without a configured service account, or those supplying a different service
+  account email address, receive HTTP 403 with the GraphQL error code `FORBIDDEN`.
+- This restriction applies to all consumers, including ADMIN. Existing field-level authorisation and service account
+  mutation restrictions continue to apply.
 
 [< back to Homepage](./)

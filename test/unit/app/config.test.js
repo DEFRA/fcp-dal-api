@@ -48,6 +48,7 @@ const unsetConsumerIdentities = () => {
     vi.stubEnv(`${name}_ENTITY_ID`, undefined)
     vi.stubEnv(`${name}_AD_GROUP_ID`, undefined)
     vi.stubEnv(`${name}_SERVICE_PRINCIPAL_ID`, undefined)
+    vi.stubEnv(`${name}_SERVICE_ACCOUNT_EMAIL`, undefined)
   }
 }
 
@@ -119,6 +120,7 @@ describe('config', () => {
     expect(config.get('auth.entities.ADMIN.entityId')).toBe(null)
     expect(config.get('auth.entities.ADMIN.adGroupId')).toBeNull()
     expect(config.get('auth.entities.ADMIN.servicePrincipalId')).toBeNull()
+    expect(config.get('auth.entities.ADMIN.serviceAccountEmail')).toBeNull()
     expect(config.get('graphqlDashboardEnabled')).toBe(false)
     expect(config.get('serviceVersion')).toBe(null)
     expect(config.get('kits.requestPageSize')).toBe(100)
@@ -408,6 +410,19 @@ describe('config', () => {
           servicePrincipalId: '20000000-0000-4000-8000-000000000006'
         }
       })
+    })
+
+    it('configures service account emails independently for each consumer', async () => {
+      const serviceAccountEmail = 'robot-account.land-grants-api@example.com'
+
+      vi.stubEnv('LAND_GRANTS_API_SERVICE_ACCOUNT_EMAIL', serviceAccountEmail)
+
+      const { config } = await loadFreshConfig()
+
+      expect(config.get('auth.entities.LAND_GRANTS_API.serviceAccountEmail')).toBe(
+        serviceAccountEmail
+      )
+      expect(config.get('auth.entities.CONSOLIDATED_VIEW.serviceAccountEmail')).toBeNull()
     })
 
     describe('consumer trust configuration', () => {

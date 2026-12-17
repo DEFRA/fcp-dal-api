@@ -12,6 +12,7 @@ import { RuralPaymentsBusiness } from '../data-sources/rural-payments/RuralPayme
 import { RuralPaymentsCustomer } from '../data-sources/rural-payments/RuralPaymentsCustomer.js'
 import { RuralPaymentsReferenceData } from '../data-sources/rural-payments/RuralPaymentsReferenceData.js'
 import { Permissions } from '../data-sources/static/permissions.js'
+import { Forbidden } from '../errors/graphql.js'
 import { logger } from '../logger/logger.js'
 import { db } from '../mongo.js'
 import { publishContextFailureAudit } from './plugins/audit.js'
@@ -68,6 +69,27 @@ function applyAuthGate(auth) {
 }
 
 /**
+ * Ensures the consumer is authorised to use the supplied service account.
+ *
+ * @param {string|undefined} authName the authenticated consumer's authorisation name
+ * @param {string|undefined} serviceAccountEmail the supplied service account email address
+ * @throws {Forbidden} if the consumer is not permitted to use the service account
+ */
+function requireAuthorisedServiceAccount(authName, serviceAccountEmail) {
+  if (!serviceAccountEmail || config.get('auth.disabled')) {
+    return
+  }
+
+  const permittedServiceAccountEmail = config.get('auth.entities')[authName]?.serviceAccountEmail
+
+  if (serviceAccountEmail !== permittedServiceAccountEmail) {
+    throw new Forbidden(
+      'Authorization failed, requester is not permitted to use this service account'
+    )
+  }
+}
+
+/**
  * Builds the per-request GraphQL context.
  *
  * @param {*} request the incoming HTTP request
@@ -92,6 +114,10 @@ export async function buildContext(request, { enforceAuth = true, progress = {} 
 
   const authContext = endUserAuthContext(request)
   progress.authContext = authContext
+  if (enforceAuth && !deferredAuthError) {
+    requireAuthorisedServiceAccount(auth.authName, authContext.serviceAccount)
+  }
+
   const defraIdCtx = await defraIdContext(authContext, { traceId: request.traceId })
   const auditTrail = createAuditTrail(authContext)
 

@@ -69,6 +69,13 @@ const authEntitySchema = Object.fromEntries(
         nullable: true,
         env: `${key}_SERVICE_PRINCIPAL_ID`
       },
+      serviceAccountEmail: {
+        doc: `Permitted service account email address for ${key}`,
+        format: String,
+        default: null,
+        nullable: true,
+        env: `${key}_SERVICE_ACCOUNT_EMAIL`
+      },
       authName: {
         doc: 'Name used by the @auth directive',
         format: String,
