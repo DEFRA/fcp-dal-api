@@ -155,6 +155,10 @@ describe('Rural payments health check', () => {
         await healthCheck()
 
         expect(execFileMock).toHaveBeenCalledTimes(2)
+        expect(execFileMock.mock.calls.map(([file]) => file)).toEqual([
+          '/usr/bin/curl',
+          '/usr/bin/curl'
+        ])
         const tmpDir = path.join(os.tmpdir(), `kits-${type}-healthcheck-XXXXXX`)
         expect(fsMock.writeFile).toHaveBeenCalledWith(
           path.join(tmpDir, 'cert.crt'),

@@ -53,11 +53,15 @@ const runRuralPaymentsCheck = async (type) => {
   }
 }
 
+// An absolute path, so that the binary can't be swapped by changing PATH
+const CURL_PATH = '/usr/bin/curl'
+
 const execCurl = (args, timeout) =>
   new Promise((resolve, reject) => {
-    execFile('curl', args, { timeout }, (error, stdout, stderr) => {
+    execFile(CURL_PATH, args, { timeout }, (error, stdout, stderr) => {
       if (error) {
-        reject(Object.assign(error, { stdout, stderr }))
+        Object.assign(error, { stdout, stderr })
+        reject(error)
       } else {
         resolve({ stdout, stderr })
       }
