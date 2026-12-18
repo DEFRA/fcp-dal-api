@@ -9,6 +9,7 @@ const mockLogger = {
 
 const mockRunHealthChecks = vi.fn()
 const mockRegisterConnectTiming = vi.fn()
+const mockRegisterRequestTiming = vi.fn()
 
 vi.doMock('../../../app/logger/logger.js', () => mockLogger)
 vi.doMock('../../../app/utils/health/index.js', () => ({
@@ -16,6 +17,9 @@ vi.doMock('../../../app/utils/health/index.js', () => ({
 }))
 vi.doMock('../../../app/instrumentation/undiciConnectTiming.js', () => ({
   registerConnectTiming: mockRegisterConnectTiming
+}))
+vi.doMock('../../../app/instrumentation/undiciRequestTiming.js', () => ({
+  registerRequestTiming: mockRegisterRequestTiming
 }))
 
 describe('App initialization - undici timing registration gate', () => {
@@ -48,15 +52,17 @@ describe('App initialization - undici timing registration gate', () => {
     vi.restoreAllMocks()
   })
 
-  it('registers connect timing when the flag is enabled', async () => {
+  it('registers connect and request timing when the flag is enabled', async () => {
     await startApp(true)
 
     expect(mockRegisterConnectTiming).toHaveBeenCalledTimes(1)
+    expect(mockRegisterRequestTiming).toHaveBeenCalledTimes(1)
   })
 
-  it('does not register connect timing when the flag is disabled', async () => {
+  it('registers neither when the flag is disabled', async () => {
     await startApp(false)
 
     expect(mockRegisterConnectTiming).not.toHaveBeenCalled()
+    expect(mockRegisterRequestTiming).not.toHaveBeenCalled()
   })
 })

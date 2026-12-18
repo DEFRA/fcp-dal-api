@@ -8,6 +8,7 @@ import { config as appConfig, dummyCrnToSbiMapping } from './config.js'
 import { context } from './graphql/context.js'
 import { apolloServer } from './graphql/server.js'
 import { registerConnectTiming } from './instrumentation/undiciConnectTiming.js'
+import { registerRequestTiming } from './instrumentation/undiciRequestTiming.js'
 import { DAL_UNHANDLED_ERROR_001 } from './logger/codes.js'
 import { logger } from './logger/logger.js'
 import { mongoClient } from './mongo.js'
@@ -58,6 +59,7 @@ process.on('uncaughtException', async (error) => {
 
 if (appConfig.get('kits.connectTimingEnabled')) {
   registerConnectTiming()
+  registerRequestTiming()
 }
 
 await init()

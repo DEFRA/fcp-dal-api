@@ -269,7 +269,8 @@ export const config = convict({
     connectTimingEnabled: {
       doc:
         'Enable diagnostics_channel-based instrumentation for the KITS internal and external ' +
-        'gateways: undici TCP+TLS/mTLS connection-establishment time. Intended for use only ' +
+        'gateways: undici TCP+TLS/mTLS connection-establishment time, and separately, the time each ' +
+        'request spends queued, waiting for a response and downloading it. Intended for use only ' +
         'while actively investigating latency, not left on permanently.',
       format: Boolean,
       default: false,
