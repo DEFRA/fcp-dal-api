@@ -25,7 +25,13 @@ function buildRequestTls(route) {
 
 export function getGatewayDispatcher(route) {
   if (!gatewayDispatchers.has(route)) {
-    gatewayDispatchers.set(route, new EnvHttpProxyAgent({ requestTls: buildRequestTls(route) }))
+    gatewayDispatchers.set(
+      route,
+      new EnvHttpProxyAgent({
+        requestTls: buildRequestTls(route),
+        keepAliveTimeout: appConfig.get('kits.keepAliveTimeoutMs')
+      })
+    )
   }
   return gatewayDispatchers.get(route)
 }
