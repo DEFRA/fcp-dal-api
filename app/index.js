@@ -4,9 +4,11 @@ import tls from 'node:tls'
 import { secureContext } from '@defra/hapi-secure-context'
 
 import { mappedDefraIdHapiPlugin } from './auth/mapped-defra-id.js'
-import { dummyCrnToSbiMapping } from './config.js'
+import { config as appConfig, dummyCrnToSbiMapping } from './config.js'
 import { context } from './graphql/context.js'
 import { apolloServer } from './graphql/server.js'
+import { registerConnectTiming } from './instrumentation/undiciConnectTiming.js'
+import { registerRequestTiming } from './instrumentation/undiciRequestTiming.js'
 import { DAL_UNHANDLED_ERROR_001 } from './logger/codes.js'
 import { logger } from './logger/logger.js'
 import { mongoClient } from './mongo.js'
@@ -54,5 +56,10 @@ process.on('uncaughtException', async (error) => {
   logger.error('#DAL - uncaught exception', { error, code: DAL_UNHANDLED_ERROR_001 })
   await abort()
 })
+
+if (appConfig.get('kits.connectTimingEnabled')) {
+  registerConnectTiming()
+  registerRequestTiming()
+}
 
 await init()

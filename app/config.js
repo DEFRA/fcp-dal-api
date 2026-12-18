@@ -266,6 +266,16 @@ export const config = convict({
         env: 'KIT_EXT_PERSON_ID_OVERRIDE'
       }
     },
+    connectTimingEnabled: {
+      doc:
+        'Enable diagnostics_channel-based instrumentation for the KITS internal and external ' +
+        'gateways: undici TCP+TLS/mTLS connection-establishment time, and separately, the time each ' +
+        'request spends queued, waiting for a response and downloading it. Intended for use only ' +
+        'while actively investigating latency, not left on permanently.',
+      format: Boolean,
+      default: false,
+      env: 'KITS_CONNECT_TIMING_ENABLED'
+    },
     disableMTLS: {
       doc: 'Disables mTLS for KITS connection',
       format: Boolean,
