@@ -146,7 +146,7 @@ const isPIIToken = (token) => {
   return EMAIL_REGEX.test(decoded) || NUMBER_REGEX.test(decoded)
 }
 
-const maskUrlPII = (urlStr) => {
+export const maskUrlPII = (urlStr) => {
   const origin = urlStr.match(ORIGIN_REGEX)?.[0] ?? ''
   const maskedRest = urlStr
     .slice(origin.length)

@@ -145,6 +145,25 @@ describe('undiciRequestTiming', () => {
     expect(logger.warn).not.toHaveBeenCalled()
   })
 
+  test.each([
+    ['/v1/person/jo%40example.com/validateEmail', '************.com/validateEmail'],
+    ['/v1/person/123456/summary', '/v1/person/**3456/summary']
+  ])('masks personal data in the path %s', (path, masked) => {
+    mockConfig()
+    registerRequestTiming()
+
+    publishSuccess(makeRequest({ path }))
+    const failed = makeRequest({ path })
+    publish('create', failed)
+    publish('error', failed)
+
+    for (const log of [logger.info, logger.warn]) {
+      expect(log).toHaveBeenCalledTimes(1)
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(masked), expect.anything())
+      expect(log).not.toHaveBeenCalledWith(expect.stringContaining(path), expect.anything())
+    }
+  })
+
   test('ignores requests that were created before registration', () => {
     mockConfig()
     registerRequestTiming()

@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks'
 import { config as appConfig } from '../config.js'
 import { logger } from '../logger/logger.js'
 import { RURALPAYMENTS_REQUEST_TIMING_001 } from '../logger/codes.js'
+import { maskUrlPII } from '../logger/winstonFormatters.js'
 import { gatewayNamesByOrigin } from './kitsGateways.js'
 
 // Unlike the connect events (which only carry a content-alike connectParams, rebuilt fresh per
@@ -79,6 +80,8 @@ function finish(request) {
 // fields. The total is logged as requestTimeMs because that is the field name which
 // winstonFormatters.js's cdpSchemaTranslator uses to populate http.response.response_time and
 // event.duration.
+// The path is masked here because the translator only masks long numbers in messages, and some
+// paths contain an email address or a short ID.
 export function onRequestTrailers({ request }) {
   const timing = finish(request)
   if (!timing) {
@@ -87,7 +90,7 @@ export function onRequestTrailers({ request }) {
   const { gateway, status, durations, requestTimeMs } = timing
 
   logger.info(
-    `#instrumentation - undici - KITS ${gateway} gateway request completed (path=${request.path}, status=${status}, ${durations.join(', ')})`,
+    `#instrumentation - undici - KITS ${gateway} gateway request completed (path=${maskUrlPII(request.path)}, status=${status}, ${durations.join(', ')})`,
     { type: 'http', code: RURALPAYMENTS_REQUEST_TIMING_001, requestTimeMs }
   )
 }
@@ -102,7 +105,7 @@ export function onRequestError({ request, error }) {
   const { gateway, phase, durations, requestTimeMs } = timing
 
   logger.warn(
-    `#instrumentation - undici - KITS ${gateway} gateway request failed (path=${request.path}, phase=${phase}, ${durations.join(', ')})`,
+    `#instrumentation - undici - KITS ${gateway} gateway request failed (path=${maskUrlPII(request.path)}, phase=${phase}, ${durations.join(', ')})`,
     {
       type: 'http',
       code: RURALPAYMENTS_REQUEST_TIMING_001,
