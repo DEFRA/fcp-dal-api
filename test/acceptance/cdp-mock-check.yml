@@ -42,6 +42,9 @@ services:
       # NODE_DEBUG: http # NOTE: useful for adding debug info on fetch failures!
       NODE_USE_ENV_PROXY: 1
       HTTP_PROXY: http://proxy:3128
+      # As on CDP. Also needed by the curl gateway check: unlike undici, curl doesn't fall back to
+      # HTTP_PROXY for HTTPS requests
+      HTTPS_PROXY: http://proxy:3128
     depends_on:
       proxy:
         condition: service_healthy

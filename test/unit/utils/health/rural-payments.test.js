@@ -43,7 +43,7 @@ describe('Rural payments health check', () => {
     getReferenceDataMock.mockResolvedValue()
     fsMock.mkdtemp.mockImplementation(async (prefix) => `${prefix}XXXXXX`)
     execFileMock.mockImplementation((file, args, options, callback) =>
-      callback(null, 'HTTP 403', 'curl verbose trace')
+      callback(null, 'HTTP 403, proxy used: 1', 'curl verbose trace')
     )
   })
 
@@ -172,7 +172,7 @@ describe('Rural payments health check', () => {
           '-o',
           '/dev/null',
           '-w',
-          'HTTP %{http_code}',
+          'HTTP %{http_code}, proxy used: %{proxy_used}',
           '--key',
           path.join(tmpDir, 'key.key'),
           '--cert',
@@ -180,7 +180,7 @@ describe('Rural payments health check', () => {
           config.get(`kits.${type}.gatewayUrl`)
         ])
         expect(mockLogger.logger.info).toHaveBeenCalledWith(
-          `SUCCESS: curl connection to ${type} Rural Payments gateway completed\nstdout: HTTP 403\nstderr:\ncurl verbose trace`
+          `SUCCESS: curl connection to ${type} Rural Payments gateway completed\nstdout: HTTP 403, proxy used: 1\nstderr:\ncurl verbose trace`
         )
         expect(fsMock.rm).toHaveBeenCalledWith(tmpDir, { recursive: true, force: true })
       }

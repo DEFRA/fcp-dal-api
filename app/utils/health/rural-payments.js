@@ -72,8 +72,8 @@ const runCurlGatewayCheck = async (type) => {
   // Diagnostic only: calls the gateway with curl, outside the node process, to give a second view
   // of upstream connectivity (independent of undici).  Failures are logged but never fail the
   // health check. No auth credentials are sent, so a 403 is expected when auth is enabled.  The
-  // response body is discarded; stdout only contains the HTTP status and stderr contains the
-  // verbose trace.
+  // response body is discarded; stdout only contains the HTTP status and whether
+  // a proxy was used (1 or 0), and stderr contains the verbose trace.
   let tmpDir
   // If another health check fails, the process exits without running the finally block below, so
   // this makes sure that the private key is still removed
@@ -87,7 +87,7 @@ const runCurlGatewayCheck = async (type) => {
       '-o',
       '/dev/null',
       '-w',
-      'HTTP %{http_code}'
+      'HTTP %{http_code}, proxy used: %{proxy_used}'
     ]
 
     if (!config.get('kits.disableMTLS')) {
