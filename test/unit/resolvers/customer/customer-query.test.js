@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { Query } from '../../../../app/graphql/resolvers/customer/query.js'
 
 describe('Customer Query Resolver', () => {
@@ -19,7 +19,7 @@ describe('Customer Query Resolver', () => {
     }
   })
 
-  it('customer should return crn and personId when found', async () => {
+  test('customer should return crn and personId when found', async () => {
     const crn = '9234567890'
 
     mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
@@ -30,7 +30,7 @@ describe('Customer Query Resolver', () => {
     expect(result).toEqual({ crn, personId: 123 })
   })
 
-  it('customerSearch should return transformed results and page info', async () => {
+  test('customerSearch should return transformed results and page info', async () => {
     const page = { number: 1, size: 20, totalPages: 1, totalElements: 1 }
     mockDataSources.ruralPaymentsCustomer.personSearch.mockResolvedValue({
       data: [
@@ -81,7 +81,7 @@ describe('Customer Query Resolver', () => {
     })
   })
 
-  it('isCustomerEmailRegistered should return true when the email is duplicated', async () => {
+  test('isCustomerEmailRegistered should return true when the email is duplicated', async () => {
     mockDataSources.ruralPaymentsCustomer.validateEmail.mockResolvedValue({
       emailDuplicated: true
     })
@@ -98,7 +98,7 @@ describe('Customer Query Resolver', () => {
     expect(result).toBe(true)
   })
 
-  it('isCustomerEmailRegistered should return false when the email is not duplicated', async () => {
+  test('isCustomerEmailRegistered should return false when the email is not duplicated', async () => {
     mockDataSources.ruralPaymentsCustomer.validateEmail.mockResolvedValue({
       emailDuplicated: false
     })
@@ -123,7 +123,7 @@ describe('Customer Query Resolver', () => {
       mobile: '07123456789'
     }
 
-    it('returns the matching customer', async () => {
+    test('returns the matching customer', async () => {
       mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates.mockResolvedValue(duplicate)
 
       const result = await Query.customerDuplicate(
@@ -151,7 +151,7 @@ describe('Customer Query Resolver', () => {
       })
     })
 
-    it('excludes the customer with the given CRN from the check', async () => {
+    test('excludes the customer with the given CRN from the check', async () => {
       mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
       mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates.mockResolvedValue(null)
 
@@ -167,7 +167,7 @@ describe('Customer Query Resolver', () => {
       )
     })
 
-    it('returns null when there is no match', async () => {
+    test('returns null when there is no match', async () => {
       mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates.mockResolvedValue(null)
 
       const result = await Query.customerDuplicate(
@@ -187,7 +187,7 @@ describe('Customer Query Resolver', () => {
         auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       })
 
-      it('records the matching CRN as the entity and as an account', async () => {
+      test('records the matching CRN as the entity and as an account', async () => {
         mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
         mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates.mockResolvedValue(duplicate)
 
@@ -206,7 +206,7 @@ describe('Customer Query Resolver', () => {
         expect(auditTrail.recordAccount).toHaveBeenCalledExactlyOnceWith(info, 'crn', '9876543210')
       })
 
-      it('records the entity without an entityid or account when there is no match', async () => {
+      test('records the entity without an entityid or account when there is no match', async () => {
         mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates.mockResolvedValue(null)
 
         await Query.customerDuplicate(
@@ -223,7 +223,7 @@ describe('Customer Query Resolver', () => {
         expect(auditTrail.recordAccount).not.toHaveBeenCalled()
       })
 
-      it('still records the entity when the check fails', async () => {
+      test('still records the entity when the check fails', async () => {
         const error = new Error('upstream failure')
         mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates.mockRejectedValue(error)
 
@@ -248,7 +248,7 @@ describe('Customer Query Resolver', () => {
   describe('audit trail', () => {
     const info = { path: { key: 'customer', typename: 'Query', prev: undefined } }
 
-    it('customer records the personId and crn as accounts', async () => {
+    test('customer records the personId and crn as accounts', async () => {
       const crn = '9234567890'
       const auditTrail = { recordAccount: vi.fn() }
 
@@ -260,7 +260,7 @@ describe('Customer Query Resolver', () => {
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', crn)
     })
 
-    it('still records the crn account when the personId lookup itself fails', async () => {
+    test('still records the crn account when the personId lookup itself fails', async () => {
       const crn = '9234567890'
       const auditTrail = { recordAccount: vi.fn() }
 
@@ -277,13 +277,13 @@ describe('Customer Query Resolver', () => {
       expect(auditTrail.recordAccount).not.toHaveBeenCalledWith(info, 'personId', expect.anything())
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
 
       await Query.customer(null, { crn: '9234567890' }, { dataSources: mockDataSources })
     })
 
-    it('customerSearch records the crn as an account and an entity when searching by CRN', async () => {
+    test('customerSearch records the crn as an account and an entity when searching by CRN', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       mockDataSources.ruralPaymentsCustomer.personSearch.mockResolvedValue({
         data: [],
@@ -305,7 +305,7 @@ describe('Customer Query Resolver', () => {
       })
     })
 
-    it('isCustomerEmailRegistered records a person entity keyed by email', async () => {
+    test('isCustomerEmailRegistered records a person entity keyed by email', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       mockDataSources.ruralPaymentsCustomer.validateEmail.mockResolvedValue({
         emailDuplicated: true
@@ -325,7 +325,7 @@ describe('Customer Query Resolver', () => {
       })
     })
 
-    it('does not record a crn account or an entityid when searching by a non-CRN type', async () => {
+    test('does not record a crn account or an entityid when searching by a non-CRN type', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       mockDataSources.ruralPaymentsCustomer.personSearch.mockResolvedValue({
         data: [],

@@ -1,5 +1,5 @@
 import { MongoClient } from 'mongodb'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../app/config.js'
 import { MongoBusiness } from '../../../../app/data-sources/mongo/Business.js'
 import { MONGO_DB_ERROR_001 } from '../../../../app/logger/codes.js'
@@ -24,13 +24,13 @@ describe('MongoBusiness', () => {
     vi.useRealTimers()
   })
 
-  it('getOrgIdBySbi sbi doesnt exist', async () => {
+  test('getOrgIdBySbi sbi doesnt exist', async () => {
     const result = await mongoBusiness.getOrgIdBySbi('823456789')
     expect(result).toBeUndefined()
     expect(mockCollection.findOne).toHaveBeenCalledWith({ _id: '823456789' })
   })
 
-  it('getOrgIdBySbi sbi does exist', async () => {
+  test('getOrgIdBySbi sbi does exist', async () => {
     mockCollection.findOne.mockReturnValue({
       _id: '823456789',
       orgId: 'orgId'
@@ -48,7 +48,7 @@ describe('MongoBusiness', () => {
       mockCollection.updateOne.mockReset()
     })
 
-    it('upserts the orgId', async () => {
+    test('upserts the orgId', async () => {
       mockCollection.updateOne.mockResolvedValue({ acknowledged: true, upsertedId: 'orgId' })
 
       const result = await mongoBusiness.upsertMappingBySbi('823456789', { orgId: 'orgId' })
@@ -63,7 +63,7 @@ describe('MongoBusiness', () => {
       )
     })
 
-    it('upserts the frn', async () => {
+    test('upserts the frn', async () => {
       mockCollection.updateOne.mockResolvedValue({ acknowledged: true })
 
       const result = await mongoBusiness.upsertMappingBySbi('823456789', { frn: '9102658375' })
@@ -78,7 +78,7 @@ describe('MongoBusiness', () => {
       )
     })
 
-    it('upserts the orgId and frn in a single write', async () => {
+    test('upserts the orgId and frn in a single write', async () => {
       await mongoBusiness.upsertMappingBySbi('823456789', { orgId: 'orgId', frn: '9102658375' })
       expect(mockCollection.updateOne).toHaveBeenCalledTimes(1)
       expect(mockCollection.updateOne).toHaveBeenCalledWith(
@@ -91,7 +91,7 @@ describe('MongoBusiness', () => {
       )
     })
 
-    it('ignores fields other than orgId and frn', async () => {
+    test('ignores fields other than orgId and frn', async () => {
       await mongoBusiness.upsertMappingBySbi('823456789', {
         orgId: 'orgId',
         _id: 'otherSbi',
@@ -108,7 +108,7 @@ describe('MongoBusiness', () => {
       )
     })
 
-    it('skips empty values, so a partial mapping does not clear a cached value', async () => {
+    test('skips empty values, so a partial mapping does not clear a cached value', async () => {
       await mongoBusiness.upsertMappingBySbi('823456789', { orgId: 'orgId', frn: undefined })
       expect(mockCollection.updateOne.mock.calls[0][1].$set).toEqual({
         orgId: 'orgId',
@@ -116,7 +116,7 @@ describe('MongoBusiness', () => {
       })
     })
 
-    it.each([
+    test.each([
       ['an empty mapping', {}],
       ['a mapping with only empty values', { orgId: null, frn: undefined }],
       ['an undefined mapping', undefined],
@@ -128,20 +128,20 @@ describe('MongoBusiness', () => {
     })
   })
 
-  it('getFrnBySbi sbi doesnt exist', async () => {
+  test('getFrnBySbi sbi doesnt exist', async () => {
     mockCollection.findOne.mockReturnValue(null)
     const result = await mongoBusiness.getFrnBySbi('823456789')
     expect(result).toBeUndefined()
     expect(mockCollection.findOne).toHaveBeenCalledWith({ _id: '823456789' })
   })
 
-  it('getFrnBySbi sbi exists without a cached frn', async () => {
+  test('getFrnBySbi sbi exists without a cached frn', async () => {
     mockCollection.findOne.mockReturnValue({ _id: '823456789', orgId: 'orgId' })
     const result = await mongoBusiness.getFrnBySbi('823456789')
     expect(result).toBeUndefined()
   })
 
-  it('getFrnBySbi sbi does exist', async () => {
+  test('getFrnBySbi sbi does exist', async () => {
     mockCollection.findOne.mockReturnValue({ _id: '823456789', orgId: 'orgId', frn: '9102658375' })
     const result = await mongoBusiness.getFrnBySbi('823456789')
     expect(result).toEqual('9102658375')
@@ -155,7 +155,7 @@ describe('MongoBusiness', () => {
       logger.warn.mockReset()
     })
 
-    it.each([
+    test.each([
       ['getOrgIdBySbi', 'orgId'],
       ['getFrnBySbi', 'frn']
     ])(
@@ -171,7 +171,7 @@ describe('MongoBusiness', () => {
       }
     )
 
-    it('upsertMappingBySbi logs a warning and resolves undefined instead of throwing', async () => {
+    test('upsertMappingBySbi logs a warning and resolves undefined instead of throwing', async () => {
       mockCollection.updateOne.mockRejectedValueOnce(error)
 
       await expect(
@@ -188,7 +188,7 @@ describe('MongoBusiness', () => {
     const realCollection = db.collection('business-concurrency')
     const realMongoBusiness = new MongoBusiness({ modelOrCollection: realCollection, logger })
 
-    it('upsertMappingBySbi handles two concurrent requests for the same SBI without failing', async () => {
+    test('upsertMappingBySbi handles two concurrent requests for the same SBI without failing', async () => {
       vi.useRealTimers()
       const sbi = '823456789'
       await realCollection.deleteMany({})
@@ -204,7 +204,7 @@ describe('MongoBusiness', () => {
       expect(await realCollection.countDocuments({ _id: sbi })).toEqual(1)
     })
 
-    it('upsertMappingBySbi adds the frn to an existing orgId document without overwriting it', async () => {
+    test('upsertMappingBySbi adds the frn to an existing orgId document without overwriting it', async () => {
       vi.useRealTimers()
       const sbi = '823456789'
       await realCollection.deleteMany({})
@@ -218,7 +218,7 @@ describe('MongoBusiness', () => {
       expect(await realCollection.countDocuments({ _id: sbi })).toEqual(1)
     })
 
-    it('upsertMappingBySbi with nothing to write leaves an existing document untouched', async () => {
+    test('upsertMappingBySbi with nothing to write leaves an existing document untouched', async () => {
       vi.useRealTimers()
       const sbi = '823456789'
       await realCollection.deleteMany({})

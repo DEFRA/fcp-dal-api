@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../app/config.js'
 import { CACHE_COLLECTIONS, db, ensureTtlIndexes } from '../../../app/mongo.js'
 
@@ -20,7 +20,7 @@ describe('ensureTtlIndexes', () => {
     vi.restoreAllMocks()
   })
 
-  it('creates a 24 hour TTL index on updatedAt for customers and businesses by default', async () => {
+  test('creates a 24 hour TTL index on updatedAt for customers and businesses by default', async () => {
     await ensureTtlIndexes()
 
     expect(CACHE_COLLECTIONS).toEqual(['customers', 'businesses'])
@@ -33,7 +33,7 @@ describe('ensureTtlIndexes', () => {
     expect(db.command).not.toHaveBeenCalled()
   })
 
-  it('uses a separate configured TTL per collection', async () => {
+  test('uses a separate configured TTL per collection', async () => {
     const getConfig = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => {
       if (key === 'mongo.cacheTtlSeconds.customers') return 3600
@@ -53,7 +53,7 @@ describe('ensureTtlIndexes', () => {
     )
   })
 
-  it.each([85, 86])(
+  test.each([85, 86])(
     'updates the TTL via collMod when an index conflict (code %i) occurs',
     async (code) => {
       const conflict = Object.assign(new Error('conflict'), { code })
@@ -71,7 +71,7 @@ describe('ensureTtlIndexes', () => {
     }
   )
 
-  it('rethrows non-conflict errors', async () => {
+  test('rethrows non-conflict errors', async () => {
     createIndexes.customers.mockRejectedValue(Object.assign(new Error('boom'), { code: 13 }))
 
     await expect(ensureTtlIndexes()).rejects.toThrow('boom')

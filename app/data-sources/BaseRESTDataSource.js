@@ -13,7 +13,7 @@ import {
 export const SENSITIVE_PATH_SEGMENTS = Symbol('sensitivePathSegments')
 
 export class BaseRESTDataSource extends RESTDataSource {
-  constructor(config, { name, code, gatewayType }) {
+  constructor (config, { name, code, gatewayType }) {
     super(config)
     this.name = name
     this.code = code
@@ -33,7 +33,7 @@ export class BaseRESTDataSource extends RESTDataSource {
    * @param {Error|null} error
    * @returns {{ message: string, name?: string, stack?: string }}
    */
-  prepareErrorForLogging(error) {
+  prepareErrorForLogging (error) {
     if (error) {
       return getUpstreamJsonErrorDetails(error) ?? getErrorDetails(error)
     }
@@ -41,7 +41,7 @@ export class BaseRESTDataSource extends RESTDataSource {
     return { message: 'unknown/empty error while trying to fetch upstream data' }
   }
 
-  async throwIfResponseIsError(options) {
+  async throwIfResponseIsError (options) {
     if (options.response?.ok) {
       return
     }
@@ -60,7 +60,7 @@ export class BaseRESTDataSource extends RESTDataSource {
     })
   }
 
-  async willSendRequest(path, request) {
+  async willSendRequest (path, request) {
     await this.addAuthentication(request)
 
     this.logger.debug(`#datasource - ${this.name} - request`, {
@@ -74,16 +74,16 @@ export class BaseRESTDataSource extends RESTDataSource {
   }
 
   // Subclasses should override this to add their specific authentication
-  async addAuthentication(_request) {
+  async addAuthentication (_request) {
     // Default: no authentication
-    return
+
   }
 
   // override trace function to avoid unnecessary logging
   // Note: request errors are logged here rather than in `didEncounterError`, as that hook is
   // invoked from within `fn` and so has no access to the request timing.  Failures (including
   // timeouts) must be included in the request time metric, otherwise averages are skewed.
-  async trace(url, request, fn) {
+  async trace (url, request, fn) {
     const requestStart = Date.now()
     let result
     let requestTimeMs
@@ -92,7 +92,7 @@ export class BaseRESTDataSource extends RESTDataSource {
     } catch (error) {
       requestTimeMs = Date.now() - requestStart
 
-      void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
+      sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
         code: this.code
       })
 
@@ -119,7 +119,7 @@ export class BaseRESTDataSource extends RESTDataSource {
       body: result.response?.body
     }
 
-    void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
+    sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
       code: this.code
     })
 
@@ -156,7 +156,7 @@ export class BaseRESTDataSource extends RESTDataSource {
   }
 
   // ensure that the same request is not sent twice
-  requestDeduplicationPolicyFor(url, request) {
+  requestDeduplicationPolicyFor (url, request) {
     const method = request.method ?? 'GET'
     const cacheKey = this.cacheKeyFor(url, request)
     const requestId = request.id
@@ -166,7 +166,7 @@ export class BaseRESTDataSource extends RESTDataSource {
     }
   }
 
-  parseBody(response) {
+  parseBody (response) {
     const contentType = response.headers.get('Content-Type')
     const contentLength = response.headers.get('Content-Length')
     if (response.status === StatusCodes.NO_CONTENT) {

@@ -1,4 +1,4 @@
-function calculateOnHoldStatus(holdCodes) {
+function calculateOnHoldStatus (holdCodes) {
   if (!holdCodes || holdCodes.length === 0) {
     return false
   }
@@ -10,7 +10,7 @@ function calculateOnHoldStatus(holdCodes) {
   return true
 }
 
-function transformPayment(payment) {
+function transformPayment (payment) {
   return {
     reference: payment.parmPaymentReference,
     date: payment.parmDate.split('T')[0], // Convert to YYYY-MM-DD
@@ -20,7 +20,7 @@ function transformPayment(payment) {
   }
 }
 
-function transformLineItem(lineItem) {
+function transformLineItem (lineItem) {
   return {
     agreementNumber: lineItem.parmAgreementNumber,
     claimReferenceNumber: lineItem.parmClaimRefNumber,
@@ -31,7 +31,7 @@ function transformLineItem(lineItem) {
   }
 }
 
-export function transformBusinessPayments(hitachiResponse) {
+export function transformBusinessPayments (hitachiResponse) {
   const { parmSupplierInfo, parmPayments } = hitachiResponse
 
   // Calculate onHold status

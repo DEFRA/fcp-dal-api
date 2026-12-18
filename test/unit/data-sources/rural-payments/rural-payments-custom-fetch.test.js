@@ -1,5 +1,5 @@
 import tls from 'tls'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const EnvHttpProxyAgent = vi.fn(function (opts) {
@@ -73,7 +73,7 @@ describe('RuralPayments Custom Fetch', () => {
     vi.spyOn(AbortSignal, 'timeout').mockReturnValue([timeout])
   })
 
-  async function importRuralPayments() {
+  async function importRuralPayments () {
     vi.resetModules()
     vi.doMock('../../../../app/config.js', () => ({ config }))
     return import('../../../../app/data-sources/rural-payments/RuralPayments.js')
@@ -85,7 +85,7 @@ describe('RuralPayments Custom Fetch', () => {
     vi.restoreAllMocks()
   })
 
-  it('should initialise; fetch has Internal mTLS, gateway, & timeout', async () => {
+  test('should initialise; fetch has Internal mTLS, gateway, & timeout', async () => {
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { email: 'test@test.test' } }
     const rp = new RuralPayments(
@@ -127,7 +127,7 @@ describe('RuralPayments Custom Fetch', () => {
     expect(callArgs[1].dispatcher).toBeDefined()
   })
 
-  it('defaults options to {} when httpFetch is called without options (mTLS)', async () => {
+  test('defaults options to {} when httpFetch is called without options (mTLS)', async () => {
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { email: 'test@test.test' } }
     const rp = new RuralPayments(
@@ -146,7 +146,7 @@ describe('RuralPayments Custom Fetch', () => {
     expect(callArgs[1].dispatcher).toBeDefined()
   })
 
-  it('should initialise; fetch has External mTLS, gateway, & timeout', async () => {
+  test('should initialise; fetch has External mTLS, gateway, & timeout', async () => {
     const { RuralPayments } = await importRuralPayments()
     const request = { headers: { 'x-forwarded-authorization': 'token123' } }
     const rp = new RuralPayments(
@@ -187,7 +187,7 @@ describe('RuralPayments Custom Fetch', () => {
     expect(callArgs[1].dispatcher).toBeDefined()
   })
 
-  it('should initialise; fetch has internal URL, a timeout, but no mTLS', async () => {
+  test('should initialise; fetch has internal URL, a timeout, but no mTLS', async () => {
     configMockPath['kits.disableMTLS'] = true
 
     const { RuralPayments } = await importRuralPayments()
@@ -218,7 +218,7 @@ describe('RuralPayments Custom Fetch', () => {
     })
   })
 
-  it('defaults options to {} when httpFetch is called without options (no mTLS)', async () => {
+  test('defaults options to {} when httpFetch is called without options (no mTLS)', async () => {
     configMockPath['kits.disableMTLS'] = true
 
     const { RuralPayments } = await importRuralPayments()
@@ -237,7 +237,7 @@ describe('RuralPayments Custom Fetch', () => {
     })
   })
 
-  it('should initialise; fetch has external URL, a timeout, but no mTLS', async () => {
+  test('should initialise; fetch has external URL, a timeout, but no mTLS', async () => {
     configMockPath['kits.disableMTLS'] = true
 
     const { RuralPayments } = await importRuralPayments()

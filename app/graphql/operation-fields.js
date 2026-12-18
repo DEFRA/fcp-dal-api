@@ -13,7 +13,7 @@ import { Kind } from 'graphql'
  * Indexes the document's named fragments (`fragment MyFragment on Query { ... }`) by name, so
  * `...MyFragment` spreads can be followed.
  */
-export function fragmentsByName(document) {
+export function fragmentsByName (document) {
   return Object.fromEntries(
     document.definitions
       .filter((definition) => definition.kind === Kind.FRAGMENT_DEFINITION)
@@ -28,7 +28,7 @@ export function fragmentsByName(document) {
  *
  * The document must already be validated: the fragments are assumed to exist and not form a cycle.
  */
-export function rootFieldNodes(selectionSet, fragments) {
+export function rootFieldNodes (selectionSet, fragments) {
   return selectionSet.selections.flatMap((selection) => {
     if (selection.kind === Kind.FIELD) {
       return [selection]

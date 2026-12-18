@@ -12,7 +12,7 @@ import { validatePastDateInput } from '../../../utils/date.js'
 const BUSINESS_LIST_ENTITY = 'business-list'
 
 export const Customer = {
-  async info({ personId }, __, { dataSources, auditTrail }, info) {
+  async info ({ personId }, __, { dataSources, auditTrail }, info) {
     let response
     try {
       response = await dataSources.ruralPaymentsCustomer.getPersonByPersonId(personId)
@@ -26,7 +26,7 @@ export const Customer = {
     return ruralPaymentsPortalCustomerTransformer(response)
   },
 
-  async business({ personId, crn }, { sbi }, { dataSources, auditTrail }, info) {
+  async business ({ personId, crn }, { sbi }, { dataSources, auditTrail }, info) {
     auditTrail?.recordAccount(info, 'sbi', sbi)
     auditTrail?.recordEntity(info, { entity: BUSINESS_LIST_ENTITY, action: 'read', entityid: crn })
     const summary = await dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId(personId)
@@ -42,14 +42,14 @@ export const Customer = {
     return transformedBusiness
   },
 
-  async businesses({ personId, crn }, __, { dataSources, auditTrail }, info) {
+  async businesses ({ personId, crn }, __, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, { entity: BUSINESS_LIST_ENTITY, action: 'read', entityid: crn })
     const summary = await dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId(personId)
 
     return transformPersonSummaryToCustomerAuthorisedBusinesses({ personId, crn }, summary)
   },
 
-  async authenticationQuestions({ crn }, __, { dataSources, auditTrail }, info) {
+  async authenticationQuestions ({ crn }, __, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'authenticate-question',
       action: 'read',
@@ -61,7 +61,7 @@ export const Customer = {
 }
 
 export const CustomerBusiness = {
-  async role({ organisationId, crn }, __, { dataSources }) {
+  async role ({ organisationId, crn }, __, { dataSources }) {
     const businessCustomers =
       await dataSources.ruralPaymentsBusiness.getOrganisationCustomersByOrganisationId(
         organisationId
@@ -69,7 +69,7 @@ export const CustomerBusiness = {
     return transformBusinessCustomerToCustomerRole(crn, businessCustomers)
   },
 
-  async messages(
+  async messages (
     { organisationId, sbi, personId, crn },
     { fromDate },
     { dataSources, auditTrail },
@@ -94,7 +94,7 @@ export const CustomerBusiness = {
     return transformNotificationsToMessages(notifications)
   },
 
-  async permissionGroups({ organisationId, sbi, crn }, __, { dataSources, auditTrail }, info) {
+  async permissionGroups ({ organisationId, sbi, crn }, __, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'permission-list',
       action: 'read',

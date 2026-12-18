@@ -1,6 +1,6 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 const sendConfirmEmailAddressEmailMutation = gql`
@@ -24,7 +24,7 @@ const externalUserHeaders = (contactId) => ({
 })
 
 describe('sendConfirmEmailAddressEmail Mutation', () => {
-  it('should send a verification email to a customer whose email address is not yet verified', async () => {
+  test('should send a verification email to a customer whose email address is not yet verified', async () => {
     // person 11111121 (CRN 9111112100) has an unvalidated email address in the mock
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
@@ -37,7 +37,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     expect(response.sendConfirmEmailAddressEmail.success).toBe(true)
   })
 
-  it('should allow the verification email to be re-sent', async () => {
+  test('should allow the verification email to be re-sent', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       sendConfirmEmailAddressEmailMutation,
@@ -49,7 +49,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     expect(response.sendConfirmEmailAddressEmail.success).toBe(true)
   })
 
-  it('should reject a customer whose email address is already verified', async () => {
+  test('should reject a customer whose email address is already verified', async () => {
     // person 11111119 (CRN 9111111900) has a validated email address in the mock
     const client = new GraphQLClient(targetURL)
 
@@ -67,7 +67,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     })
   })
 
-  it('should send a verification email for a new email address to a customer whose email address is already verified', async () => {
+  test('should send a verification email for a new email address to a customer whose email address is already verified', async () => {
     // person 11111119 (CRN 9111111900) has a validated email address in the mock
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
@@ -80,7 +80,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     expect(response.sendConfirmEmailAddressEmail.success).toBe(true)
   })
 
-  it("should reject a new email address that is the customer's current verified email address, regardless of case", async () => {
+  test("should reject a new email address that is the customer's current verified email address, regardless of case", async () => {
     // person 11111119 (CRN 9111111900) has the validated email address skeleton@the-closet.net
     const client = new GraphQLClient(targetURL)
 
@@ -102,7 +102,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     })
   })
 
-  it('should reject a new email address that is already verified by another customer', async () => {
+  test('should reject a new email address that is already verified by another customer', async () => {
     // skeleton@the-closet.net is validated by person 11111119 in the mock
     const client = new GraphQLClient(targetURL)
 
@@ -124,7 +124,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     })
   })
 
-  it('should reject a customer with no email address', async () => {
+  test('should reject a customer with no email address', async () => {
     // person 3010085 (CRN 9610000085) has no email address in the mock
     const client = new GraphQLClient(targetURL)
 
@@ -142,7 +142,7 @@ describe('sendConfirmEmailAddressEmail Mutation', () => {
     })
   })
 
-  it('should reject a request without a Defra ID token', async () => {
+  test('should reject a request without a Defra ID token', async () => {
     // NOTE: auth is disabled in the acceptance tests, so the @auth userType check on this field is
     // not applied - this exercises the resolver's own guard instead
     const client = new GraphQLClient(targetURL)

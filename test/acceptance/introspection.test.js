@@ -1,10 +1,10 @@
 import { getIntrospectionQuery } from 'graphql'
 import { GraphQLClient } from 'graphql-request'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 describe('introspection query', () => {
-  it('succeeds with no email, service-account or x-forwarded-authorization headers set', async () => {
+  test('succeeds with no email, service-account or x-forwarded-authorization headers set', async () => {
     const client = new GraphQLClient(targetURL)
 
     const response = await client.request(getIntrospectionQuery())

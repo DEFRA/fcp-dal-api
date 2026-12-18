@@ -7,14 +7,14 @@ import {
 import { retrievePersonIdByCRN } from './common.js'
 
 export const Query = {
-  async customer(__, { crn }, { dataSources, auditTrail }, info) {
+  async customer (__, { crn }, { dataSources, auditTrail }, info) {
     auditTrail?.recordAccount(info, 'crn', crn)
     const personId = await retrievePersonIdByCRN(crn, dataSources)
     auditTrail?.recordAccount(info, 'personId', personId)
     return { crn, personId }
   },
 
-  async customerSearch(
+  async customerSearch (
     __,
     { searchString, searchType, pagination },
     { dataSources, auditTrail },
@@ -40,7 +40,7 @@ export const Query = {
     }
   },
 
-  async isCustomerEmailRegistered(__, { email }, { dataSources, auditTrail }, info) {
+  async isCustomerEmailRegistered (__, { email }, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'person',
       action: 'search',
@@ -50,7 +50,7 @@ export const Query = {
     return emailDuplicated
   },
 
-  async customerDuplicate(__, { input }, { dataSources, auditTrail }, info) {
+  async customerDuplicate (__, { input }, { dataSources, auditTrail }, info) {
     let duplicate = null
     try {
       const personId = input.crn ? await retrievePersonIdByCRN(input.crn, dataSources) : null

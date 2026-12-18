@@ -1,6 +1,6 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { arrayOfMatcher, numericStringMatcher, statusMatcher } from '../matchers.js'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
@@ -240,7 +240,7 @@ const generateFullInputForCRN = (crn) => ({
 const headers = { email: 'some-email' }
 
 describe('Customer Mutations - as an internal user', () => {
-  it('should update the customer details', async () => {
+  test('should update the customer details', async () => {
     const inputs = generateInputsForCRN('9000000000')
     const client = new GraphQLClient(targetURL)
     const response = await client.request(mutation, inputs, headers)
@@ -268,7 +268,7 @@ describe('Customer Mutations - as an internal user', () => {
     })
   })
 
-  it('should update all the customer details', async () => {
+  test('should update all the customer details', async () => {
     const inputs = generateFullInputForCRN('9000000000')
     const client = new GraphQLClient(targetURL)
     const response = await client.request(fullMutation, inputs, headers)
@@ -324,7 +324,7 @@ describe('Customer Mutations - duplicate email handling', () => {
     }
   `
 
-  it('should reject updateCustomerEmail when the email address is a known duplicate, leaving the customer unchanged', async () => {
+  test('should reject updateCustomerEmail when the email address is a known duplicate, leaving the customer unchanged', async () => {
     const client = new GraphQLClient(targetURL)
 
     const setup = await client.request(
@@ -355,7 +355,7 @@ describe('Customer Mutations - duplicate email handling', () => {
     expect(check.customer.info.email.address).toBe('not-a-duplicate@example.com')
   })
 
-  it('should reject updateCustomerAllFields when the email address is a known duplicate, leaving the customer unchanged', async () => {
+  test('should reject updateCustomerAllFields when the email address is a known duplicate, leaving the customer unchanged', async () => {
     const client = new GraphQLClient(targetURL)
 
     const setup = await client.request(
@@ -396,7 +396,7 @@ describe('Customer Mutations - as an external user', () => {
     'test-secret'
   )
 
-  it('should update the customer details', async () => {
+  test('should update the customer details', async () => {
     const inputs = generateInputsForCRN('9000000001')
     const client = new GraphQLClient(targetURL)
     const response = await client.request(mutation, inputs, {
@@ -426,7 +426,7 @@ describe('Customer Mutations - as an external user', () => {
     })
   })
 
-  it('should update ALL the customer details', async () => {
+  test('should update ALL the customer details', async () => {
     const inputs = generateFullInputForCRN('9000000001')
     const client = new GraphQLClient(targetURL)
     const response = await client.request(fullMutation, inputs, {
@@ -472,7 +472,7 @@ describe('Customer Mutations - lock a customer', () => {
       }
     }
   `
-  it('should lock the customer', async () => {
+  test('should lock the customer', async () => {
     const client = new GraphQLClient(targetURL)
 
     const setup = await client.request(
@@ -510,7 +510,7 @@ describe('Customer Mutations - deactivate a customer', () => {
     }
   `
 
-  it('should deactivate the customer', async () => {
+  test('should deactivate the customer', async () => {
     // arrange
     const client = new GraphQLClient(targetURL)
     const before = await client.request(customerDeactivatedStatusQuery, { crn }, headers)
@@ -551,7 +551,7 @@ describe('Customer Mutations - unlock a customer', () => {
     }
   `
 
-  it('should unlock the customer', async () => {
+  test('should unlock the customer', async () => {
     const client = new GraphQLClient(targetURL)
 
     const setup = await client.request(
@@ -588,7 +588,7 @@ describe('Customer Mutations - update authentication questions', () => {
     }
   `
 
-  it('should update the authentication questions of the customer', async () => {
+  test('should update the authentication questions of the customer', async () => {
     // arrange
     const client = new GraphQLClient(targetURL)
     const answers = {
@@ -678,7 +678,7 @@ describe('Customer Mutations - create a customer', () => {
   `
   const { crn: _, ...createInput } = generateFullInputForCRN(null).allFieldsInput
 
-  it('should create the customer with all the details provided', async () => {
+  test('should create the customer with all the details provided', async () => {
     // arrange
     const client = new GraphQLClient(targetURL)
 
@@ -711,7 +711,7 @@ describe('Customer Mutations - create a customer', () => {
     })
   })
 
-  it('should create the customer with only the required details', async () => {
+  test('should create the customer with only the required details', async () => {
     // arrange
     const client = new GraphQLClient(targetURL)
     const input = { first: 'acceptance-first-minimal', last: 'acceptance-last-minimal' }
@@ -729,7 +729,7 @@ describe('Customer Mutations - create a customer', () => {
     expect(check.customer.info.name).toMatchObject(input)
   })
 
-  it('should create a new customer each time', async () => {
+  test('should create a new customer each time', async () => {
     // arrange
     const client = new GraphQLClient(targetURL)
     const input = { first: 'acceptance-first-repeat', last: 'acceptance-last-repeat' }

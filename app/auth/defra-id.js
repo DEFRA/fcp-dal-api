@@ -21,7 +21,7 @@ export const CRN_MISMATCH_MESSAGE = 'Defra ID token is not valid for the provide
  * @param {unknown} kid the signing key ID from the JWT header
  * @param {DefraIdSigningKeySource} jwksDataSource the JWKS data source
  */
-async function resolveSigningKey(kid, jwksDataSource) {
+async function resolveSigningKey (kid, jwksDataSource) {
   try {
     return await jwksDataSource.getPublicKey(kid)
   } catch (error) {
@@ -43,7 +43,7 @@ async function resolveSigningKey(kid, jwksDataSource) {
  * @param {DefraIdSigningKeySource} jwksDataSource the JWKS data source
  * @returns {Promise<import('jose').JWTPayload>} the verified token claims
  */
-async function verifyDefraIdToken(token, jwksDataSource) {
+async function verifyDefraIdToken (token, jwksDataSource) {
   try {
     const issuer = config.get('defraId.issuer')
 
@@ -80,7 +80,7 @@ async function verifyDefraIdToken(token, jwksDataSource) {
 
 // When DISABLE_AUTH is true, token verification is disabled and the token should just be decoded
 // instead.
-function decodeUnverifiedDefraIdToken(token) {
+function decodeUnverifiedDefraIdToken (token) {
   try {
     return decodeJwt(token)
   } catch (error) {
@@ -94,7 +94,7 @@ function decodeUnverifiedDefraIdToken(token) {
  * @param {unknown} contactId the contact ID from the Defra ID token
  * @returns {string|undefined} the CRN, if valid
  */
-function contactIdAsString(contactId) {
+function contactIdAsString (contactId) {
   if (typeof contactId !== 'string' && typeof contactId !== 'number') {
     return undefined
   }
@@ -104,7 +104,7 @@ function contactIdAsString(contactId) {
   return /^[1-9]\d{9}$/.test(crn) ? crn : undefined
 }
 
-function extractCrnFromDefraIdToken(payload) {
+function extractCrnFromDefraIdToken (payload) {
   const crn = contactIdAsString(payload?.contactId)
   if (crn) {
     return crn
@@ -121,7 +121,7 @@ function extractCrnFromDefraIdToken(payload) {
  * @throws {BadRequest} if the relationships are invalid, ambiguous or do not contain the supplied
  *   SBI
  */
-function extractOrgIdFromDefraIdToken(sbi, payload) {
+function extractOrgIdFromDefraIdToken (sbi, payload) {
   const errorMessage = 'Defra ID token is not valid for the provided SBI'
   if (!Array.isArray(payload?.relationships)) {
     throw new BadRequest(errorMessage)

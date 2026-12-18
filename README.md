@@ -245,6 +245,9 @@ To update dependencies just run `npm it`! And commit any changes.
 [Prettier](https://prettier.io/docs/) is used for all formatting (and syntax checking).
 [ESLint](https://eslint.org/docs/latest/) is used for linting and semantic checking (NOT formatting).
 
+After installing the development dependencies, run `npm run check` locally before opening a pull
+request. CI runs the same code quality checks.
+
 #### Windows prettier issue
 
 If you are having issues with formatting of line breaks on Windows update your global git config by running:

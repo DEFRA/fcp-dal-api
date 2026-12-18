@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { DAL_HEALTH_CHECK_001 } from '../../../../app/logger/codes.js'
 
 const mockLogger = {
@@ -30,7 +30,7 @@ describe('metrics startup health check', () => {
     })
   })
 
-  it('publishes a dummy metric in production', async () => {
+  test('publishes a dummy metric in production', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => (key === 'nodeEnv' ? 'production' : undefined))
 
@@ -44,7 +44,7 @@ describe('metrics startup health check', () => {
     )
   })
 
-  it('skips in non-production environments', async () => {
+  test('skips in non-production environments', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => (key === 'nodeEnv' ? 'development' : undefined))
 
@@ -55,7 +55,7 @@ describe('metrics startup health check', () => {
     expect(mockLogger.error).not.toHaveBeenCalled()
   })
 
-  it('logs and rethrows when metric publishing fails', async () => {
+  test('logs and rethrows when metric publishing fails', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => (key === 'nodeEnv' ? 'production' : undefined))
 

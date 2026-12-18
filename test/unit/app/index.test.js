@@ -1,6 +1,6 @@
 import hapiApollo from '@as-integrations/hapi'
 import { secureContext } from '@defra/hapi-secure-context'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { apolloServer } from '../../../app/graphql/server.js'
 import { mongoClient } from '../../../app/mongo.js'
 
@@ -37,7 +37,7 @@ describe('App initialization', () => {
     vi.restoreAllMocks()
   })
 
-  it('should initialize the application successfully', async () => {
+  test('should initialize the application successfully', async () => {
     // Import the app after mocks are set up
     await import('../../../app/index.js')
 
@@ -67,7 +67,7 @@ describe('App initialization', () => {
     expect(server.start).toHaveBeenCalled()
   })
 
-  it('should handle unhandled rejections', async () => {
+  test('should handle unhandled rejections', async () => {
     const error = new Error('Test rejection')
     await import('../../../app/index.js')
 
@@ -85,7 +85,7 @@ describe('App initialization', () => {
     })
   })
 
-  it('should handle uncaught exceptions', async () => {
+  test('should handle uncaught exceptions', async () => {
     const error = new Error('Test exception')
     await import('../../../app/index.js')
 

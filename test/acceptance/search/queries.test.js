@@ -1,5 +1,5 @@
 import { gql, GraphQLClient } from 'graphql-request'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   addressMatcher,
   arrayOfMatcher,
@@ -119,7 +119,7 @@ const customerSearchQuery = gql`
 `
 
 describe('Business Search Queries', () => {
-  it('should return a business when searching by SBI - internal', async () => {
+  test('should return a business when searching by SBI - internal', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       businessSearchQuery,
@@ -157,7 +157,7 @@ describe('Business Search Queries', () => {
     })
   })
 
-  it('should return no results for an unknown SBI', async () => {
+  test('should return no results for an unknown SBI', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       businessSearchQuery,
@@ -170,7 +170,7 @@ describe('Business Search Queries', () => {
     expect(response.businessSearch.pageInfo.totalElements).toEqual(0)
   })
 
-  it.each([
+  test.each([
     ['VENDOR_NUMBER', '123456'],
     ['TRADER_NUMBER', '654321']
   ])(
@@ -200,7 +200,7 @@ describe('Business Search Queries', () => {
     }
   )
 
-  it.each([
+  test.each([
     ['VENDOR_NUMBER', '123456999999'],
     ['TRADER_NUMBER', '654321999999']
   ])('should return no results for an unknown %s', async (searchType, searchString) => {
@@ -216,7 +216,7 @@ describe('Business Search Queries', () => {
     expect(response.businessSearch.pageInfo.totalElements).toEqual(0)
   })
 
-  it.each([
+  test.each([
     ['VENDOR_NUMBER', '12345'],
     ['TRADER_NUMBER', '65432']
   ])('should reject a %s shorter than 6 characters', async (searchType, searchString) => {
@@ -229,7 +229,7 @@ describe('Business Search Queries', () => {
 })
 
 describe('Customer Search Queries', () => {
-  it('should return a customer when searching by CRN - internal', async () => {
+  test('should return a customer when searching by CRN - internal', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       customerSearchQuery,
@@ -261,7 +261,7 @@ describe('Customer Search Queries', () => {
     })
   })
 
-  it('should return no results for an unknown CRN', async () => {
+  test('should return no results for an unknown CRN', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       customerSearchQuery,

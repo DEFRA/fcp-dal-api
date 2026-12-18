@@ -17,7 +17,7 @@ const { privateKey: wrongPrivateKey } = generateKeyPairSync('rsa', { modulusLeng
 const getPublicKeyMock = vi.fn()
 vi.doMock('../../../../../app/data-sources/JWKS.js', () => ({
   JWKS: class {
-    getPublicKey(kid, version) {
+    getPublicKey (kid, version) {
       return getPublicKeyMock(kid, version)
     }
   }

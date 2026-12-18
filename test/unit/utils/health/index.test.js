@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 const mockMongoHealthCheck = vi.fn()
 const mockRuralPaymentsHealthCheck = vi.fn()
 const mockJwksHealthCheck = vi.fn()
@@ -49,7 +49,7 @@ describe('runHealthChecks', () => {
     vi.restoreAllMocks()
   })
 
-  it('should run all registered health checks', async () => {
+  test('should run all registered health checks', async () => {
     await runHealthChecks()
 
     expect(mockMongoHealthCheck).toHaveBeenCalledTimes(1)
@@ -61,7 +61,7 @@ describe('runHealthChecks', () => {
     expect(mockMetricsHealthCheck).toHaveBeenCalledTimes(1)
   })
 
-  it('should stop and terminate process if any health check fails', async () => {
+  test('should stop and terminate process if any health check fails', async () => {
     const error = new Error('Health check failed')
     mockMongoHealthCheck.mockRejectedValueOnce(error)
     mockJwksHealthCheck.mockRejectedValueOnce(error)

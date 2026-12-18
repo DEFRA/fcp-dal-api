@@ -28,7 +28,7 @@ export class RuralPayments extends BaseRESTDataSource {
    *   credentials to call upstream with (see auth/upstream-auth.js). Never derived from the
    *   request headers here, so authorisation and upstream calls can't use different identities
    */
-  constructor(config, { request, defraIdContext, upstreamAuth }) {
+  constructor (config, { request, defraIdContext, upstreamAuth }) {
     super(config, {
       name: 'Rural payments',
       code: RURALPAYMENTS_API_REQUEST_001
@@ -58,7 +58,7 @@ export class RuralPayments extends BaseRESTDataSource {
     }
   }
 
-  async addAuthentication(request) {
+  async addAuthentication (request) {
     if (this.upstreamAuth.healthcheck) {
       // Health check calls intentionally carry no user credentials. Sending the request
       // unauthenticated still proves the upstream is reachable, typically via a 403 response.
@@ -92,15 +92,15 @@ export class RuralPayments extends BaseRESTDataSource {
     }
   }
 
-  isExternalRoute() {
+  isExternalRoute () {
     return this.gatewayRoute === 'external'
   }
 
-  getBaseURL() {
+  getBaseURL () {
     return this.isExternalRoute() ? externalGatewayUrl : internalGatewayUrl
   }
 
-  initialiseRequest(request) {
+  initialiseRequest (request) {
     this.request = request
 
     // No gatewayRoute means there is no end user. Upstream calls will not be possible, but this

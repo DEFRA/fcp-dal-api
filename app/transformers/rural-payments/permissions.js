@@ -1,4 +1,4 @@
-export function transformOrganisationAuthorisationToCustomerBusinessPermissionLevel(
+export function transformOrganisationAuthorisationToCustomerBusinessPermissionLevel (
   personId,
   permissions,
   orgCustomers

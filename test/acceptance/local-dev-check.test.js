@@ -1,7 +1,7 @@
 import { GraphQLClient, gql } from 'graphql-request'
 import jwt from 'jsonwebtoken'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   addressMatcher,
   arrayOfMatcher,
@@ -627,7 +627,7 @@ const businessVariables = {
 }
 
 describe('Local mocked dev check', () => {
-  it('should support full business schema - internal', async () => {
+  test('should support full business schema - internal', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(businessQuery, businessVariables, {
       email: 'some-email'
@@ -637,7 +637,7 @@ describe('Local mocked dev check', () => {
     expect(response.business).toMatchObject(business)
   })
 
-  it('should support full business schema - external', async () => {
+  test('should support full business schema - external', async () => {
     const tokenValue = jwt.sign(
       {
         contactId: '9111111100',
@@ -654,7 +654,7 @@ describe('Local mocked dev check', () => {
     expect(response.business).toMatchObject(business)
   })
 
-  it('should return the dal-service response header', async () => {
+  test('should return the dal-service response header', async () => {
     const client = new GraphQLClient(targetURL)
     const { headers } = await client.rawRequest(businessQuery, businessVariables, {
       email: 'some-email'

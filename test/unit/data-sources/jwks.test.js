@@ -2,7 +2,7 @@ import { errors, jwtVerify } from 'jose'
 import jwt from 'jsonwebtoken'
 import nock from 'nock'
 import { generateKeyPairSync } from 'node:crypto'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { config } from '../../../app/config.js'
 import { JWKS } from '../../../app/data-sources/JWKS.js'
 
@@ -75,7 +75,7 @@ describe.each([
     nock.enableNetConnect()
   })
 
-  it('should return the public key specified by Key ID and algorithm', async () => {
+  test('should return the public key specified by Key ID and algorithm', async () => {
     mockDiscovery()
     mockKeys()
 
@@ -95,7 +95,7 @@ describe.each([
     ).toMatchObject(mockTokenPayload)
   })
 
-  it('discovers signing keys using the canonical tenant ID', async () => {
+  test('discovers signing keys using the canonical tenant ID', async () => {
     const originalTenantId = config.get('oidc.tenantId')
     const canonicalTenantId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
@@ -126,7 +126,7 @@ describe.each([
     }
   })
 
-  it.each([
+  test.each([
     'https://unexpected-issuer.example.com',
     issuerTemplate.replace('{tenantid}', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'),
     otherIssuer
@@ -140,7 +140,7 @@ describe.each([
     expect(discovery.isDone()).toBe(true)
   })
 
-  it.each([null, '', 'invalid-tenant', 'common', 'organizations'])(
+  test.each([null, '', 'invalid-tenant', 'common', 'organizations'])(
     'rejects invalid tenant configuration before discovery: %s',
     async (invalidTenantId) => {
       const originalTenantId = config.get('oidc.tenantId')
@@ -157,7 +157,7 @@ describe.each([
     }
   )
 
-  it('rejects a JWKS URI from an unexpected origin', async () => {
+  test('rejects a JWKS URI from an unexpected origin', async () => {
     mockDiscovery({
       jwks_uri: 'https://unexpected-host.example.com/keys'
     })
@@ -167,7 +167,7 @@ describe.each([
     )
   })
 
-  it('does not follow JWKS redirects to an unexpected origin', async () => {
+  test('does not follow JWKS redirects to an unexpected origin', async () => {
     const discovery = mockDiscovery()
 
     const redirectedKeys = nock('https://unexpected-host.example.com')
@@ -185,7 +185,7 @@ describe.each([
     expect(redirectedKeys.isDone()).toBe(false)
   })
 
-  it('retrieves signing keys from the discovered JWKS endpoint', async () => {
+  test('retrieves signing keys from the discovered JWKS endpoint', async () => {
     const path = '/alternative/discovery/keys'
     const discovery = mockDiscovery({
       jwks_uri: `${wellKnownUrl.origin}${path}`
@@ -201,7 +201,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it('reuses the discovered signing key set across instances', async () => {
+  test('reuses the discovered signing key set across instances', async () => {
     const discovery = mockDiscovery()
     const keys = mockKeys()
 
@@ -212,7 +212,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it('shares discovery between concurrent requests', async () => {
+  test('shares discovery between concurrent requests', async () => {
     const discovery = mockDiscovery()
     const keys = mockKeys()
 
@@ -225,7 +225,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it('maintains independent JWKS caches for each access token version', async () => {
+  test('maintains independent JWKS caches for each access token version', async () => {
     const discovery = mockDiscovery()
     const keys = mockKeys()
 
@@ -262,7 +262,7 @@ describe.each([
     expect(otherKeys.isDone()).toBe(true)
   })
 
-  it('retries discovery following a failed discovery request', async () => {
+  test('retries discovery following a failed discovery request', async () => {
     nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(503)
 
     const jwks = new JWKS()
@@ -277,7 +277,7 @@ describe.each([
     await expect(jwks.getPublicKey(publicJwk.kid, version)).resolves.toBeDefined()
   })
 
-  it('preserves the other version cache when discovery fails', async () => {
+  test('preserves the other version cache when discovery fails', async () => {
     const discovery = mockDiscovery()
     const keys = mockKeys()
 
@@ -303,7 +303,7 @@ describe.each([
     expect(failedDiscovery.isDone()).toBe(true)
   })
 
-  it('retries signing key retrieval following a failed JWKS request', async () => {
+  test('retries signing key retrieval following a failed JWKS request', async () => {
     const discovery = mockDiscovery()
     const failedKeys = nock(wellKnownUrl.origin).get(jwksPath).reply(503)
 
@@ -321,7 +321,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it.each([
+  test.each([
     {},
     { keys: null },
     { keys: 'invalid' },
@@ -343,7 +343,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it('rejects a JWKS response containing invalid JSON', async () => {
+  test('rejects a JWKS response containing invalid JSON', async () => {
     const discovery = mockDiscovery()
     const keys = nock(wellKnownUrl.origin).get(jwksPath).reply(200, 'invalid JSON', {
       'Content-Type': 'application/json'
@@ -355,7 +355,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it.each([
+  test.each([
     ['empty key set', []],
     ['different key ID', [{ ...publicJwk, kid: 'different-key-id' }]]
   ])('rejects a valid JWKS without a matching signing key: %s', async (_description, keySet) => {
@@ -370,7 +370,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it.each([
+  test.each([
     {},
     { cloud_instance_name: 'microsoftonline.com' },
     { issuer },
@@ -382,7 +382,7 @@ describe.each([
     await expect(new JWKS().getPublicKey(publicJwk.kid, version)).resolves.toBeDefined()
   })
 
-  it.each([
+  test.each([
     { cloud_instance_name: 'microsoftonline.us' },
     {
       issuer: issuerTemplate.replace('{tenantid}', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
@@ -397,7 +397,7 @@ describe.each([
     )
   })
 
-  it.each([
+  test.each([
     { cloud_instance_name: 'microsoftonline.us' },
     {
       issuer: issuerTemplate.replace('{tenantid}', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
@@ -415,7 +415,7 @@ describe.each([
     expect(keys.isDone()).toBe(true)
   })
 
-  it('rejects multiple matching trusted signing keys', async () => {
+  test('rejects multiple matching trusted signing keys', async () => {
     const discovery = mockDiscovery()
     const keys = mockKeys([publicJwk, publicJwk])
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { db, mongoClient } from '../../../../app/mongo.js'
 
 const mockLogger = {
@@ -25,7 +25,7 @@ describe('Mongo health check', () => {
     vi.restoreAllMocks()
   })
 
-  it('should log success when MongoDB connects and ensure TTL indexes', async () => {
+  test('should log success when MongoDB connects and ensure TTL indexes', async () => {
     await healthCheck()
 
     expect(mongoClient.connect).toHaveBeenCalled()
@@ -38,7 +38,7 @@ describe('Mongo health check', () => {
     )
   })
 
-  it('should log error and throw when MongoDB fails to connect', async () => {
+  test('should log error and throw when MongoDB fails to connect', async () => {
     const mockError = new Error('MongoDB connection failed')
     mongoClient.connect.mockRejectedValueOnce(mockError)
 
@@ -51,7 +51,7 @@ describe('Mongo health check', () => {
     })
   })
 
-  it('should log error and throw when TTL index creation fails', async () => {
+  test('should log error and throw when TTL index creation fails', async () => {
     const mockError = new Error('createIndex failed')
     createIndex.mockRejectedValue(mockError)
 

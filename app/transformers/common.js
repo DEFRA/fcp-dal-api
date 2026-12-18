@@ -61,7 +61,7 @@ export const transformPageInfo = (page) => ({
   totalElements: page?.totalElements
 })
 
-export function transformToISODate(timestamp) {
+export function transformToISODate (timestamp) {
   if (!timestamp || typeof timestamp === 'boolean' || typeof timestamp === 'object') {
     return null
   }

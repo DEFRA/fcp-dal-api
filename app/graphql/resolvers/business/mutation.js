@@ -152,34 +152,34 @@ const validateBankChangeRequest = async (input, dataSources, { organisationId, f
  */
 const bankDetailsResolver =
   (auditAction, handleRequest) =>
-  async (_, { input }, { dataSources, auditTrail, defraIdContext }, info) => {
-    auditTrail?.recordAccount(info, 'sbi', input.sbi)
-    let organisationId
-    let frn
-    try {
+    async (_, { input }, { dataSources, auditTrail, defraIdContext }, info) => {
+      auditTrail?.recordAccount(info, 'sbi', input.sbi)
+      let organisationId
+      let frn
+      try {
       // Sequential on purpose: on a cold cache, the FRN lookup resolves the org id again, so
       // running it after the org id has been cached avoids a duplicate upstream search
-      organisationId = await retrieveOrgIdBySbi(input.sbi, { dataSources, defraIdContext })
-      frn = await retrieveFrnBySbi(input.sbi, { dataSources, defraIdContext })
-    } finally {
-      if (organisationId) {
-        auditTrail?.recordAccount(info, 'organisationId', `${organisationId}`)
+        organisationId = await retrieveOrgIdBySbi(input.sbi, { dataSources, defraIdContext })
+        frn = await retrieveFrnBySbi(input.sbi, { dataSources, defraIdContext })
+      } finally {
+        if (organisationId) {
+          auditTrail?.recordAccount(info, 'organisationId', `${organisationId}`)
+        }
+        if (frn) {
+          auditTrail?.recordAccount(info, 'frn', frn)
+        }
+        auditTrail?.recordEntity(info, {
+          entity: 'bank-account',
+          action: auditAction,
+          entityid: frn
+        })
       }
-      if (frn) {
-        auditTrail?.recordAccount(info, 'frn', frn)
-      }
-      auditTrail?.recordEntity(info, {
-        entity: 'bank-account',
-        action: auditAction,
-        entityid: frn
+      const result = await validateBankChangeRequest(input, dataSources, {
+        organisationId: `${organisationId}`,
+        frn
       })
+      return result.failure ?? handleRequest(result, dataSources)
     }
-    const result = await validateBankChangeRequest(input, dataSources, {
-      organisationId: `${organisationId}`,
-      frn
-    })
-    return result.failure ?? handleRequest(result, dataSources)
-  }
 
 export const Mutation = {
   createBusiness: async (_, { input }, { dataSources, auditTrail }, info) => {
@@ -317,9 +317,10 @@ export const Mutation = {
 }
 
 export const UpdateBusinessResponse = {
-  business({ business: { sbi } }, _, context) {
+  business ({ business: { sbi } }, _, context) {
     return Query.business({}, { sbi }, context)
   }
 }
 
+/** @alias */
 export const UpdateBusinessAllFieldsResponse = UpdateBusinessResponse

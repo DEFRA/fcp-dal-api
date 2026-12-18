@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, vi, test } from 'vitest'
 
 // DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING is read when config is first imported, so set it before any
 // app module is loaded
@@ -16,7 +16,7 @@ describe('App initialization with a dummy CRN to SBI mapping', () => {
     vi.restoreAllMocks()
   })
 
-  it('registers the mapped Defra ID hapi plugin', async () => {
+  test('registers the mapped Defra ID hapi plugin', async () => {
     vi.spyOn(apolloServer, 'start').mockResolvedValue()
     vi.spyOn(server, 'register').mockResolvedValue()
     vi.spyOn(server, 'start').mockResolvedValue()

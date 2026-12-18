@@ -22,7 +22,7 @@ import { maskAllButLastFour } from '../logger/utils.js'
 
 // Root fields a mapped request may select. Anything not listed, including fields added to the
 // schema later, is refused
-export const MAPPED_ALLOWED_ROOT_FIELDS = new Set(['business', '__typename'])
+const MAPPED_ALLOWED_ROOT_FIELDS = new Set(['business', '__typename'])
 
 export const MAPPED_QUERIES_ONLY_MESSAGE = 'Only queries are available for a mapped Defra ID token'
 export const MAPPED_SBI_MESSAGE = 'Defra ID token is not valid for the provided SBI'
@@ -32,7 +32,7 @@ export const MAPPED_SBI_MESSAGE = 'Defra ID token is not valid for the provided 
  * as a DAL service-account request and records the mapping on `request.app.mappedDefraId`.
  * Any other request is left untouched.
  */
-export function mapDefraIdRequest(request) {
+export function mapDefraIdRequest (request) {
   const { headers } = request
   const token = headers['x-forwarded-authorization']
   if (!token || headers.email || headers['service-account']) {
@@ -74,7 +74,7 @@ export function mapDefraIdRequest(request) {
 
 export const mappedDefraIdHapiPlugin = {
   name: 'mapped-defra-id',
-  register(server) {
+  register (server) {
     server.ext('onRequest', (request, h) => {
       mapDefraIdRequest(request)
       return h.continue
@@ -88,7 +88,7 @@ export const mappedDefraIdHapiPlugin = {
  * @throws {Forbidden} for a mutation (or subscription) or a root field that is not allowed
  * @throws {BadRequest} for a `business` whose SBI is not mapped to the dummy CRN
  */
-export function assertMappedOperationAllowed({ schema, document, operation, variables, sbis }) {
+export function assertMappedOperationAllowed ({ schema, document, operation, variables, sbis }) {
   // `operation` is the operation being run (the document may hold several; Apollo has already
   // picked one by operationName). Its type is query, mutation or subscription
   if (operation.operation !== OperationTypeNode.QUERY) {
@@ -129,13 +129,13 @@ export function assertMappedOperationAllowed({ schema, document, operation, vari
   }
 }
 
-export function mappedDefraIdApolloPlugin() {
+export function mappedDefraIdApolloPlugin () {
   return {
-    async requestDidStart() {
+    async requestDidStart () {
       return {
         // Apollo calls this once the query has been parsed and validated and the operation to run
         // is known, but before any resolver runs. Throwing here fails the whole request
-        async didResolveOperation({ schema, document, operation, request, contextValue }) {
+        async didResolveOperation ({ schema, document, operation, request, contextValue }) {
           // contextValue.request is the hapi request (see app/graphql/context.js)
           const mappedDefraId = contextValue?.request?.app?.mappedDefraId
           if (!mappedDefraId) {

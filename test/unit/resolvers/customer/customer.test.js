@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Permissions } from '../../../../app/data-sources/static/permissions.js'
 import { Customer, CustomerBusiness } from '../../../../app/graphql/resolvers/customer/customer.js'
 import { Query } from '../../../../app/graphql/resolvers/customer/query.js'
@@ -67,7 +67,7 @@ const dataSources = {
     getPersonByPersonId: vi.fn(),
     getPersonBusinessesByPersonId: vi.fn(),
     getNotificationsByOrganisationIdAndPersonId: vi.fn(),
-    getAuthenticateAnswersByCRN() {
+    getAuthenticateAnswersByCRN () {
       return {
         memorableDate: 'some date',
         memorableEvent: 'some event',
@@ -77,7 +77,7 @@ const dataSources = {
   },
 
   ruralPaymentsBusiness: {
-    getOrganisationCustomersByOrganisationId() {
+    getOrganisationCustomersByOrganisationId () {
       return [
         {
           id: 5263421,
@@ -344,7 +344,7 @@ describe('Customer', () => {
   describe('audit trail', () => {
     const info = { path: { key: 'customer', typename: 'Query', prev: undefined } }
 
-    it('info records a person entity keyed by the resolved customer reference number', async () => {
+    test('info records a person entity keyed by the resolved customer reference number', async () => {
       dataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(personFixture)
       const auditTrail = { recordEntity: vi.fn() }
 
@@ -362,7 +362,7 @@ describe('Customer', () => {
       })
     })
 
-    it('info still records an attempted person entity when the person lookup itself fails', async () => {
+    test('info still records an attempted person entity when the person lookup itself fails', async () => {
       dataSources.ruralPaymentsCustomer.getPersonByPersonId.mockRejectedValue(
         new Error('upstream failure')
       )
@@ -379,7 +379,7 @@ describe('Customer', () => {
       })
     })
 
-    it('businesses records a business-list entity keyed by crn', async () => {
+    test('businesses records a business-list entity keyed by crn', async () => {
       dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId.mockResolvedValue(
         personBusinessesFixture
       )
@@ -399,7 +399,7 @@ describe('Customer', () => {
       })
     })
 
-    it('business records sbi/organisationId accounts and a business-list entity keyed by crn', async () => {
+    test('business records sbi/organisationId accounts and a business-list entity keyed by crn', async () => {
       dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId.mockResolvedValue(
         personBusinessesFixture
       )
@@ -421,7 +421,7 @@ describe('Customer', () => {
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'organisationId', '5625145')
     })
 
-    it('business returns null without throwing when the customer is not linked to the sbi', async () => {
+    test('business returns null without throwing when the customer is not linked to the sbi', async () => {
       dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId.mockResolvedValue(
         personBusinessesFixture
       )
@@ -443,7 +443,7 @@ describe('Customer', () => {
       )
     })
 
-    it('authenticationQuestions records an authenticate-question entity keyed by crn', async () => {
+    test('authenticationQuestions records an authenticate-question entity keyed by crn', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await Customer.authenticationQuestions(
@@ -460,7 +460,7 @@ describe('Customer', () => {
       })
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       dataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(personFixture)
 
       await expect(

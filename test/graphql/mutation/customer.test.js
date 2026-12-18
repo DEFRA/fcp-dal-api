@@ -23,7 +23,7 @@ afterEach(() => {
   nock.enableNetConnect()
 })
 
-function setupNock(update = {}) {
+function setupNock (update = {}) {
   const kits = nock(config.get('kits.internal.gatewayUrl'))
 
   // Pre update
