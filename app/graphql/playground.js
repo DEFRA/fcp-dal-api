@@ -11,17 +11,11 @@ import { createSchemaForConsumer } from './schema.js'
 
 /**
  * Authorised entity names (`authName`, as used by `@auth(consumers: [...])`) the playground can
- * preview, one dedicated route/schema per consumer, so a developer can see exactly which fields a
- * given consumer's @auth access would show them.
+ * show a filtered schema for. Where auth is disabled, a simulated consumer must be one of these.
  */
 export const playgroundConsumers = Object.values(config.get('auth.entities')).map(
   ({ authName }) => authName
 )
-
-/**
- * End-user types (`@auth(userType: [...])`) the playground can preview alongside a consumer.
- */
-export const playgroundUserTypes = ['INTERNAL', 'EXTERNAL']
 
 const apolloServerCache = new Map()
 
@@ -55,7 +49,7 @@ export async function getPlaygroundApolloServer(authName, userType) {
 }
 
 /**
- * Builds request context for a playground route. The caller's real token is still verified and
+ * Builds request context for the playground route. The caller's real token is still verified and
  * used for query execution; only where auth is disabled (local dev) is the given consumer
  * simulated, so query execution behaves consistently with what the filtered schema shows.
  */
