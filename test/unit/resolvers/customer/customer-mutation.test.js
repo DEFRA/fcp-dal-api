@@ -3,6 +3,7 @@ import { config } from '../../../../app/config.js'
 import { HttpError, Unauthorized } from '../../../../app/errors/graphql.js'
 import { Mutation } from '../../../../app/graphql/resolvers/customer/mutation.js'
 import { fakeDefraIdContext } from '../../../test-helpers/defra-id.js'
+import { withServices } from '../../../test-helpers/services.js'
 
 describe('Customer Mutations', () => {
   let mockDataSources
@@ -90,7 +91,7 @@ describe('Customer Mutations', () => {
       const result = await Mutation.createCustomer(
         null,
         { input },
-        { dataSources: mockDataSources }
+        withServices({ dataSources: mockDataSources })
       )
 
       expect(mockDataSources.ruralPaymentsCustomer.createPerson).toHaveBeenCalledWith(
@@ -103,7 +104,7 @@ describe('Customer Mutations', () => {
       mockDataSources.ruralPaymentsCustomer.createPerson.mockResolvedValue('crn')
       mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue('newPersonId')
 
-      await Mutation.createCustomer(null, { input }, { dataSources: mockDataSources })
+      await Mutation.createCustomer(null, { input }, withServices({ dataSources: mockDataSources }))
 
       expect(mockDataSources.mongoCustomer.findPersonIdByCRN).not.toHaveBeenCalled()
       expect(mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN).toHaveBeenCalledWith('crn')
@@ -121,7 +122,7 @@ describe('Customer Mutations', () => {
       const result = await Mutation.createCustomer(
         null,
         { input },
-        { dataSources: mockDataSources }
+        withServices({ dataSources: mockDataSources })
       )
 
       expect(result).toEqual({ success: true, customer: { personId: 'newPersonId', crn: 'crn' } })
@@ -136,7 +137,7 @@ describe('Customer Mutations', () => {
       await Mutation.createCustomer(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -157,7 +158,12 @@ describe('Customer Mutations', () => {
       mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockRejectedValue(error)
 
       await expect(
-        Mutation.createCustomer(null, { input }, { dataSources: mockDataSources, auditTrail }, info)
+        Mutation.createCustomer(
+          null,
+          { input },
+          withServices({ dataSources: mockDataSources, auditTrail }),
+          info
+        )
       ).rejects.toBe(error)
 
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', 'newPersonCrn')
@@ -176,7 +182,12 @@ describe('Customer Mutations', () => {
       mockDataSources.ruralPaymentsCustomer.createPerson.mockRejectedValue(error)
 
       await expect(
-        Mutation.createCustomer(null, { input }, { dataSources: mockDataSources, auditTrail }, info)
+        Mutation.createCustomer(
+          null,
+          { input },
+          withServices({ dataSources: mockDataSources, auditTrail }),
+          info
+        )
       ).rejects.toBe(error)
 
       expect(mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN).not.toHaveBeenCalled()
@@ -203,7 +214,7 @@ describe('Customer Mutations', () => {
       mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue('currentId')
       mockDataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(mockPerson)
 
-      await Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+      await Mutation[mutationName](null, { input }, withServices({ dataSources: mockDataSources }))
 
       expect(mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN).toHaveBeenCalledWith('crn')
     })
@@ -214,7 +225,7 @@ describe('Customer Mutations', () => {
       mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue('currentId')
       mockDataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(mockPerson)
 
-      await Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+      await Mutation[mutationName](null, { input }, withServices({ dataSources: mockDataSources }))
 
       expect(mockDataSources.ruralPaymentsCustomer.updatePersonDetails).toHaveBeenCalledWith(
         'currentId',
@@ -259,7 +270,11 @@ describe('Customer Mutations', () => {
       mockDataSources.ruralPaymentsCustomer.getPersonIdByCRN.mockResolvedValue('currentId')
       mockDataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(mockPerson)
 
-      const result = await Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+      const result = await Mutation[mutationName](
+        null,
+        { input },
+        withServices({ dataSources: mockDataSources })
+      )
 
       expect(result).toEqual({
         success: true,
@@ -288,7 +303,7 @@ describe('Customer Mutations', () => {
         const result = await Mutation[mutationName](
           null,
           { input },
-          { dataSources: mockDataSources }
+          withServices({ dataSources: mockDataSources })
         )
 
         expect(mockDataSources.ruralPaymentsCustomer.validateEmail).not.toHaveBeenCalled()
@@ -306,7 +321,11 @@ describe('Customer Mutations', () => {
           emailDuplicated: false
         })
 
-        await Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+        await Mutation[mutationName](
+          null,
+          { input },
+          withServices({ dataSources: mockDataSources })
+        )
 
         expect(mockDataSources.ruralPaymentsCustomer.validateEmail).toHaveBeenCalledWith(
           'new@example.com'
@@ -321,7 +340,7 @@ describe('Customer Mutations', () => {
         })
 
         await expect(
-          Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+          Mutation[mutationName](null, { input }, withServices({ dataSources: mockDataSources }))
         ).rejects.toMatchObject({
           message: 'Email address is already in use by another customer',
           extensions: { code: 'EMAIL_ALREADY_REGISTERED', http: { status: 400 } }
@@ -340,7 +359,7 @@ describe('Customer Mutations', () => {
         const result = await Mutation[mutationName](
           null,
           { input },
-          { dataSources: mockDataSources }
+          withServices({ dataSources: mockDataSources })
         )
 
         expect(mockDataSources.ruralPaymentsCustomer.updatePersonDetails).toHaveBeenCalled()
@@ -353,7 +372,11 @@ describe('Customer Mutations', () => {
       test('should not call validateEmail when the input has no email', async () => {
         const input = { crn: 'crn', first: 'newFirstName' }
 
-        await Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+        await Mutation[mutationName](
+          null,
+          { input },
+          withServices({ dataSources: mockDataSources })
+        )
 
         expect(mockDataSources.ruralPaymentsCustomer.validateEmail).not.toHaveBeenCalled()
       })
@@ -364,7 +387,7 @@ describe('Customer Mutations', () => {
         const result = await Mutation[mutationName](
           null,
           { input },
-          { dataSources: mockDataSources }
+          withServices({ dataSources: mockDataSources })
         )
 
         expect(mockDataSources.ruralPaymentsCustomer.validateEmail).not.toHaveBeenCalled()
@@ -378,7 +401,11 @@ describe('Customer Mutations', () => {
       test('should not call validateEmail when the email is unchanged except for casing', async () => {
         const input = { crn: 'crn', email: { address: mockPerson.email.toUpperCase() } }
 
-        await Mutation[mutationName](null, { input }, { dataSources: mockDataSources })
+        await Mutation[mutationName](
+          null,
+          { input },
+          withServices({ dataSources: mockDataSources })
+        )
 
         expect(mockDataSources.ruralPaymentsCustomer.validateEmail).not.toHaveBeenCalled()
       })
@@ -400,7 +427,7 @@ describe('Customer Mutations', () => {
       await Mutation[mutationName](
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -416,7 +443,12 @@ describe('Customer Mutations', () => {
     test('does not throw when no audit trail is supplied', async () => {
       const input = { crn: 'crn' }
 
-      await Mutation[mutationName](null, { input }, { dataSources: mockDataSources }, info)
+      await Mutation[mutationName](
+        null,
+        { input },
+        withServices({ dataSources: mockDataSources }),
+        info
+      )
     })
   })
 
@@ -430,7 +462,7 @@ describe('Customer Mutations', () => {
       const result = await Mutation.updateLockCustomer(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         { path: { key: 'updateLockCustomer' } }
       )
 
@@ -451,7 +483,7 @@ describe('Customer Mutations', () => {
         Mutation.updateLockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateLockCustomer' } }
         )
       ).rejects.toThrow('At least one of reason or note must be provided')
@@ -465,7 +497,7 @@ describe('Customer Mutations', () => {
         Mutation.updateLockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateLockCustomer' } }
         )
       ).rejects.toThrow('At least one of reason or note must be provided')
@@ -484,7 +516,7 @@ describe('Customer Mutations', () => {
         Mutation.updateLockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateLockCustomer' } }
         )
       ).rejects.toThrow('Not Found')
@@ -500,7 +532,7 @@ describe('Customer Mutations', () => {
       await Mutation.updateLockCustomer(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -527,7 +559,7 @@ describe('Customer Mutations', () => {
         Mutation.updateLockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateLockCustomer' } }
         )
       ).rejects.toThrow('Not Found')
@@ -556,7 +588,7 @@ describe('Customer Mutations', () => {
       await Mutation.sendConfirmEmailAddressEmail(
         null,
         {},
-        { dataSources: mockDataSources, defraIdContext }
+        withServices({ dataSources: mockDataSources, defraIdContext })
       )
 
       expect(mockDataSources.ruralPaymentsCustomer.confirmEmail).toHaveBeenCalledWith(
@@ -573,7 +605,7 @@ describe('Customer Mutations', () => {
       await Mutation.sendConfirmEmailAddressEmail(
         null,
         {},
-        { dataSources: mockDataSources, defraIdContext }
+        withServices({ dataSources: mockDataSources, defraIdContext })
       )
 
       expect(mockDataSources.ruralPaymentsCustomer.saveEmailValidation).toHaveBeenCalledWith({
@@ -594,7 +626,7 @@ describe('Customer Mutations', () => {
       const result = await Mutation.sendConfirmEmailAddressEmail(
         null,
         {},
-        { dataSources: mockDataSources, defraIdContext }
+        withServices({ dataSources: mockDataSources, defraIdContext })
       )
 
       expect(result).toEqual({
@@ -612,7 +644,7 @@ describe('Customer Mutations', () => {
         Mutation.sendConfirmEmailAddressEmail(
           null,
           {},
-          { dataSources: mockDataSources, defraIdContext }
+          withServices({ dataSources: mockDataSources, defraIdContext })
         )
       ).rejects.toMatchObject({
         message: 'Customer has no email address',
@@ -636,7 +668,7 @@ describe('Customer Mutations', () => {
           Mutation.sendConfirmEmailAddressEmail(
             null,
             {},
-            { dataSources: mockDataSources, defraIdContext }
+            withServices({ dataSources: mockDataSources, defraIdContext })
           )
         ).rejects.toMatchObject({
           message: 'Customer email address is already verified',
@@ -656,7 +688,7 @@ describe('Customer Mutations', () => {
         Mutation.sendConfirmEmailAddressEmail(
           null,
           { input: { email: 'new@example.com' } },
-          { dataSources: mockDataSources, defraIdContext }
+          withServices({ dataSources: mockDataSources, defraIdContext })
         )
       ).rejects.toMatchObject({
         message: 'Email address is already in use by another customer',
@@ -675,7 +707,7 @@ describe('Customer Mutations', () => {
         Mutation.sendConfirmEmailAddressEmail(
           null,
           {},
-          { dataSources: mockDataSources, defraIdContext }
+          withServices({ dataSources: mockDataSources, defraIdContext })
         )
       ).rejects.toBe(error)
     })
@@ -685,7 +717,7 @@ describe('Customer Mutations', () => {
         await Mutation.sendConfirmEmailAddressEmail(
           null,
           { input: { email: 'new@example.com' } },
-          { dataSources: mockDataSources, defraIdContext }
+          withServices({ dataSources: mockDataSources, defraIdContext })
         )
 
         expect(mockDataSources.ruralPaymentsCustomer.confirmEmail).toHaveBeenCalledWith(
@@ -714,7 +746,7 @@ describe('Customer Mutations', () => {
           Mutation.sendConfirmEmailAddressEmail(
             null,
             { input: { email: 'new@example.com' } },
-            { dataSources: mockDataSources, defraIdContext }
+            withServices({ dataSources: mockDataSources, defraIdContext })
           )
         ).rejects.toMatchObject({
           message: 'Customer has no email address',
@@ -733,7 +765,7 @@ describe('Customer Mutations', () => {
         const result = await Mutation.sendConfirmEmailAddressEmail(
           null,
           { input: { email: 'new@example.com' } },
-          { dataSources: mockDataSources, defraIdContext }
+          withServices({ dataSources: mockDataSources, defraIdContext })
         )
 
         expect(result).toEqual({ success: true })
@@ -749,7 +781,7 @@ describe('Customer Mutations', () => {
           Mutation.sendConfirmEmailAddressEmail(
             null,
             { input: { email: 'CURRENTEMAIL' } },
-            { dataSources: mockDataSources, defraIdContext }
+            withServices({ dataSources: mockDataSources, defraIdContext })
           )
         ).rejects.toMatchObject({ extensions: { code: 'EMAIL_ALREADY_VERIFIED' } })
 
@@ -766,7 +798,7 @@ describe('Customer Mutations', () => {
       await Mutation.sendConfirmEmailAddressEmail(
         null,
         {},
-        { dataSources: mockDataSources, auditTrail, defraIdContext },
+        withServices({ dataSources: mockDataSources, auditTrail, defraIdContext }),
         info
       )
 
@@ -786,7 +818,11 @@ describe('Customer Mutations', () => {
 
     test('throws Unauthorized and does not look up the customer when there is no Defra ID context', async () => {
       await expect(
-        Mutation.sendConfirmEmailAddressEmail(null, {}, { dataSources: mockDataSources })
+        Mutation.sendConfirmEmailAddressEmail(
+          null,
+          {},
+          withServices({ dataSources: mockDataSources })
+        )
       ).rejects.toBeInstanceOf(Unauthorized)
 
       expect(mockDataSources.ruralPaymentsCustomer.getExternalPerson).not.toHaveBeenCalled()
@@ -796,7 +832,7 @@ describe('Customer Mutations', () => {
       await Mutation.sendConfirmEmailAddressEmail(
         null,
         {},
-        { dataSources: mockDataSources, defraIdContext }
+        withServices({ dataSources: mockDataSources, defraIdContext })
       )
     })
   })
@@ -811,7 +847,7 @@ describe('Customer Mutations', () => {
       const result = await Mutation.updateUnlockCustomer(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         { path: { key: 'updateUnlockCustomer' } }
       )
 
@@ -832,7 +868,7 @@ describe('Customer Mutations', () => {
         Mutation.updateUnlockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateUnlockCustomer' } }
         )
       ).rejects.toThrow('At least one of reason or note must be provided')
@@ -846,7 +882,7 @@ describe('Customer Mutations', () => {
         Mutation.updateUnlockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateUnlockCustomer' } }
         )
       ).rejects.toThrow('At least one of reason or note must be provided')
@@ -865,7 +901,7 @@ describe('Customer Mutations', () => {
         Mutation.updateUnlockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateUnlockCustomer' } }
         )
       ).rejects.toThrow('Not Found')
@@ -881,7 +917,7 @@ describe('Customer Mutations', () => {
       await Mutation.updateUnlockCustomer(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -908,7 +944,7 @@ describe('Customer Mutations', () => {
         Mutation.updateUnlockCustomer(
           null,
           { input },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           { path: { key: 'updateUnlockCustomer' } }
         )
       ).rejects.toThrow('Not Found')
@@ -935,7 +971,7 @@ describe('Customer Mutations', () => {
       Mutation.updateDeactivateCustomer(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -1085,7 +1121,7 @@ describe('Customer Mutations', () => {
       return Mutation.updateCustomerAuthenticationQuestions(
         null,
         { input },
-        { dataSources: mockDataSources, auditTrail, defraIdContext },
+        withServices({ dataSources: mockDataSources, auditTrail, defraIdContext }),
         info
       )
     }
@@ -1197,7 +1233,7 @@ describe('Customer Mutations', () => {
       Mutation[mutationName](
         null,
         { input: { crn, reason: 'my reason', note: 'my note' } },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
