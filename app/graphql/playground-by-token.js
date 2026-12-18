@@ -53,10 +53,9 @@ function toHeaderMap(headers) {
 }
 
 /**
- * A single playground route whose schema is filtered per request by the caller's token and
- * end-user header, to compare with the per-consumer `/graphql-playground/{consumer}` routes.
- * Query execution is unchanged: the token is verified again when the context is built and @auth
- * is enforced as normal.
+ * The playground route: its schema is filtered per request by the caller's token and end-user
+ * header, so it shows what that caller can use. Query execution is unchanged: the token is
+ * verified again when the context is built and @auth is enforced as normal.
  */
 async function handler(request, h) {
   const authName = await resolvePlaygroundConsumer(request)
