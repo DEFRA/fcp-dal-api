@@ -1,5 +1,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { execFile } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -74,6 +75,9 @@ const runCurlGatewayCheck = async (type) => {
   // response body is discarded; stdout only contains the HTTP status and stderr contains the
   // verbose trace.
   let tmpDir
+  // If another health check fails, the process exits without running the finally block below, so
+  // this makes sure that the private key is still removed
+  const removeOnExit = () => rmSync(tmpDir, { recursive: true, force: true })
   try {
     const args = [
       '-vL',
@@ -89,6 +93,7 @@ const runCurlGatewayCheck = async (type) => {
     if (!config.get('kits.disableMTLS')) {
       const mtls = type === 'external' ? config.externalMTLS : config.internalMTLS
       tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), `kits-${type}-healthcheck-`))
+      process.once('exit', removeOnExit)
       const certPath = path.join(tmpDir, 'cert.crt')
       const keyPath = path.join(tmpDir, 'key.key')
       await fs.writeFile(certPath, mtls.cert, { mode: 0o600 })
@@ -115,7 +120,16 @@ const runCurlGatewayCheck = async (type) => {
     )
   } finally {
     if (tmpDir) {
-      await fs.rm(tmpDir, { recursive: true, force: true })
+      try {
+        await fs.rm(tmpDir, { recursive: true, force: true })
+        process.off('exit', removeOnExit)
+      } catch (err) {
+        // Left registered, so that removal is tried again on exit
+        logger.error(`#DAL - failed to remove temporary ${type} gateway certificates`, {
+          error: err,
+          code: RURALPAYMENTS_API_ERROR_001
+        })
+      }
     }
   }
 }

@@ -13,6 +13,7 @@ const mockLogger = {
 const RuralPaymentsReferenceDataMock = vi.fn()
 const getReferenceDataMock = vi.fn()
 const execFileMock = vi.fn()
+const rmSyncMock = vi.fn()
 const fsMock = {
   mkdtemp: vi.fn(),
   writeFile: vi.fn(),
@@ -27,6 +28,10 @@ vi.doMock('../../../../app/data-sources/rural-payments/RuralPaymentsReferenceDat
 
 vi.doMock('node:child_process', () => ({ execFile: execFileMock }))
 vi.doMock('node:fs/promises', () => ({ default: fsMock }))
+vi.doMock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal()),
+  rmSync: rmSyncMock
+}))
 
 const { healthCheck } = await import('../../../../app/utils/health/rural-payments.js')
 
@@ -211,6 +216,38 @@ describe('Rural payments health check', () => {
       expect(fsMock.rm).not.toHaveBeenCalled()
       expect(curlArgsFor('internal')).not.toContain('--cert')
       expect(curlArgsFor('external')).not.toContain('--cert')
+    })
+
+    it('should log but not throw when the certs cannot be removed, and retry on exit', async () => {
+      const onceSpy = vi.spyOn(process, 'once')
+      const rmError = new Error('rm failed')
+      fsMock.rm.mockRejectedValueOnce(rmError)
+
+      await expect(healthCheck()).resolves.toBeUndefined()
+
+      expect(mockLogger.logger.error).toHaveBeenCalledTimes(1)
+      expect(mockLogger.logger.error).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /failed to remove temporary (internal|external) gateway certificates/
+        ),
+        { error: rmError, code: expect.any(String) }
+      )
+
+      // Only the failed removal is left to be retried
+      const exitHandlers = onceSpy.mock.calls
+        .filter(([event]) => event === 'exit')
+        .map(([, handler]) => handler)
+      expect(exitHandlers).toHaveLength(2)
+      const remaining = exitHandlers.filter((handler) =>
+        process.listeners('exit').includes(handler)
+      )
+      expect(remaining).toHaveLength(1)
+      remaining[0]()
+      expect(rmSyncMock).toHaveBeenCalledWith(fsMock.rm.mock.calls[0][0], {
+        recursive: true,
+        force: true
+      })
+      process.off('exit', remaining[0])
     })
 
     it('should log an error, including stdout and stderr, but not throw when curl fails', async () => {
