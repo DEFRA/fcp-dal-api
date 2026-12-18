@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { gql, GraphQLClient } from 'graphql-request'
 
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
@@ -9,7 +9,7 @@ const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 describe('wipExample Query', () => {
   const client = new GraphQLClient(targetURL)
 
-  it('should be queryable without auth and return null, as it has no resolver', async () => {
+  test('should be queryable without auth and return null, as it has no resolver', async () => {
     const response = await client.request(gql`
       query WipExample {
         wipExample
@@ -19,7 +19,7 @@ describe('wipExample Query', () => {
     expect(response).toEqual({ wipExample: null })
   })
 
-  it('should be marked as deprecated with the WIP reason', async () => {
+  test('should be marked as deprecated with the WIP reason', async () => {
     // NOTE: use __schema rather than __type(name: "Query"); graphql-inspector coverage
     // (test:acceptance:coverage) skips __schema but crashes on __type
     const response = await client.request(gql`

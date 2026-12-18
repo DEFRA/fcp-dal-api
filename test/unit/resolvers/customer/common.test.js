@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { CRN_MISMATCH_MESSAGE } from '../../../../app/auth/defra-id.js'
 import { Forbidden } from '../../../../app/errors/graphql.js'
 import { retrievePersonIdByCRN } from '../../../../app/graphql/resolvers/customer/common.js'
@@ -20,7 +20,7 @@ describe('retrievePersonIdByCRN', () => {
     }
   })
 
-  it('returns personId from Mongo when found', async () => {
+  test('returns personId from Mongo when found', async () => {
     dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('mongoPersonId')
 
     const crn = '9234567890'
@@ -30,7 +30,7 @@ describe('retrievePersonIdByCRN', () => {
     expect(result).toBe('mongoPersonId')
   })
 
-  it('falls back to return personId from upstream request when not found in Mongo', async () => {
+  test('falls back to return personId from upstream request when not found in Mongo', async () => {
     const crn = '9234567890'
     const personId = 'rpPersonId'
     dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(undefined)
@@ -45,7 +45,7 @@ describe('retrievePersonIdByCRN', () => {
     expect(result).toBe('rpPersonId')
   })
 
-  it('handles MongoDB fetch error by logging and falling back to upstream request', async () => {
+  test('handles MongoDB fetch error by logging and falling back to upstream request', async () => {
     const crn = '9234567890'
     const personId = 'rpPersonId'
     const mongoError = new Error('MongoDB error')
@@ -66,7 +66,7 @@ describe('retrievePersonIdByCRN', () => {
     expect(result).toBe(personId)
   })
 
-  it('logs and returns personId if there is a problem inserting into Mongo', async () => {
+  test('logs and returns personId if there is a problem inserting into Mongo', async () => {
     const crn = '9234567890'
     const personId = 'rpPersonId'
     const mongoError = new Error('MongoDB error')
@@ -90,7 +90,7 @@ describe('retrievePersonIdByCRN', () => {
       dataSources.ruralPaymentsCustomer.defraIdContext = fakeDefraIdContext(externalUserCrn)
     })
 
-    it('rejects another CRN before reading the Mongo cache', async () => {
+    test('rejects another CRN before reading the Mongo cache', async () => {
       // A cached personId would otherwise be returned without reaching the data source's own check
       dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('otherPersonId')
 
@@ -102,7 +102,7 @@ describe('retrievePersonIdByCRN', () => {
       expect(dataSources.ruralPaymentsCustomer.getPersonIdByCRN).not.toHaveBeenCalled()
     })
 
-    it('returns the cached personId for the external user CRN', async () => {
+    test('returns the cached personId for the external user CRN', async () => {
       dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue('mongoPersonId')
 
       await expect(retrievePersonIdByCRN(externalUserCrn, dataSources)).resolves.toBe(
@@ -110,7 +110,7 @@ describe('retrievePersonIdByCRN', () => {
       )
     })
 
-    it('falls back to return personId from upstream request when not found in Mongo', async () => {
+    test('falls back to return personId from upstream request when not found in Mongo', async () => {
       const personId = 'rpPersonId'
       dataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(undefined)
       dataSources.mongoCustomer.upsertPersonIdByCRN.mockResolvedValue(undefined)

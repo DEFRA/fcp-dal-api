@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { BadRequest } from '../../../app/errors/graphql.js'
 import {
   formatDateAsUtcDateTime,
@@ -10,14 +10,14 @@ import {
 } from '../../../app/utils/date.js'
 
 describe('validateDateInput function', () => {
-  it('should return a Date object for a valid ISO 8601 date string', () => {
+  test('should return a Date object for a valid ISO 8601 date string', () => {
     const dateString = '2020-01-01'
     const result = validateDateInput(dateString)
     expect(result).toBeInstanceOf(Date)
     expect(result.toISOString()).toBe('2020-01-01T00:00:00.000Z')
   })
 
-  it('should throw a BadRequest error for an invalid date string', () => {
+  test('should throw a BadRequest error for an invalid date string', () => {
     const invalidDateString = 'invalid-date'
     expect(() => validateDateInput(invalidDateString)).toThrow(BadRequest)
     expect(() => validateDateInput(invalidDateString)).toThrow(
@@ -28,14 +28,14 @@ describe('validateDateInput function', () => {
 })
 
 describe('validatePastDateInput function', () => {
-  it('should return a Date object for a valid ISO 8601 date string in the past', () => {
+  test('should return a Date object for a valid ISO 8601 date string in the past', () => {
     const dateString = '2020-01-01'
     const result = validatePastDateInput(dateString)
     expect(result).toBeInstanceOf(Date)
     expect(result.toISOString()).toBe('2020-01-01T00:00:00.000Z')
   })
 
-  it('should throw a BadRequest error for a valid FUTURE date string', () => {
+  test('should throw a BadRequest error for a valid FUTURE date string', () => {
     const invalidDateString = new Date('9999-12-31T23:59:59.999Z').toISOString()
     expect(() => validatePastDateInput(invalidDateString)).toThrow(BadRequest)
     expect(() => validatePastDateInput(invalidDateString)).toThrow(
@@ -45,7 +45,7 @@ describe('validatePastDateInput function', () => {
 })
 
 describe('validateUpstreamTimestamp function', () => {
-  it('should return a Date object for date-like data', () => {
+  test('should return a Date object for date-like data', () => {
     expect(validateUpstreamTimestamp(12345678)).toEqual(new Date(12345678))
     expect(validateUpstreamTimestamp('2020-01-01')).toEqual(new Date('2020-01-01'))
     const spaceNoTZ = '2020-01-01 12:12:12' // space, not T as date/time separator, no TZ
@@ -58,7 +58,7 @@ describe('validateUpstreamTimestamp function', () => {
     )
   })
 
-  it('should otherwise return null', () => {
+  test('should otherwise return null', () => {
     expect(validateUpstreamTimestamp('invalid-date')).toEqual(null)
     expect(validateUpstreamTimestamp(null)).toEqual(null)
     expect(validateUpstreamTimestamp('')).toEqual(null)
@@ -74,7 +74,7 @@ describe('validateUpstreamTimestamp function', () => {
 })
 
 describe('validateUpstreamTimestampToISO function', () => {
-  it('should return a Date object for date-like data', () => {
+  test('should return a Date object for date-like data', () => {
     expect(validateUpstreamTimestampToISO(12345678)).toEqual(new Date(12345678).toISOString())
     expect(validateUpstreamTimestampToISO('2020-01-01')).toEqual(
       new Date('2020-01-01').toISOString()
@@ -89,7 +89,7 @@ describe('validateUpstreamTimestampToISO function', () => {
     )
   })
 
-  it('should otherwise return null', () => {
+  test('should otherwise return null', () => {
     expect(validateUpstreamTimestampToISO('invalid-date')).toEqual(null)
     expect(validateUpstreamTimestampToISO(null)).toEqual(null)
     expect(validateUpstreamTimestampToISO('')).toEqual(null)
@@ -105,7 +105,7 @@ describe('validateUpstreamTimestampToISO function', () => {
 })
 
 describe('validateUpstreamDate function', () => {
-  it('should return a Date object for date-like data', () => {
+  test('should return a Date object for date-like data', () => {
     expect(validateUpstreamDate('1970-01-01T00:00:12.345Z')).toEqual('1970-01-01')
     expect(validateUpstreamDate(12345678)).toEqual('1970-01-01') // equivalent to the above
     expect(validateUpstreamDate('2020-01-01')).toEqual('2020-01-01')
@@ -116,7 +116,7 @@ describe('validateUpstreamDate function', () => {
     expect(validateUpstreamDate('2020-12-31T00:00:00:000+0100')).toEqual('2020-12-30')
   })
 
-  it('should otherwise return null', () => {
+  test('should otherwise return null', () => {
     expect(validateUpstreamDate('invalid-date')).toEqual(null)
     expect(validateUpstreamDate(null)).toEqual(null)
     expect(validateUpstreamDate('')).toEqual(null)
@@ -131,19 +131,19 @@ describe('validateUpstreamDate function', () => {
 })
 
 describe('formatDateAsUtcDateTime function', () => {
-  it('formats a Date as `YYYY-MM-DD HH:mm:ss` in UTC', () => {
+  test('formats a Date as `YYYY-MM-DD HH:mm:ss` in UTC', () => {
     expect(formatDateAsUtcDateTime(new Date(Date.UTC(2026, 4, 2, 14, 12, 11)))).toBe(
       '2026-05-02 14:12:11'
     )
   })
 
-  it('drops sub-second precision', () => {
+  test('drops sub-second precision', () => {
     expect(formatDateAsUtcDateTime(new Date('2020-01-01T13:46:58.954Z'))).toBe(
       '2020-01-01 13:46:58'
     )
   })
 
-  it('formats the unix epoch', () => {
+  test('formats the unix epoch', () => {
     expect(formatDateAsUtcDateTime(new Date(0))).toBe('1970-01-01 00:00:00')
   })
 })

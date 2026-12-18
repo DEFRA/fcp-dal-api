@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 const mockLogger = {
   logger: {
     error: vi.fn(),
@@ -26,7 +26,7 @@ describe('Hitachi payments health check', () => {
     getSupplierPaymentsMock.mockResolvedValue()
   })
 
-  it('should log success when Hitachi payments connects', async () => {
+  test('should log success when Hitachi payments connects', async () => {
     await healthCheck()
 
     expect(HitachiPaymentsMock).toHaveBeenCalledWith({
@@ -48,7 +48,7 @@ describe('Hitachi payments health check', () => {
     expect(mockLogger.logger.error).not.toHaveBeenCalled()
   })
 
-  it('should log success, and not throw, when upstream responds with a business not found error', async () => {
+  test('should log success, and not throw, when upstream responds with a business not found error', async () => {
     getSupplierPaymentsMock.mockRejectedValue(new NotFound('Hitachi payments business not found'))
 
     await expect(healthCheck()).resolves.toBeUndefined()
@@ -59,7 +59,7 @@ describe('Hitachi payments health check', () => {
     )
   })
 
-  it('should log error and throw when Hitachi payments fails to connect', async () => {
+  test('should log error and throw when Hitachi payments fails to connect', async () => {
     const mockError = new Error('Hitachi payments connection failed')
     getSupplierPaymentsMock.mockRejectedValue(mockError)
 
@@ -74,7 +74,7 @@ describe('Hitachi payments health check', () => {
     )
   })
 
-  it('should log error and throw when the upstream returns a generic HTTP 404, e.g. a misconfigured URL', async () => {
+  test('should log error and throw when the upstream returns a generic HTTP 404, e.g. a misconfigured URL', async () => {
     const httpError = new HttpError(404, { extensions: { response: { status: 404 } } })
     getSupplierPaymentsMock.mockRejectedValue(httpError)
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { Permissions } from '../../../../app/data-sources/static/permissions.js'
 import {
   transformAgreements,
@@ -729,7 +729,7 @@ describe('Business transformer', () => {
   })
 
   describe('#transformApplications', () => {
-    it('should transform application data correctly', () => {
+    test('should transform application data correctly', () => {
       const mockApplications = [
         {
           sbi: '12345',
@@ -851,7 +851,7 @@ describe('Business transformer', () => {
 })
 
 describe('#transformBusinessDetailsToOrgDetailsUpdate', () => {
-  it('transforms base input correctly', () => {
+  test('transforms base input correctly', () => {
     const result = transformBusinessDetailsToOrgDetailsUpdate(baseInput)
     expect(result).toEqual({
       name: 'EXAMPLE FARMS LTD 2',
@@ -906,7 +906,7 @@ describe('#transformBusinessDetailsToOrgDetailsUpdate', () => {
     })
   })
 
-  it('handles undefined and null in nested correspondence fields', () => {
+  test('handles undefined and null in nested correspondence fields', () => {
     const input = {
       ...baseInput,
       correspondenceAddress: null,
@@ -922,7 +922,7 @@ describe('#transformBusinessDetailsToOrgDetailsUpdate', () => {
     expect(result.correspondenceMobile).toBeNull()
   })
 
-  it('handles missing address nested fields', () => {
+  test('handles missing address nested fields', () => {
     const input = {
       ...baseInput,
       address: {
@@ -942,7 +942,7 @@ describe('#transformBusinessDetailsToOrgDetailsUpdate', () => {
     expect(result.address.addressTypeId).toBeUndefined()
   })
 
-  it('handles missing phone nested fields', () => {
+  test('handles missing phone nested fields', () => {
     const input = {
       ...baseInput,
       phone: {
@@ -1056,7 +1056,7 @@ describe('#transformBusinessDetailsToOrgDetailsCreate', () => {
     }
   }
 
-  it('transforms base input correctly', () => {
+  test('transforms base input correctly', () => {
     const result = transformBusinessDetailsToOrgDetailsCreate(businessCreateInput)
     expect(result).toEqual({
       name: 'Acme Farms Ltd',

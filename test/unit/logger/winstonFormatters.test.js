@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { cdpSchemaTranslator } from '../../../app/logger/winstonFormatters'
 import { Headers as UndiciHeaders } from 'undici'
 
@@ -65,7 +65,7 @@ describe('winstonFormatters', () => {
       delete process.env.API_TENANT_ID
     })
 
-    it('should return a new object conforming to the CDP schema', () => {
+    test('should return a new object conforming to the CDP schema', () => {
       const error = new Error('test error')
       const result = cdpSchemaTranslator().transform({ error, ...fixture })
       expect(result).toEqual({
@@ -115,7 +115,7 @@ describe('winstonFormatters', () => {
     })
   })
 
-  it('should handle request body as a string', () => {
+  test('should handle request body as a string', () => {
     const result = cdpSchemaTranslator().transform({
       level: 'info',
       message: 'test message',
@@ -146,7 +146,7 @@ describe('winstonFormatters', () => {
     })
   })
 
-  it('should return a reduced object when only partial info is provided', () => {
+  test('should return a reduced object when only partial info is provided', () => {
     expect(cdpSchemaTranslator().transform({ level: 'info', message: 'msg' })).toEqual({
       level: 'info',
       message: 'msg'
@@ -179,21 +179,21 @@ describe('winstonFormatters', () => {
   })
 
   describe('buildHttpDetails', () => {
-    it('uses response.statusCode for status_code when present', () => {
+    test('uses response.statusCode for status_code when present', () => {
       const result = cdpSchemaTranslator().transform({
         response: { statusCode: 201 }
       })
       expect(result.http.response.status_code).toBe(201)
     })
 
-    it('falls back to response.status for status_code when statusCode is absent', () => {
+    test('falls back to response.status for status_code when statusCode is absent', () => {
       const result = cdpSchemaTranslator().transform({
         response: { status: 404 }
       })
       expect(result.http.response.status_code).toBe(404)
     })
 
-    it('omits status_code when neither statusCode nor status is present', () => {
+    test('omits status_code when neither statusCode nor status is present', () => {
       const result = cdpSchemaTranslator().transform({
         response: { body: 'something' }
       })
@@ -202,7 +202,7 @@ describe('winstonFormatters', () => {
   })
 
   describe('request header filtering', () => {
-    it.each(['error', 'warn', 'info', 'debug', 'trace'])(
+    test.each(['error', 'warn', 'info', 'debug', 'trace'])(
       'only logs permitted headers at %s level',
       (level) => {
         const result = cdpSchemaTranslator().transform({
@@ -235,7 +235,7 @@ describe('winstonFormatters', () => {
       }
     )
 
-    it('does not modify the original request headers', () => {
+    test('does not modify the original request headers', () => {
       const headers = {
         'Accept-Language': 'en-GB',
         Authorization: 'Bearer token'
@@ -249,7 +249,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it.each([Headers, UndiciHeaders])(
+    test.each([Headers, UndiciHeaders])(
       'filters permitted headers from a %s instance without modifying it',
       (HeadersClass) => {
         const headers = new HeadersClass({
@@ -277,7 +277,7 @@ describe('winstonFormatters', () => {
       }
     )
 
-    it('excludes all headers when none are permitted', () => {
+    test('excludes all headers when none are permitted', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           headers: {
@@ -291,7 +291,7 @@ describe('winstonFormatters', () => {
   })
 
   describe('pickKeysForLogging ', () => {
-    it('only allows whitelisted keys from object body', () => {
+    test('only allows whitelisted keys from object body', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           body: {
@@ -327,7 +327,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks crn and customerReferenceNumber, keeping only the last 4 characters', () => {
+    test('masks crn and customerReferenceNumber, keeping only the last 4 characters', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           body: {
@@ -346,7 +346,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks numeric values of masked keys (e.g. a personId or orgId sent as a number)', () => {
+    test('masks numeric values of masked keys (e.g. a personId or orgId sent as a number)', () => {
       const result = cdpSchemaTranslator().transform({
         request: { body: { id: 5565448, sbi: 823456789, crn: 9234567890 } }
       })
@@ -358,7 +358,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it.each([
+    test.each([
       ['plain text', 'test@test.com'],
       ['a JSON string', '"test@test.com"']
     ])('does not log a %s body', (_, body) => {
@@ -369,7 +369,7 @@ describe('winstonFormatters', () => {
       expect(result.url).toEqual({ path: '/verify-email/1', full: '/verify-email/1' })
     })
 
-    it('excludes primarySearchPhrase entirely, since it may hold a crn, name or postcode', () => {
+    test('excludes primarySearchPhrase entirely, since it may hold a crn, name or postcode', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           body: {
@@ -386,7 +386,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('works when body is a JSON string', () => {
+    test('works when body is a JSON string', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           body: JSON.stringify({
@@ -404,7 +404,7 @@ describe('winstonFormatters', () => {
     })
 
     describe('primarySearchPhrase, based on sibling searchFieldType', () => {
-      it.each(['VENDOR_NUMBER', 'TRADER_NUMBER', 'PERSONAL_IDENTIFIER'])(
+      test.each(['VENDOR_NUMBER', 'TRADER_NUMBER', 'PERSONAL_IDENTIFIER'])(
         'logs primarySearchPhrase when searchFieldType is %s',
         (searchFieldType) => {
           const result = cdpSchemaTranslator().transform({
@@ -420,7 +420,7 @@ describe('winstonFormatters', () => {
         }
       )
 
-      it.each(['BUSINESS_NAME', 'BUSINESS_POSTCODE', 'CUSTOMER_NAME', 'CUSTOMER_POSTCODE', 'CRN'])(
+      test.each(['BUSINESS_NAME', 'BUSINESS_POSTCODE', 'CUSTOMER_NAME', 'CUSTOMER_POSTCODE', 'CRN'])(
         'excludes primarySearchPhrase when searchFieldType is %s',
         (searchFieldType) => {
           const result = cdpSchemaTranslator().transform({
@@ -433,7 +433,7 @@ describe('winstonFormatters', () => {
         }
       )
 
-      it.each([
+      test.each([
         // CUSTOMER_REFERENCE is the wire-level CRN search type
         ['CUSTOMER_REFERENCE', '9234567890', '******7890'],
         ['SBI', '823456789', '*****6789']
@@ -454,7 +454,7 @@ describe('winstonFormatters', () => {
       )
     })
 
-    it('masks an sbi nested in objects and arrays', () => {
+    test('masks an sbi nested in objects and arrays', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           body: {
@@ -470,7 +470,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('does not allow primitive array values to bypass the body allow-list', () => {
+    test('does not allow primitive array values to bypass the body allow-list', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           body: {
@@ -490,7 +490,7 @@ describe('winstonFormatters', () => {
   })
 
   describe('masking SBI/CRN-like numbers in free text', () => {
-    it('masks them in the log message', () => {
+    test('masks them in the log message', () => {
       const result = cdpSchemaTranslator().transform({
         message: 'organisation not found for SBI 823456789 and CRN 9234567890'
       })
@@ -498,7 +498,7 @@ describe('winstonFormatters', () => {
       expect(result.message).toBe('organisation not found for SBI *****6789 and CRN ******7890')
     })
 
-    it('masks them in the error message and stack trace', () => {
+    test('masks them in the error message and stack trace', () => {
       const error = new Error('E11000 duplicate key error dup key: { _id: "823456789" }')
 
       const result = cdpSchemaTranslator().transform({ message: 'failed', error })
@@ -508,7 +508,7 @@ describe('winstonFormatters', () => {
       expect(result.error.stack_trace).not.toContain('823456789')
     })
 
-    it('does not mask tenant.message, which holds 10 digit epoch times', () => {
+    test('does not mask tenant.message, which holds 10 digit epoch times', () => {
       const message = JSON.stringify({ iat: 9795609233, exp: 9795612833 })
 
       const result = cdpSchemaTranslator().transform({ message: 'decoded', tenant: { message } })
@@ -518,7 +518,7 @@ describe('winstonFormatters', () => {
   })
 
   describe('tenant filtering', () => {
-    it.each([
+    test.each([
       { id: 'tenant-id', message: 'some tenant info' },
       { id: 'tenant-id' },
       { message: 'some tenant info' },
@@ -545,7 +545,7 @@ describe('winstonFormatters', () => {
   })
 
   describe('buildEvent', () => {
-    it('uses the path portion of a full URL as event.reference', () => {
+    test('uses the path portion of a full URL as event.reference', () => {
       const result = cdpSchemaTranslator().transform({
         level: 'info',
         message: 'test',
@@ -554,7 +554,7 @@ describe('winstonFormatters', () => {
       expect(result.event.reference).toBe('/organisation/123/details')
     })
 
-    it('keeps the URL path as event.reference and the gateway as event.action, when not graphql', () => {
+    test('keeps the URL path as event.reference and the gateway as event.action, when not graphql', () => {
       // arrange / act
       const result = cdpSchemaTranslator().transform({
         level: 'info',
@@ -569,7 +569,7 @@ describe('winstonFormatters', () => {
       expect(result.event).not.toHaveProperty('reason')
     })
 
-    it('omits event.action when there is neither a graphql operation nor a gateway', () => {
+    test('omits event.action when there is neither a graphql operation nor a gateway', () => {
       // arrange / act
       const result = cdpSchemaTranslator().transform({
         level: 'info',
@@ -582,7 +582,7 @@ describe('winstonFormatters', () => {
     })
 
     describe('graphql access log', () => {
-      it('maps the error codes, operations and type onto event reason, reference and action', () => {
+      test('maps the error codes, operations and type onto event reason, reference and action', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -605,7 +605,7 @@ describe('winstonFormatters', () => {
         )
       })
 
-      it('prefers the operation type over the gateway for event.action', () => {
+      test('prefers the operation type over the gateway for event.action', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -618,7 +618,7 @@ describe('winstonFormatters', () => {
         expect(result.event.action).toBe('query')
       })
 
-      it('falls back to the URL path for event.reference, when the operation calls no operations', () => {
+      test('falls back to the URL path for event.reference, when the operation calls no operations', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -634,7 +634,7 @@ describe('winstonFormatters', () => {
         expect(result.event).not.toHaveProperty('reason')
       })
 
-      it('logs only the error codes, when the query failed to parse', () => {
+      test('logs only the error codes, when the query failed to parse', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -653,7 +653,7 @@ describe('winstonFormatters', () => {
         expect(result.event).not.toHaveProperty('action')
       })
 
-      it('does not log a graphql object, which CDP would drop', () => {
+      test('does not log a graphql object, which CDP would drop', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -665,7 +665,7 @@ describe('winstonFormatters', () => {
         expect(result).not.toHaveProperty('graphql')
       })
 
-      it('does not log unknown fields given under graphql', () => {
+      test('does not log unknown fields given under graphql', () => {
         // arrange / act
         const result = cdpSchemaTranslator().transform({
           level: 'info',
@@ -679,17 +679,17 @@ describe('winstonFormatters', () => {
     })
 
     describe('outcome', () => {
-      it('omits event.outcome when no response is provided', () => {
+      test('omits event.outcome when no response is provided', () => {
         const result = cdpSchemaTranslator().transform({ level: 'info', message: 'test' })
         expect(result.event).not.toBeDefined()
       })
 
-      it('sets event.outcome from response.status', () => {
+      test('sets event.outcome from response.status', () => {
         const result = cdpSchemaTranslator().transform({ response: { status: 404 } })
         expect(result.event.outcome).toBe('status code: 404')
       })
 
-      it('sets event.outcome from response.statusCode', () => {
+      test('sets event.outcome from response.statusCode', () => {
         const result = cdpSchemaTranslator().transform({ response: { statusCode: 201 } })
         expect(result.event.outcome).toBe('status code: 201')
       })
@@ -697,7 +697,7 @@ describe('winstonFormatters', () => {
   })
 
   describe('buildUrl', () => {
-    it('sets url.full and url.path when request.path is a full URL string', () => {
+    test('sets url.full and url.path when request.path is a full URL string', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: 'https://api.example.com/organisation/123' }
       })
@@ -707,7 +707,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('sets url.full and url.path when request.path is a URL object', () => {
+    test('sets url.full and url.path when request.path is a URL object', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: new URL('https://api.example.com/organisation/123') }
       })
@@ -717,21 +717,21 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('sets url.path (and url.full for completeness, even though it`s not a full path) when request.path is a path-only string', () => {
+    test('sets url.path (and url.full for completeness, even though it`s not a full path) when request.path is a path-only string', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: '/organisation/123' }
       })
       expect(result.url).toEqual({ full: '/organisation/123', path: '/organisation/123' })
     })
 
-    it('sets no url field when request has no path', () => {
+    test('sets no url field when request has no path', () => {
       const result = cdpSchemaTranslator().transform({
         request: { method: 'GET' }
       })
       expect(result.url).not.toBeDefined()
     })
 
-    it('uses url as full and path as-is when both are supplied', () => {
+    test('uses url as full and path as-is when both are supplied', () => {
       const result = cdpSchemaTranslator().transform({
         request: { url: 'https://api.example.com/organisation/123', path: '/organisation/123' }
       })
@@ -741,7 +741,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('sets url.full and url.path when request.url is a full URL string', () => {
+    test('sets url.full and url.path when request.url is a full URL string', () => {
       const result = cdpSchemaTranslator().transform({
         request: { url: 'https://api.example.com/organisation/123' }
       })
@@ -751,14 +751,14 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('sets url.full and url.path when request.url is a path-only string', () => {
+    test('sets url.full and url.path when request.url is a path-only string', () => {
       const result = cdpSchemaTranslator().transform({
         request: { url: '/organisation/123' }
       })
       expect(result.url).toEqual({ full: '/organisation/123', path: '/organisation/123' })
     })
 
-    it('masks the crn segment of an external-auth security-answers path', () => {
+    test('masks the crn segment of an external-auth security-answers path', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: '/external-auth/security-answers/9234567890' }
       })
@@ -768,7 +768,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks the crn segment of a full external-auth security-answers URL', () => {
+    test('masks the crn segment of a full external-auth security-answers URL', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: 'https://api.example.com/external-auth/security-answers/9234567890' }
       })
@@ -778,7 +778,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks the crn segment when both url and path are supplied', () => {
+    test('masks the crn segment when both url and path are supplied', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           url: 'https://api.example.com/external-auth/security-answers/9234567890',
@@ -791,7 +791,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks any numeric path segment', () => {
+    test('masks any numeric path segment', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: 'https://api.example.com/organisation/5565448/person/9999999999/summary' }
       })
@@ -801,7 +801,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks an email path segment', () => {
+    test('masks an email path segment', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: '/person/someone@example.com/validateEmail' }
       })
@@ -811,7 +811,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks a URL-encoded email path segment', () => {
+    test('masks a URL-encoded email path segment', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: 'https://api.example.com/person/someone%40example.com/validateEmail' }
       })
@@ -821,7 +821,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it.each(['abc', 'someone%40example', 'someone%40example.com', 'someone%2Fexample'])(
+    test.each(['abc', 'someone%40example', 'someone%40example.com', 'someone%2Fexample'])(
       'fully masks an explicitly identified sensitive path segment: %s',
       (value) => {
         const result = cdpSchemaTranslator().transform({
@@ -839,7 +839,7 @@ describe('winstonFormatters', () => {
       }
     )
 
-    it('masks explicitly identified segments alongside other personal identifiers', () => {
+    test('masks explicitly identified segments alongside other personal identifiers', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           url: 'https://api.example.com/person/5565448/abc/confirm',
@@ -853,7 +853,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks multiple sensitive segments without changing unrelated URL components', () => {
+    test('masks multiple sensitive segments without changing unrelated URL components', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           url: 'https://api.example.com/v1/first-secret/second-secret/action?sort=name#section',
@@ -867,7 +867,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks sensitive segments when both url and path are supplied', () => {
+    test('masks sensitive segments when both url and path are supplied', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           url: 'https://api.example.com/person/abc/validateEmail',
@@ -883,7 +883,7 @@ describe('winstonFormatters', () => {
       expect(result.event.reference).toBe('/person/****/validateEmail')
     })
 
-    it('masks explicitly identified segments in a path-only URL', () => {
+    test('masks explicitly identified segments in a path-only URL', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           path: '/person/abc/validateEmail',
@@ -897,7 +897,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks numeric and email query string values', () => {
+    test('masks numeric and email query string values', () => {
       const result = cdpSchemaTranslator().transform({
         request: {
           path: 'https://api.example.com/person/search?crn=9999999999&email=someone%40example.com&page=1'
@@ -909,7 +909,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('masks query string values on a path-only URL', () => {
+    test('masks query string values on a path-only URL', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: '/person/search?email=someone@example.com' }
       })
@@ -919,7 +919,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('does not mask the host, port or non-PII path segments and query values', () => {
+    test('does not mask the host, port or non-PII path segments and query values', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: 'http://localhost:12345/v1/organisation-search?sort=name&page=12345' }
       })
@@ -929,7 +929,7 @@ describe('winstonFormatters', () => {
       })
     })
 
-    it('does not mask segments that only partly contain a number or email', () => {
+    test('does not mask segments that only partly contain a number or email', () => {
       const result = cdpSchemaTranslator().transform({
         request: { path: '/abc12345/someone@example' }
       })

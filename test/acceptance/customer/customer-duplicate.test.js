@@ -1,5 +1,5 @@
 import { gql, GraphQLClient } from 'graphql-request'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 const headers = { email: 'some-email' }
@@ -47,7 +47,7 @@ describe('customerDuplicate Query', () => {
     existing = response.createCustomer.customer
   })
 
-  it('should return the existing customer that matches the details', async () => {
+  test('should return the existing customer that matches the details', async () => {
     const response = await client.request(customerDuplicateQuery, { input: details }, headers)
 
     expect(response.customerDuplicate).toEqual({
@@ -60,7 +60,7 @@ describe('customerDuplicate Query', () => {
     })
   })
 
-  it('should return null when no customer matches the details', async () => {
+  test('should return null when no customer matches the details', async () => {
     const response = await client.request(
       customerDuplicateQuery,
       { input: { ...details, dateOfBirth: '1981-06-10' } },
@@ -87,7 +87,7 @@ describe('customerDuplicate Query', () => {
       created = response.createCustomer.customer
     })
 
-    it('should match on the same date of birth', async () => {
+    test('should match on the same date of birth', async () => {
       const response = await client.request(customerDuplicateQuery, { input: seasonal }, headers)
 
       expect(response.customerDuplicate).toEqual(
@@ -95,7 +95,7 @@ describe('customerDuplicate Query', () => {
       )
     })
 
-    it.each([
+    test.each([
       ['the day before', -1],
       ['the day after', 1]
     ])('should not match on %s', async (__, offset) => {
@@ -112,7 +112,7 @@ describe('customerDuplicate Query', () => {
     })
   })
 
-  it('should not report the customer with the given CRN as a duplicate of themselves', async () => {
+  test('should not report the customer with the given CRN as a duplicate of themselves', async () => {
     const response = await client.request(
       customerDuplicateQuery,
       { input: { ...details, crn: existing.crn } },

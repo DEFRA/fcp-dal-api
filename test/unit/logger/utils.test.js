@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   maskAllButLastFour,
   maskReferenceNumbers,
@@ -6,26 +6,26 @@ import {
 } from '../../../app/logger/utils.js'
 
 describe('sampleResponse', () => {
-  it('should return null for null input', () => {
+  test('should return null for null input', () => {
     expect(sampleResponse(null)).toBeNull()
   })
 
-  it('should return undefined for undefined input', () => {
+  test('should return undefined for undefined input', () => {
     expect(sampleResponse(undefined)).toBeUndefined()
   })
 
-  it('should parse JSON string input', () => {
+  test('should parse JSON string input', () => {
     const input = '{"name": "test", "values": [1, 2, 3, 4, 5, 6]}'
     const expected = { name: 'test', values: [1, 2, 3, 4, 5] }
     expect(sampleResponse(input)).toEqual(expected)
   })
 
-  it('should return original string if not valid JSON', () => {
+  test('should return original string if not valid JSON', () => {
     const input = 'not a json string'
     expect(sampleResponse(input)).toBe(input)
   })
 
-  it('should sample arrays to 5 items', () => {
+  test('should sample arrays to 5 items', () => {
     const input = {
       items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     }
@@ -35,14 +35,14 @@ describe('sampleResponse', () => {
     expect(sampleResponse(input)).toEqual(expected)
   })
 
-  it('should keep arrays with 5 or fewer items unchanged', () => {
+  test('should keep arrays with 5 or fewer items unchanged', () => {
     const input = {
       items: [1, 2, 3, 4, 5]
     }
     expect(sampleResponse(input)).toEqual(input)
   })
 
-  it('should handle nested objects and arrays', () => {
+  test('should handle nested objects and arrays', () => {
     const input = {
       name: 'test',
       items: [1, 2, 3, 4, 5, 6],
@@ -62,7 +62,7 @@ describe('sampleResponse', () => {
     expect(sampleResponse(input)).toEqual(expected)
   })
 
-  it('should not mutate the input object', () => {
+  test('should not mutate the input object', () => {
     const input = {
       items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     }
@@ -73,32 +73,32 @@ describe('sampleResponse', () => {
 })
 
 describe('maskAllButLastFour', () => {
-  it('masks all but the last four characters of a string', () => {
+  test('masks all but the last four characters of a string', () => {
     expect(maskAllButLastFour('9234567890')).toBe('******7890')
   })
 
-  it('leaves a four character string unmasked', () => {
+  test('leaves a four character string unmasked', () => {
     expect(maskAllButLastFour('1234')).toBe('1234')
   })
 
-  it('leaves a string shorter than four characters unmasked', () => {
+  test('leaves a string shorter than four characters unmasked', () => {
     expect(maskAllButLastFour('123')).toBe('123')
   })
 
-  it('returns an empty string unchanged', () => {
+  test('returns an empty string unchanged', () => {
     expect(maskAllButLastFour('')).toBe('')
   })
 
-  it('masks a number, returning a string', () => {
+  test('masks a number, returning a string', () => {
     expect(maskAllButLastFour(9234567890)).toBe('******7890')
     expect(maskAllButLastFour(5565448)).toBe('***5448')
   })
 
-  it('leaves a number of four digits or fewer unchanged', () => {
+  test('leaves a number of four digits or fewer unchanged', () => {
     expect(maskAllButLastFour(1234)).toBe(1234)
   })
 
-  it('returns other non-string values unchanged', () => {
+  test('returns other non-string values unchanged', () => {
     expect(maskAllButLastFour(null)).toBeNull()
     expect(maskAllButLastFour(undefined)).toBeUndefined()
     expect(maskAllButLastFour({ crn: '9234567890' })).toEqual({ crn: '9234567890' })
@@ -106,7 +106,7 @@ describe('maskAllButLastFour', () => {
 })
 
 describe('maskReferenceNumbers', () => {
-  it.each([
+  test.each([
     [
       'an SBI',
       'organisation not found for SBI 823456789',
@@ -122,7 +122,7 @@ describe('maskReferenceNumbers', () => {
     expect(maskReferenceNumbers(text)).toBe(expected)
   })
 
-  it.each([
+  test.each([
     ['a number shorter than 7 digits', 'port 443, took 123456 ms'],
     ['a longer number (e.g. an epoch ms timestamp)', 'at 1795609233000'],
     ['a decimal', 'took 1.823456789 seconds'],
@@ -133,7 +133,7 @@ describe('maskReferenceNumbers', () => {
     expect(maskReferenceNumbers(text)).toBe(text)
   })
 
-  it('returns non-string values unchanged', () => {
+  test('returns non-string values unchanged', () => {
     expect(maskReferenceNumbers(823456789)).toBe(823456789)
     expect(maskReferenceNumbers(undefined)).toBeUndefined()
     expect(maskReferenceNumbers(null)).toBeNull()

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { gql, GraphQLClient } from 'graphql-request'
 
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
@@ -66,7 +66,7 @@ const permissionGroups = [
 describe('permissionGroups Query', () => {
   const client = new GraphQLClient(targetURL)
 
-  it('should return every permission group with the level active for the customer and business', async () => {
+  test('should return every permission group with the level active for the customer and business', async () => {
     const response = await client.request(
       permissionGroupsQuery,
       { crn: '9111111100', sbi: '811111111' },
@@ -77,7 +77,7 @@ describe('permissionGroups Query', () => {
     expect(response.permissionGroups).toEqual(permissionGroups)
   })
 
-  it('should return the functions for each permission level', async () => {
+  test('should return the functions for each permission level', async () => {
     const response = await client.request(
       permissionGroupsQuery,
       { crn: '9111111100', sbi: '811111111' },

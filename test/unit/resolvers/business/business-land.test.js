@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import {
   BusinessLand,
   BusinessLandSummary
@@ -80,14 +80,14 @@ describe('BusinessLand', () => {
     }
   })
 
-  it('summary', () => {
+  test('summary', () => {
     expect(BusinessLand.summary(mockBusiness, mockArguments, {})).toEqual({
       ...mockBusiness,
       ...mockArguments
     })
   })
 
-  it('parcels', async () => {
+  test('parcels', async () => {
     expect(await BusinessLand.parcels(mockBusiness, mockArguments, { dataSources })).toEqual([
       {
         id: 'mockId',
@@ -99,7 +99,7 @@ describe('BusinessLand', () => {
     ])
   })
 
-  it('parcel', async () => {
+  test('parcel', async () => {
     expect(
       await BusinessLand.parcel(
         mockBusiness,
@@ -117,7 +117,7 @@ describe('BusinessLand', () => {
     })
   })
 
-  it('parcelCovers', async () => {
+  test('parcelCovers', async () => {
     expect(
       await BusinessLand.parcelCovers(
         mockBusiness,
@@ -129,7 +129,7 @@ describe('BusinessLand', () => {
     ])
   })
 
-  it('parcelLandUses - no length', async () => {
+  test('parcelLandUses - no length', async () => {
     expect(
       await BusinessLand.parcelLandUses(
         mockBusiness,
@@ -151,7 +151,7 @@ describe('BusinessLand', () => {
     ])
   })
 
-  it('parcelLandUses - no area', async () => {
+  test('parcelLandUses - no area', async () => {
     getLandUseByBusinessParcelResult[0].area = null
     getLandUseByBusinessParcelResult[0].length = 1000
 
@@ -179,7 +179,7 @@ describe('BusinessLand', () => {
   describe('audit trail', () => {
     const info = { path: { key: 'business', typename: 'Query', prev: undefined } }
 
-    it('summary records a land-summary entity keyed by sbi', () => {
+    test('summary records a land-summary entity keyed by sbi', () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       BusinessLand.summary({ ...mockBusiness, sbi: 'mockSbi' }, mockArguments, { auditTrail }, info)
@@ -191,7 +191,7 @@ describe('BusinessLand', () => {
       })
     })
 
-    it('parcel records a parcel entity keyed by sheetId-parcelId', async () => {
+    test('parcel records a parcel entity keyed by sheetId-parcelId', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await BusinessLand.parcel(
@@ -208,7 +208,7 @@ describe('BusinessLand', () => {
       })
     })
 
-    it('parcels records a parcel-list entity keyed by sbi', async () => {
+    test('parcels records a parcel-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await BusinessLand.parcels(
@@ -225,7 +225,7 @@ describe('BusinessLand', () => {
       })
     })
 
-    it('parcelCovers records a land-cover-list entity keyed by sheetId-parcelId', async () => {
+    test('parcelCovers records a land-cover-list entity keyed by sheetId-parcelId', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await BusinessLand.parcelCovers(
@@ -242,7 +242,7 @@ describe('BusinessLand', () => {
       })
     })
 
-    it('parcelLandUses records a land-use-list entity keyed by sheetId-parcelId', async () => {
+    test('parcelLandUses records a land-use-list entity keyed by sheetId-parcelId', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await BusinessLand.parcelLandUses(
@@ -259,7 +259,7 @@ describe('BusinessLand', () => {
       })
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       await BusinessLand.parcels({ ...mockBusiness, sbi: 'mockSbi' }, mockArguments, {
         dataSources
       })
@@ -267,7 +267,7 @@ describe('BusinessLand', () => {
   })
 
   describe('BusinessLandSummary', () => {
-    it('totalParcels', async () => {
+    test('totalParcels', async () => {
       expect(
         await BusinessLandSummary.totalParcels([{ id: 'mockId' }], null, {
           dataSources
@@ -275,7 +275,7 @@ describe('BusinessLand', () => {
       ).toEqual(1)
     })
 
-    it('totalArea', async () => {
+    test('totalArea', async () => {
       expect(
         await BusinessLandSummary.totalArea({ id: 'mockId' }, null, {
           dataSources
@@ -283,7 +283,7 @@ describe('BusinessLand', () => {
       ).toEqual(0.1)
     })
 
-    it('arableLandArea', async () => {
+    test('arableLandArea', async () => {
       expect(
         await BusinessLandSummary.arableLandArea({ id: 'mockId' }, null, {
           dataSources
@@ -291,7 +291,7 @@ describe('BusinessLand', () => {
       ).toEqual(0.1)
     })
 
-    it('permanentGrasslandArea', async () => {
+    test('permanentGrasslandArea', async () => {
       expect(
         await BusinessLandSummary.permanentGrasslandArea({ id: 'mockId' }, null, {
           dataSources
@@ -299,7 +299,7 @@ describe('BusinessLand', () => {
       ).toEqual(0.2)
     })
 
-    it('permanentCropsArea', async () => {
+    test('permanentCropsArea', async () => {
       expect(
         await BusinessLandSummary.permanentCropsArea({ id: 'mockId' }, null, {
           dataSources

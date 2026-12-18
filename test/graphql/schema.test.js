@@ -5,7 +5,7 @@ import {
   graphql,
   isObjectType
 } from 'graphql'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { cdpEnvironments, config } from '../../app/config.js'
 import { wipEnabledEnvironments } from '../../app/graphql/directives/wipDirectiveTransformer.js'
 import { createRawSchema, createSchema } from '../../app/graphql/schema.js'
@@ -60,7 +60,7 @@ describe('schema', () => {
     })
   })
 
-  it('should not include custom directives in final schema output', async () => {
+  test('should not include custom directives in final schema output', async () => {
     const schema = await createSchema()
     const result = await graphql({ schema, source: getIntrospectionQuery() })
     expect(result.data.__schema.directives).toEqual([
@@ -90,14 +90,14 @@ describe('schema', () => {
     ])
   })
 
-  it('ensures all top-level fields have @auth directive', async () => {
+  test('ensures all top-level fields have @auth directive', async () => {
     // a top-level field without @auth is not available to any caller, so this is a mistake
     const schema = await createSchema()
     const unprotectedFields = getUnprotectedFields(schema)
     expect(unprotectedFields).toEqual([])
   })
 
-  it('directives clean up schema as expected', async () => {
+  test('directives clean up schema as expected', async () => {
     mockEnv.mockReturnValue('prod')
     expect(config.get('cdp.env')).toBe('prod')
 
@@ -180,7 +180,7 @@ describe('schema', () => {
       type Nested { otherNestedField: Boolean, nestedWipTest: Boolean @wip }
     `
 
-    it.each(
+    test.each(
       cdpEnvironments.map((env) => [wipEnabledEnvironments.has(env) ? 'enabled' : 'disabled', env])
     )('wip fields are %s in %s', async (isWipEnabled, env) => {
       mockEnv.mockReturnValue(env)
@@ -199,7 +199,7 @@ describe('schema', () => {
       }
     })
 
-    it.each([...wipEnabledEnvironments])(
+    test.each([...wipEnabledEnvironments])(
       'wip fields have a deprecation reason in %s',
       async (env) => {
         mockEnv.mockReturnValue(env)

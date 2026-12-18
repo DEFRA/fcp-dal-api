@@ -1,5 +1,5 @@
 import tls from 'tls'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 
 vi.mock('undici', async () => {
   const actual = await vi.importActual('undici')
@@ -57,7 +57,7 @@ describe('gateway-dispatcher', () => {
     return import('../../../../app/data-sources/rural-payments/gateway-dispatcher.js')
   }
 
-  it('builds requestTls from the internal gateway config for the internal route', async () => {
+  test('builds requestTls from the internal gateway config for the internal route', async () => {
     const { getGatewayDispatcher } = await freshModule()
 
     const dispatcher = getGatewayDispatcher('internal')
@@ -72,7 +72,7 @@ describe('gateway-dispatcher', () => {
     })
   })
 
-  it('builds requestTls from the external gateway config for the external route', async () => {
+  test('builds requestTls from the external gateway config for the external route', async () => {
     const { getGatewayDispatcher } = await freshModule()
 
     const dispatcher = getGatewayDispatcher('external')
@@ -87,7 +87,7 @@ describe('gateway-dispatcher', () => {
     })
   })
 
-  it('uses the cached dispatcher for subsequent calls', async () => {
+  test('uses the cached dispatcher for subsequent calls', async () => {
     const { getGatewayDispatcher } = await freshModule()
 
     const first = getGatewayDispatcher('internal')
@@ -97,7 +97,7 @@ describe('gateway-dispatcher', () => {
     expect(tls.createSecureContext).toHaveBeenCalledTimes(1)
   })
 
-  it('builds a separate dispatcher per route', async () => {
+  test('builds a separate dispatcher per route', async () => {
     const { getGatewayDispatcher } = await freshModule()
 
     const internalDispatcher = getGatewayDispatcher('internal')
@@ -106,7 +106,7 @@ describe('gateway-dispatcher', () => {
     expect(internalDispatcher).not.toBe(externalDispatcher)
   })
 
-  it('resetGatewayDispatchers forces the next call to rebuild the dispatcher', async () => {
+  test('resetGatewayDispatchers forces the next call to rebuild the dispatcher', async () => {
     const { getGatewayDispatcher, resetGatewayDispatchers } = await freshModule()
 
     const first = getGatewayDispatcher('internal')

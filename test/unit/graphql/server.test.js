@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 const mocks = vi.hoisted(() => {
   const mockApolloServer = vi.fn()
   const mockSchemaModule = { createSchema: vi.fn() }
@@ -60,7 +60,7 @@ describe('GraphQL Dashboard test with mocks', () => {
     vi.unstubAllEnvs()
   })
 
-  it('expect ApolloServer to have been called with correct args to disable landing page', async () => {
+  test('expect ApolloServer to have been called with correct args to disable landing page', async () => {
     process.env.GRAPHQL_DASHBOARD_ENABLED = 'false'
     mocks.mockSchemaModule.createSchema.mockReturnValue('mockCreateSchemaRV')
     const { apolloServer } = await import('../../../app/graphql/server.js')
@@ -89,7 +89,7 @@ describe('GraphQL Dashboard test with mocks', () => {
     })
   })
 
-  it('expect ApolloServer to have been called with correct args to enable landing page', async () => {
+  test('expect ApolloServer to have been called with correct args to enable landing page', async () => {
     process.env.GRAPHQL_DASHBOARD_ENABLED = 'true'
     mocks.mockSchemaModule.createSchema.mockReturnValue('mockCreateSchemaRV')
     const { apolloServer } = await import('../../../app/graphql/server.js')
@@ -121,7 +121,7 @@ describe('GraphQL Dashboard test with mocks', () => {
     })
   })
 
-  it('only adds the mapped Defra ID plugin when a dummy CRN to SBI mapping is configured', async () => {
+  test('only adds the mapped Defra ID plugin when a dummy CRN to SBI mapping is configured', async () => {
     process.env.GRAPHQL_DASHBOARD_ENABLED = 'false'
     vi.stubEnv('DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING', '9100000001:810000000')
     mocks.mockSchemaModule.createSchema.mockReturnValue('mockCreateSchemaRV')
@@ -135,7 +135,7 @@ describe('GraphQL Dashboard test with mocks', () => {
     )
   })
 
-  it('does not add the mapped Defra ID plugin without a mapping', async () => {
+  test('does not add the mapped Defra ID plugin without a mapping', async () => {
     process.env.GRAPHQL_DASHBOARD_ENABLED = 'false'
     vi.stubEnv('DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING', '')
     mocks.mockSchemaModule.createSchema.mockReturnValue('mockCreateSchemaRV')

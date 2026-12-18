@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockGetPublicKey = vi.fn()
@@ -64,7 +64,7 @@ describe('JWKS health check', () => {
     config.set('auth.disabled', originalAuthDisabled)
   })
 
-  it('should fetch JWKS keys and resolve a public key for both access token versions', async () => {
+  test('should fetch JWKS keys and resolve a public key for both access token versions', async () => {
     await healthCheck()
 
     expect(mockGetRemoteJwksSet).toHaveBeenCalledTimes(2)
@@ -86,7 +86,7 @@ describe('JWKS health check', () => {
   })
 
   describe.each(['1.0', '2.0'])('Entra %s health check failures', (version) => {
-    it('should log and throw when OIDC discovery fails', async () => {
+    test('should log and throw when OIDC discovery fails', async () => {
       mockGetRemoteJwksSet.mockImplementation(async (requestedVersion) => {
         if (requestedVersion === version) {
           throw new Error('Discovery failed')
@@ -109,7 +109,7 @@ describe('JWKS health check', () => {
       })
     })
 
-    it('should log and throw when JWKS retrieval fails', async () => {
+    test('should log and throw when JWKS retrieval fails', async () => {
       fixtures[version].reload.mockRejectedValueOnce(new Error('JWKS retrieval failed'))
 
       await expect(healthCheck()).rejects.toThrow('JWKS retrieval failed')
@@ -123,7 +123,7 @@ describe('JWKS health check', () => {
       })
     })
 
-    it.each([
+    test.each([
       undefined,
       { keys: [] },
       { keys: [{ kty: 'RSA' }] },
@@ -144,7 +144,7 @@ describe('JWKS health check', () => {
       })
     })
 
-    it('should log and throw when JWKS public key retrieval fails', async () => {
+    test('should log and throw when JWKS public key retrieval fails', async () => {
       mockGetPublicKey.mockImplementation(async (_kid, requestedVersion) => {
         if (requestedVersion === version) {
           throw new Error('Unable to resolve key')
@@ -163,7 +163,7 @@ describe('JWKS health check', () => {
     })
   })
 
-  it('should skip JWKS health check when auth is disabled', async () => {
+  test('should skip JWKS health check when auth is disabled', async () => {
     config.set('auth.disabled', true)
 
     await healthCheck()

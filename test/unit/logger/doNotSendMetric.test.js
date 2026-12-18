@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../app/config.js'
 
 const StorageResolution = { Standard: 'Standard', High: 'High' }
@@ -25,7 +25,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
     vi.restoreAllMocks()
   })
 
-  it('does not log a metric when NODE_ENV is not production', async () => {
+  test('does not log a metric when NODE_ENV is not production', async () => {
     configMockPath.nodeEnv = 'development'
     vi.doMock('aws-embedded-metrics', () => mockAwsEmbeddedReturnValue)
     const { sendMetric } = await import('../../../app/logger/sendMetric.js')

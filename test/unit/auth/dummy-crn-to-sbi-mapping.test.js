@@ -1,18 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { parseDummyCrnToSbiMapping } from '../../../app/auth/dummy-crn-to-sbi-mapping.js'
 
 describe('parseDummyCrnToSbiMapping', () => {
-  it.each([null, undefined, '', '  '])('returns an empty map for %j', (value) => {
+  test.each([null, undefined, '', '  '])('returns an empty map for %j', (value) => {
     expect(parseDummyCrnToSbiMapping(value)).toEqual(new Map())
   })
 
-  it('parses a single mapping', () => {
+  test('parses a single mapping', () => {
     expect(parseDummyCrnToSbiMapping('9100000001:810000000')).toEqual(
       new Map([['9100000001', new Set(['810000000'])]])
     )
   })
 
-  it('parses several mappings, trimming whitespace', () => {
+  test('parses several mappings, trimming whitespace', () => {
     expect(
       parseDummyCrnToSbiMapping(' 9100000001 : 810000000 | 810000001 , 9100000002:810000002 ')
     ).toEqual(
@@ -23,7 +23,7 @@ describe('parseDummyCrnToSbiMapping', () => {
     )
   })
 
-  it.each([
+  test.each([
     ['a missing SBI list', '9100000001'],
     ['an empty SBI list', '9100000001:'],
     ['an empty SBI', '9100000001:810000000||810000001'],
@@ -35,7 +35,7 @@ describe('parseDummyCrnToSbiMapping', () => {
     expect(() => parseDummyCrnToSbiMapping(value)).toThrow(/DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING/)
   })
 
-  it.each([
+  test.each([
     [
       'entry',
       'abc:810000000,9100000001:810000000',
