@@ -347,8 +347,8 @@ introspection needs an authorised token like any other query.
 ### Filtered schema playground
 
 `/graphql` shows the full schema, including fields the caller's `@auth` access doesn't allow. Where the GraphQL
-dashboard is enabled (`GRAPHQL_DASHBOARD_ENABLED=true`), `/graphql-playground-by-token` serves a schema with those
-fields removed, so that a developer can see which fields they can use. `/graphql-playground` redirects to it.
+dashboard is enabled (`GRAPHQL_DASHBOARD_ENABLED=true`), `/graphql-playground` serves a schema with those fields
+removed, so that a developer can see which fields they can use.
 
 The schema is picked for each request from the request's headers:
 
