@@ -13,6 +13,11 @@ import { gatewayNamesByOrigin } from './kitsGateways.js'
 // complete out of order.
 const connectContext = new AsyncLocalStorage()
 
+// undici publishes nothing while a connection is pending, and doesn't apply its connect timeout to
+// the proxy's CONNECT response (only its 300s headers timeout). Without a warning, a stalled tunnel
+// would go unreported until long after the gateway timeout.
+export const PENDING_WARNING_MS = 5_000
+
 function originFor({ hostname, port }) {
   return `${hostname}:${port}`
 }
@@ -26,11 +31,36 @@ function gatewayNameFor(connectParams) {
   return gatewayNames.get(originFor(connectParams))
 }
 
-export function onBeforeConnect({ connectParams }) {
-  if (!gatewayNameFor(connectParams)) {
+function warnStillPending(store, gateway, host) {
+  if (!subscribed) {
     return
   }
-  connectContext.enterWith({ startTime: performance.now() })
+  const now = performance.now()
+  // Without a proxy there is no tunnel, so "not open" only points to the proxy when one is in use
+  const tunnel = store.proxyConnectedTime === undefined ? 'not open' : 'open'
+  logger.warn(
+    `#instrumentation - undici - KITS ${gateway} gateway connection still pending (host=${host}, proxyTunnel=${tunnel}${formatSplit(store, now)})`,
+    {
+      type: 'http',
+      code: RURALPAYMENTS_CONNECT_TIMING_001,
+      requestTimeMs: now - store.startTime
+    }
+  )
+}
+
+export function onBeforeConnect({ connectParams }) {
+  const gateway = gatewayNameFor(connectParams)
+  if (!gateway) {
+    return
+  }
+  const store = { startTime: performance.now() }
+  store.pendingTimer = setTimeout(
+    () => warnStillPending(store, gateway, originFor(connectParams)),
+    PENDING_WARNING_MS
+  )
+  // Don't keep the process alive just to log a warning
+  store.pendingTimer.unref()
+  connectContext.enterWith(store)
 }
 
 export function onProxyConnected() {
@@ -66,6 +96,7 @@ export function onConnected({ connectParams }) {
     // report.
     return
   }
+  clearTimeout(store.pendingTimer)
 
   const now = performance.now()
   const requestTimeMs = now - store.startTime
@@ -87,6 +118,7 @@ export function onConnectError({ connectParams, error }) {
   }
 
   const store = connectContext.getStore()
+  clearTimeout(store?.pendingTimer)
   const now = performance.now()
   const requestTimeMs = store ? now - store.startTime : undefined
 

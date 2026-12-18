@@ -97,6 +97,9 @@ export function onRequestTrailers({ request }) {
 
 // Includes requests aborted by the gateway timeout. The last duration is for the phase that the
 // request failed in, up to the point of failure.
+// Note that undici only reports a request aborted in the queue phase once its connection attempt
+// finishes, which can be long after the caller gave up. undiciConnectTiming.js warns about
+// connections that are still pending, to cover that gap.
 export function onRequestError({ request, error }) {
   const timing = finish(request)
   if (!timing) {

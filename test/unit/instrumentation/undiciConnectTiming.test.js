@@ -4,6 +4,7 @@ import { config } from '../../../app/config.js'
 import { RURALPAYMENTS_CONNECT_TIMING_001 } from '../../../app/logger/codes.js'
 import { logger } from '../../../app/logger/logger.js'
 import {
+  PENDING_WARNING_MS,
   registerConnectTiming,
   unregisterConnectTiming
 } from '../../../app/instrumentation/undiciConnectTiming.js'
@@ -292,6 +293,77 @@ describe('undiciConnectTiming', () => {
     expect(firstLoggedDurationMs).toBeGreaterThanOrEqual(0)
     expect(firstLoggedDurationMs).toBeLessThan(40)
     expect(secondLoggedDurationMs).toBeGreaterThan(40)
+  })
+
+  describe('pending connection warning', () => {
+    const connectParams = { hostname: 'kits.example.com', port: '8443', protocol: 'https:' }
+
+    // beforeConnect is published in each test, as async context set here wouldn't reach the test
+    beforeEach(() => {
+      vi.useFakeTimers()
+      mockConfig()
+      registerConnectTiming()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    test('warns once when the proxy tunnel has not opened', () => {
+      beforeConnectChannel.publish({ connectParams })
+      vi.advanceTimersByTime(PENDING_WARNING_MS - 1)
+      expect(loggerWarnSpy).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(PENDING_WARNING_MS * 3)
+      expect(loggerWarnSpy).toHaveBeenCalledTimes(1)
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
+        '#instrumentation - undici - KITS external gateway connection still pending (host=kits.example.com:8443, proxyTunnel=not open)',
+        {
+          type: 'http',
+          code: RURALPAYMENTS_CONNECT_TIMING_001,
+          requestTimeMs: expect.any(Number)
+        }
+      )
+    })
+
+    test('shows when the tunnel is open but the handshake has not finished', () => {
+      beforeConnectChannel.publish({ connectParams })
+      proxyConnectedChannel.publish({ connectParams: {} })
+      vi.advanceTimersByTime(PENDING_WARNING_MS)
+
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/still pending \(.*proxyTunnel=open, tunnelMs=.*, handshakeMs=/),
+        expect.anything()
+      )
+    })
+
+    test('does not warn once connected', () => {
+      beforeConnectChannel.publish({ connectParams })
+      connectedChannel.publish({ connectParams })
+      vi.advanceTimersByTime(PENDING_WARNING_MS)
+
+      expect(loggerWarnSpy).not.toHaveBeenCalled()
+    })
+
+    test('does not warn again once the connection has failed', () => {
+      beforeConnectChannel.publish({ connectParams })
+      connectErrorChannel.publish({ connectParams, error: new Error('boom') })
+      vi.advanceTimersByTime(PENDING_WARNING_MS)
+
+      expect(loggerWarnSpy).toHaveBeenCalledTimes(1)
+      expect(loggerWarnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('connection failed'),
+        expect.anything()
+      )
+    })
+
+    test('does not warn after unregistering', () => {
+      beforeConnectChannel.publish({ connectParams })
+      unregisterConnectTiming()
+      vi.advanceTimersByTime(PENDING_WARNING_MS)
+
+      expect(loggerWarnSpy).not.toHaveBeenCalled()
+    })
   })
 
   test('registerConnectTiming is idempotent', () => {
