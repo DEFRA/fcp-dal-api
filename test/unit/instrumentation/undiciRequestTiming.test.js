@@ -42,11 +42,14 @@ describe('undiciRequestTiming', () => {
   })
 
   // Publishes an event, after the given time has passed
-  const publish = (event, request, afterMs = 0) => {
+  const publish = (event, request, afterMs = 0, responseHeaders = []) => {
     now += afterMs
     channels[event].publish({
       request,
-      ...(event === 'headers' && { response: { statusCode: 200 } }),
+      ...(event === 'headers' && {
+        // undici publishes the headers as a flat list of name and value buffers
+        response: { statusCode: 200, headers: responseHeaders.map((item) => Buffer.from(item)) }
+      }),
       ...(event === 'error' && { error: new Error('boom') })
     })
   }
@@ -93,12 +96,40 @@ describe('undiciRequestTiming', () => {
 
     expect(logger.info).toHaveBeenCalledTimes(1)
     expect(logger.info).toHaveBeenCalledWith(
-      `#instrumentation - undici - KITS ${gateway} gateway request completed (path=/external/some-path, status=200, queueMs=5, waitMs=840.46, downloadMs=2)`,
+      `#instrumentation - undici - KITS ${gateway} gateway request completed (path=/external/some-path, status=200, queueMs=5, waitMs=840.46, downloadMs=2, connection=none, keepAlive=none)`,
       {
         type: 'http',
         code: RURALPAYMENTS_REQUEST_TIMING_001,
         requestTimeMs: expect.closeTo(847.456)
       }
+    )
+  })
+
+  test.each([
+    [['Connection', 'close'], 'connection=close, keepAlive=none'],
+    [
+      ['connection', 'keep-alive', 'Keep-Alive', 'timeout=5, max=100'],
+      'connection=keep-alive, keepAlive=timeout=5, max=100'
+    ],
+    [['Set-Cookie', 'session=secret'], 'connection=none, keepAlive=none']
+  ])('logs only the connection headers from the response headers %j', (headers, expected) => {
+    mockConfig()
+    registerRequestTiming()
+
+    const request = makeRequest()
+    publish('create', request)
+    publish('sendHeaders', request)
+    publish('headers', request, 0, headers)
+    publish('trailers', request)
+
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining(`downloadMs=0, ${expected})`),
+      expect.anything()
+    )
+    expect(logger.info).not.toHaveBeenCalledWith(
+      expect.stringContaining('secret'),
+      expect.anything()
     )
   })
 
