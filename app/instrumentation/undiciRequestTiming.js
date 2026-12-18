@@ -1,5 +1,6 @@
 import diagnosticsChannel from 'node:diagnostics_channel'
 import { performance } from 'node:perf_hooks'
+import { util } from 'undici'
 import { config as appConfig } from '../config.js'
 import { logger } from '../logger/logger.js'
 import { RURALPAYMENTS_REQUEST_TIMING_001 } from '../logger/codes.js'
@@ -53,10 +54,19 @@ export function onSendHeaders({ request }) {
   }
 }
 
+// Shows whether the gateway asked for the connection to be closed, or limited how long it can be
+// idle for, either of which stops it being reused whatever kits.keepAliveTimeoutMs is set to.
+// undici publishes the raw headers, as a flat list of name and value buffers.
+function formatConnectionHeaders(rawHeaders) {
+  const { connection = 'none', 'keep-alive': keepAlive = 'none' } = util.parseHeaders(rawHeaders)
+  return `connection=${connection}, keepAlive=${keepAlive}`
+}
+
 export function onRequestHeaders({ request, response }) {
   const timing = timings.get(request)
   if (timing) {
     timing.status = response.statusCode
+    timing.connectionHeaders = formatConnectionHeaders(response.headers)
     startPhase(timing, 'download')
   }
 }
@@ -87,10 +97,10 @@ export function onRequestTrailers({ request }) {
   if (!timing) {
     return
   }
-  const { gateway, status, durations, requestTimeMs } = timing
+  const { gateway, status, connectionHeaders, durations, requestTimeMs } = timing
 
   logger.info(
-    `#instrumentation - undici - KITS ${gateway} gateway request completed (path=${maskUrlPII(request.path)}, status=${status}, ${durations.join(', ')})`,
+    `#instrumentation - undici - KITS ${gateway} gateway request completed (path=${maskUrlPII(request.path)}, status=${status}, ${durations.join(', ')}, ${connectionHeaders})`,
     { type: 'http', code: RURALPAYMENTS_REQUEST_TIMING_001, requestTimeMs }
   )
 }
