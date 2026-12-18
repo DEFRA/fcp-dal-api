@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { Query, ReferenceData } from '../../../../app/graphql/resolvers/reference-data/query.js'
 
 describe('Reference Data Query Resolver', () => {
-  it('referenceData returns an empty object', () => {
+  test('referenceData returns an empty object', () => {
     expect(Query.referenceData()).toEqual({})
   })
 })
@@ -19,7 +19,7 @@ describe('ReferenceData', () => {
     }
   })
 
-  it('countriesCurrencies returns a code/currency pair for each entry', async () => {
+  test('countriesCurrencies returns a code/currency pair for each entry', async () => {
     mockDataSources.ruralPaymentsReferenceData.getCountryCodes.mockResolvedValue({
       countriesCurrency: {
         GB: 'GBP',
@@ -46,7 +46,7 @@ describe('ReferenceData', () => {
       })
     })
 
-    it('records a reference-data entity for countries/currencies', async () => {
+    test('records a reference-data entity for countries/currencies', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await ReferenceData.countriesCurrencies(
@@ -63,12 +63,12 @@ describe('ReferenceData', () => {
       })
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       await ReferenceData.countriesCurrencies(null, null, { dataSources: mockDataSources }, info)
     })
   })
 
-  it('legalStatuses returns a code/description pair for each entry', async () => {
+  test('legalStatuses returns a code/description pair for each entry', async () => {
     mockDataSources.ruralPaymentsReferenceData.getReferenceData.mockResolvedValue({
       _data: [
         { id: 1, type: 'Sole Trader' },
@@ -94,7 +94,7 @@ describe('ReferenceData', () => {
       mockDataSources.ruralPaymentsReferenceData.getReferenceData.mockResolvedValue({ _data: [] })
     })
 
-    it('records a reference-data entity for the business legal statuses', async () => {
+    test('records a reference-data entity for the business legal statuses', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await ReferenceData.legalStatuses(
@@ -111,7 +111,7 @@ describe('ReferenceData', () => {
       })
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       await ReferenceData.legalStatuses(null, null, { dataSources: mockDataSources }, info)
     })
   })

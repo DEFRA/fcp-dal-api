@@ -1,5 +1,5 @@
 import { gql, GraphQLClient } from 'graphql-request'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 const isCustomerEmailRegisteredQuery = gql`
@@ -9,7 +9,7 @@ const isCustomerEmailRegisteredQuery = gql`
 `
 
 describe('isCustomerEmailRegistered Query', () => {
-  it('should report a known email address as registered', async () => {
+  test('should report a known email address as registered', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       isCustomerEmailRegisteredQuery,
@@ -21,7 +21,7 @@ describe('isCustomerEmailRegistered Query', () => {
     expect(response.isCustomerEmailRegistered).toBe(true)
   })
 
-  it('should report an unknown email address as not registered', async () => {
+  test('should report an unknown email address as not registered', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       isCustomerEmailRegisteredQuery,
@@ -33,7 +33,7 @@ describe('isCustomerEmailRegistered Query', () => {
     expect(response.isCustomerEmailRegistered).toBe(false)
   })
 
-  it('should match known email addresses case-insensitively', async () => {
+  test('should match known email addresses case-insensitively', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       isCustomerEmailRegisteredQuery,
@@ -45,7 +45,7 @@ describe('isCustomerEmailRegistered Query', () => {
     expect(response.isCustomerEmailRegistered).toBe(true)
   })
 
-  it('should correctly handle email addresses containing characters that are meaningful in a URL', async () => {
+  test('should correctly handle email addresses containing characters that are meaningful in a URL', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       isCustomerEmailRegisteredQuery,

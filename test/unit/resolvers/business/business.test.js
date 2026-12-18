@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, vi, test } from 'vitest'
 import { NotFound } from '../../../../app/errors/graphql.js'
 import { Business, BusinessCustomer } from '../../../../app/graphql/resolvers/business/business.js'
 import {
@@ -229,11 +229,11 @@ const dataSources = {
 const mockBusiness = { organisationId: 'mockId', sbi: 'mockSbi' }
 
 describe('Business', () => {
-  it('land', () => {
+  test('land', () => {
     expect(Business.land(mockBusiness)).toEqual(mockBusiness)
   })
 
-  it('customers', async () => {
+  test('customers', async () => {
     const transformedData = transformOrganisationCustomers(
       [
         {
@@ -353,7 +353,7 @@ describe('Business', () => {
     expect(result[0].sbi).toEqual(mockBusiness.sbi)
   })
 
-  it('customer', async () => {
+  test('customer', async () => {
     const customer = {
       id: 5263421,
       firstName: 'Nicholas',
@@ -383,7 +383,7 @@ describe('Business', () => {
     expect(result.sbi).toEqual(mockBusiness.sbi)
   })
 
-  it('handle customer not found', async () => {
+  test('handle customer not found', async () => {
     // arrange
     const requestLogger = { warn: vi.fn() }
 
@@ -397,7 +397,7 @@ describe('Business', () => {
     ).rejects.toEqual(new NotFound('Customer not found'))
   })
 
-  it('logs which business and customer could not be matched, on the request logger', async () => {
+  test('logs which business and customer could not be matched, on the request logger', async () => {
     // arrange
     const requestLogger = { warn: vi.fn() }
 
@@ -415,7 +415,7 @@ describe('Business', () => {
     )
   })
 
-  it('does not log the sbi or the full crn when the customer is not found', async () => {
+  test('does not log the sbi or the full crn when the customer is not found', async () => {
     // arrange
     const requestLogger = { warn: vi.fn() }
 
@@ -432,7 +432,7 @@ describe('Business', () => {
     expect(logged).not.toContain('9123456789')
   })
 
-  it('countyParishHoldings', async () => {
+  test('countyParishHoldings', async () => {
     dataSources.ruralPaymentsBusiness.getCountyParishHoldingsBySBI.mockImplementationOnce(
       async () => [
         {
@@ -477,7 +477,7 @@ describe('Business', () => {
     )
   })
 
-  it('agreements', async () => {
+  test('agreements', async () => {
     dataSources.ruralPaymentsBusiness.getAgreementsBySBI.mockImplementationOnce(async () => [
       {
         contract_id: 'mockContractId',
@@ -545,7 +545,7 @@ describe('Business', () => {
     ])
   })
 
-  it('info - internal gateway should return transformed business data when found', async () => {
+  test('info - internal gateway should return transformed business data when found', async () => {
     const organisationId = '1'
     const mockOrganisation = { id: '1', name: 'Test Farm' }
 
@@ -614,7 +614,7 @@ describe('Business', () => {
     })
   })
 
-  it('should handle errors from dataSource for internal gateway', async () => {
+  test('should handle errors from dataSource for internal gateway', async () => {
     const sbi = '823456789'
     const error = new Error('Database error')
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockRejectedValue(error)
@@ -625,7 +625,7 @@ describe('Business', () => {
   })
 
   describe('applications', () => {
-    it('should return applications list for specified SBI', async () => {
+    test('should return applications list for specified SBI', async () => {
       dataSources.ruralPaymentsBusiness.getApplicationsBySBI.mockResolvedValueOnce([
         {
           sbi: 'mock-sbi',
@@ -701,7 +701,7 @@ describe('Business', () => {
   describe('permittedFunctions', () => {
     const { getAuthorisedFunctionsByOrganisationId } = dataSources.ruralPaymentsBusiness
 
-    it('maps each requested function to its upstream authorisation flag, in order', async () => {
+    test('maps each requested function to its upstream authorisation flag, in order', async () => {
       getAuthorisedFunctionsByOrganisationId.mockResolvedValueOnce({
         viewLand: true,
         amendBusinessDetails: false
@@ -723,7 +723,7 @@ describe('Business', () => {
       ])
     })
 
-    it('defaults to not permitted when the upstream omits a requested function', async () => {
+    test('defaults to not permitted when the upstream omits a requested function', async () => {
       getAuthorisedFunctionsByOrganisationId.mockResolvedValueOnce({
         viewLand: true
       })
@@ -744,7 +744,7 @@ describe('Business', () => {
   describe('audit trail', () => {
     const info = { path: { key: 'business', typename: 'Query', prev: undefined } }
 
-    it('info records a business entity keyed by sbi', async () => {
+    test('info records a business entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValueOnce({
         id: '1',
@@ -760,7 +760,7 @@ describe('Business', () => {
       })
     })
 
-    it('info does not record anything when a pre-resolved business info is already present', async () => {
+    test('info does not record anything when a pre-resolved business info is already present', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await Business.info(
@@ -774,7 +774,7 @@ describe('Business', () => {
       expect(dataSources.ruralPaymentsBusiness.getOrganisationById).not.toHaveBeenCalled()
     })
 
-    it('countyParishHoldings records a cph-list entity keyed by sbi', async () => {
+    test('countyParishHoldings records a cph-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       dataSources.ruralPaymentsBusiness.getCountyParishHoldingsBySBI.mockResolvedValueOnce([])
 
@@ -792,7 +792,7 @@ describe('Business', () => {
       })
     })
 
-    it('customers records a person-list entity keyed by sbi', async () => {
+    test('customers records a person-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await Business.customers(mockBusiness, null, withServices({ dataSources, auditTrail }), info)
@@ -804,7 +804,7 @@ describe('Business', () => {
       })
     })
 
-    it('agreements records an agreement-list entity keyed by sbi', async () => {
+    test('agreements records an agreement-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       dataSources.ruralPaymentsBusiness.getAgreementsBySBI.mockResolvedValueOnce([])
 
@@ -822,7 +822,7 @@ describe('Business', () => {
       })
     })
 
-    it('applications records an application-list entity keyed by sbi', async () => {
+    test('applications records an application-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       dataSources.ruralPaymentsBusiness.getApplicationsBySBI.mockResolvedValueOnce([])
 
@@ -840,7 +840,7 @@ describe('Business', () => {
       })
     })
 
-    it('bankAccounts records the FRN as an account and a bank-account entity', async () => {
+    test('bankAccounts records the FRN as an account and a bank-account entity', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValueOnce('mockId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValueOnce({
@@ -865,7 +865,7 @@ describe('Business', () => {
       })
     })
 
-    it('bankAccounts still records the attempted bank-account entity when the FRN cannot be found', async () => {
+    test('bankAccounts still records the attempted bank-account entity when the FRN cannot be found', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValueOnce('mockId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValueOnce({
@@ -888,7 +888,7 @@ describe('Business', () => {
       })
     })
 
-    it('bankAccounts still records an attempted bank-account entity when the organisation lookup itself fails', async () => {
+    test('bankAccounts still records an attempted bank-account entity when the organisation lookup itself fails', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
       dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValueOnce('mockId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockRejectedValueOnce(
@@ -911,7 +911,7 @@ describe('Business', () => {
       })
     })
 
-    it('customer records a person-list entity keyed by sbi and crn/personId accounts', async () => {
+    test('customer records a person-list entity keyed by sbi and crn/personId accounts', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
 
       const result = await Business.customer(
@@ -931,7 +931,7 @@ describe('Business', () => {
       expect(result.sbi).toEqual(mockBusiness.sbi)
     })
 
-    it('permittedFunctions records a permitted-function-list entity keyed by sbi', async () => {
+    test('permittedFunctions records a permitted-function-list entity keyed by sbi', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       const { getAuthorisedFunctionsByOrganisationId } = dataSources.ruralPaymentsBusiness
       getAuthorisedFunctionsByOrganisationId.mockResolvedValueOnce({ viewLand: true })
@@ -950,7 +950,7 @@ describe('Business', () => {
       })
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValueOnce({
         id: '1',
         name: 'Test Farm'
@@ -962,7 +962,7 @@ describe('Business', () => {
 })
 
 describe('BusinessCustomer', () => {
-  it('permissionGroups', async () => {
+  test('permissionGroups', async () => {
     const customers = [
       {
         id: 5263421,
@@ -1094,7 +1094,7 @@ describe('BusinessCustomer', () => {
     }
   })
 
-  it('permissionGroups records a permission-list entity without duplicating account fields recorded by Business.customer', async () => {
+  test('permissionGroups records a permission-list entity without duplicating account fields recorded by Business.customer', async () => {
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = { path: { key: 'business', typename: 'Query', prev: undefined } }
 

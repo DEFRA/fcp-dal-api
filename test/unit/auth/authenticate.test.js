@@ -3,7 +3,7 @@ import { errors } from 'jose'
 import jwt from 'jsonwebtoken'
 import { generateKeyPairSync } from 'node:crypto'
 import nock from 'nock'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { authorisedEntities, config } from '../../../app/config.js'
 import { Forbidden, HttpError, Unauthorized } from '../../../app/errors/graphql.js'
 import { JWKS } from '../../../app/data-sources/JWKS.js'
@@ -139,7 +139,7 @@ describe('authenticate', () => {
         config.set('auth.disabled', originalAuthDisabledValue) // restore the original setting
       })
 
-      it('should return default auth details when request has no auth', async () => {
+      test('should return default auth details when request has no auth', async () => {
         const { getAuthorisedEntity } = await import('../../../app/auth/authenticate.js?r=3')
 
         expect(await getAuthorisedEntity({})).toEqual({
@@ -1448,11 +1448,11 @@ describe('authenticate', () => {
         config.set('auth.disabled', originalAuthDisabledValue)
       })
 
-      it('allows a verified token for an authorised entity', () => {
+      test('allows a verified token for an authorised entity', () => {
         expect(() => requireAuthorisedEntity(authorised)).not.toThrow()
       })
 
-      it.each([
+      test.each([
         ['missing-token', 'Access token required'],
         ['invalid-token', 'Invalid access token'],
         ['expired-token', 'Access token has expired']
@@ -1471,7 +1471,7 @@ describe('authenticate', () => {
         )
       })
 
-      it('throws HttpError (503) when signing key retrieval fails', () => {
+      test('throws HttpError (503) when signing key retrieval fails', () => {
         const auth = {
           ...unauthenticated,
           failureReason: 'signing-key-retrieval-failed'
@@ -1489,7 +1489,7 @@ describe('authenticate', () => {
         )
       })
 
-      it.each([
+      test.each([
         ['absent', undefined],
         ['unclassified', unauthenticated]
       ])('throws a generic Unauthorized error for %s auth details', (_description, auth) => {
@@ -1505,7 +1505,7 @@ describe('authenticate', () => {
         )
       })
 
-      it('throws Forbidden (403) when the token is valid but not for an authorised entity', () => {
+      test('throws Forbidden (403) when the token is valid but not for an authorised entity', () => {
         expect(() => requireAuthorisedEntity(unrecognised)).toThrow(Forbidden)
         expect(() => requireAuthorisedEntity(unrecognised)).toThrow(
           expect.objectContaining({
@@ -1520,7 +1520,7 @@ describe('authenticate', () => {
     })
 
     describe('when auth is disabled', () => {
-      it('allows any request through', () => {
+      test('allows any request through', () => {
         expect(config.get('auth.disabled')).toBe(true)
         expect(() => requireAuthorisedEntity(unauthenticated)).not.toThrow()
         expect(() => requireAuthorisedEntity(unrecognised)).not.toThrow()
@@ -1529,35 +1529,35 @@ describe('authenticate', () => {
   })
 
   describe('checkAuthEntity', () => {
-    it('allows a service name in the allow-list', () => {
+    test('allows a service name in the allow-list', () => {
       expect(() => checkAuthEntity('SINGLE_FRONT_DOOR', ['SINGLE_FRONT_DOOR'])).not.toThrow()
     })
 
-    it('throws Unauthorized when the service name is not allowed', () => {
+    test('throws Unauthorized when the service name is not allowed', () => {
       expect(() => checkAuthEntity('unknown-unauthorised-service', ['SINGLE_FRONT_DOOR'])).toThrow(
         Unauthorized
       )
     })
 
-    it('allows ADMIN regardless of the allow-list', () => {
+    test('allows ADMIN regardless of the allow-list', () => {
       expect(() => checkAuthEntity('ADMIN', ['SOME_GROUP'])).not.toThrow()
     })
   })
 
   describe('checkServiceAccountAccess', () => {
-    it('does not throw for a non-service-account caller', () => {
+    test('does not throw for a non-service-account caller', () => {
       expect(() => checkServiceAccountAccess(false, false, false)).not.toThrow()
     })
 
-    it('does not throw when the field has serviceAccountPermitted: true', () => {
+    test('does not throw when the field has serviceAccountPermitted: true', () => {
       expect(() => checkServiceAccountAccess(true, true, false)).not.toThrow()
     })
 
-    it('does not throw for an ADMIN bypass, even with serviceAccountPermitted: false', () => {
+    test('does not throw for an ADMIN bypass, even with serviceAccountPermitted: false', () => {
       expect(() => checkServiceAccountAccess(true, false, true)).not.toThrow()
     })
 
-    it('throws Unauthorized for a service account on a field with serviceAccountPermitted: false', () => {
+    test('throws Unauthorized for a service account on a field with serviceAccountPermitted: false', () => {
       expect(() => checkServiceAccountAccess(true, false, false)).toThrow(Unauthorized)
     })
   })
@@ -1567,34 +1567,34 @@ describe('authenticate', () => {
     const externalAuthContext = { externalAuthHeader: 'Bearer token' }
     const serviceAccountAuthContext = { serviceAccount: 'service-account@example.com' }
 
-    it('does not throw when the field has no userType restriction', () => {
+    test('does not throw when the field has no userType restriction', () => {
       expect(() => checkUserAccess(internalAuthContext, undefined)).not.toThrow()
       expect(() => checkUserAccess(externalAuthContext, [])).not.toThrow()
     })
 
-    it('does not throw for any caller when userType allows ALL', () => {
+    test('does not throw for any caller when userType allows ALL', () => {
       expect(() => checkUserAccess(internalAuthContext, ['ALL'])).not.toThrow()
       expect(() => checkUserAccess(externalAuthContext, ['ALL'])).not.toThrow()
       expect(() => checkUserAccess(serviceAccountAuthContext, ['ALL'])).not.toThrow()
     })
 
-    it('does not throw for an internal caller when userType allows INTERNAL', () => {
+    test('does not throw for an internal caller when userType allows INTERNAL', () => {
       expect(() => checkUserAccess(internalAuthContext, ['INTERNAL'])).not.toThrow()
     })
 
-    it('does not throw for an external caller when userType allows EXTERNAL', () => {
+    test('does not throw for an external caller when userType allows EXTERNAL', () => {
       expect(() => checkUserAccess(externalAuthContext, ['EXTERNAL'])).not.toThrow()
     })
 
-    it('throws Unauthorized for an internal caller when userType only allows EXTERNAL', () => {
+    test('throws Unauthorized for an internal caller when userType only allows EXTERNAL', () => {
       expect(() => checkUserAccess(internalAuthContext, ['EXTERNAL'])).toThrow(Unauthorized)
     })
 
-    it('throws Unauthorized for an external caller when userType only allows INTERNAL', () => {
+    test('throws Unauthorized for an external caller when userType only allows INTERNAL', () => {
       expect(() => checkUserAccess(externalAuthContext, ['INTERNAL'])).toThrow(Unauthorized)
     })
 
-    it('throws Unauthorized for a service account when the field has a userType restriction', () => {
+    test('throws Unauthorized for a service account when the field has a userType restriction', () => {
       expect(() => checkUserAccess(serviceAccountAuthContext, ['INTERNAL'])).toThrow(Unauthorized)
     })
   })
@@ -1658,7 +1658,7 @@ describe('authenticate', () => {
       )
     })
 
-    it('authDirectiveTransformer should not impact output schema', async () => {
+    test('authDirectiveTransformer should not impact output schema', async () => {
       const transformedSchema = authDirectiveTransformer(schema)
       expect(findBreakingChanges(schema, transformedSchema)).toHaveLength(0)
     })
@@ -1700,7 +1700,7 @@ describe('authenticate', () => {
         authContext: { serviceAccount: 'service-account@example.com' }
       })
 
-      it('denies a caller with an unrecognised entity ID', async () => {
+      test('denies a caller with an unrecognised entity ID', async () => {
         const result = await run('gatedQueryFieldDefault', {
           auth: { entityId: 'unknown-app', serviceName: 'unknown-unauthorised-service' },
           authContext: {}
@@ -1713,7 +1713,7 @@ describe('authenticate', () => {
         expect(result.data.gatedQueryFieldDefault).toBeNull()
       })
 
-      it('returns permitted fields alongside errors for forbidden fields', async () => {
+      test('returns permitted fields alongside errors for forbidden fields', async () => {
         const result = await run('open gatedQueryFieldDefault', {
           auth: {
             authName: 'unknown-unauthorised-service',
@@ -1740,7 +1740,7 @@ describe('authenticate', () => {
         ])
       })
 
-      it('denies an authorised caller access to a root field without @auth', async () => {
+      test('denies an authorised caller access to a root field without @auth', async () => {
         const result = await run('unguarded', {
           auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
           authContext: {}
@@ -1757,7 +1757,7 @@ describe('authenticate', () => {
         ])
       })
 
-      it('denies access to fields nested under a root field without @auth', async () => {
+      test('denies access to fields nested under a root field without @auth', async () => {
         const result = await run('unguardedNested { value }', {
           auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
           authContext: {}
@@ -1767,7 +1767,7 @@ describe('authenticate', () => {
         expect(result.errors?.[0].path).toEqual(['unguardedNested'])
       })
 
-      it('denies an authorised caller access to a mutation without @auth', async () => {
+      test('denies an authorised caller access to a mutation without @auth', async () => {
         const result = await run(
           'unguardedMutation',
           {
@@ -1783,7 +1783,7 @@ describe('authenticate', () => {
         )
       })
 
-      it('allows fields without @auth nested under a guarded root field', async () => {
+      test('allows fields without @auth nested under a guarded root field', async () => {
         const result = await run('guardedNested { value }', {
           auth: {
             entityId: sfdEntityId,
@@ -1797,7 +1797,7 @@ describe('authenticate', () => {
         expect(result.data.guardedNested).toEqual({ value: 'i' })
       })
 
-      it('allows any authorised consumer to access a field with @auth(consumers: [ALL_CONSUMERS])', async () => {
+      test('allows any authorised consumer to access a field with @auth(consumers: [ALL_CONSUMERS])', async () => {
         const result = await run('open', {
           auth: {
             entityId: sfdEntityId,
@@ -1811,7 +1811,7 @@ describe('authenticate', () => {
         expect(result.data.open).toBe('e')
       })
 
-      it('denies an unauthorised caller access to a field with @auth(consumers: [ALL_CONSUMERS])', async () => {
+      test('denies an unauthorised caller access to a field with @auth(consumers: [ALL_CONSUMERS])', async () => {
         const result = await run('open', {
           auth: { entityId: 'unknown-app', serviceName: 'unknown-unauthorised-service' },
           authContext: {}
@@ -1823,7 +1823,7 @@ describe('authenticate', () => {
         )
       })
 
-      it('allows a non-service-account caller with the required entity ID', async () => {
+      test('allows a non-service-account caller with the required entity ID', async () => {
         const result = await run('gatedQueryFieldDefault', {
           auth: {
             entityId: sfdEntityId,
@@ -1836,13 +1836,13 @@ describe('authenticate', () => {
         expect(result.data.gatedQueryFieldDefault).toBe('a')
       })
 
-      it('allows a service account on a Query field ', async () => {
+      test('allows a service account on a Query field ', async () => {
         const result = await run('gatedQueryFieldDefault', serviceAccountContext(sfdEntityId))
         expect(result.errors).toBeUndefined()
         expect(result.data.gatedQueryFieldDefault).toBe('a')
       })
 
-      it('denies a service account access to Mutations', async () => {
+      test('denies a service account access to Mutations', async () => {
         const result = await run('gatedMutationFieldDefault', serviceAccountContext(sfdEntityId), {
           mutation: true
         })
@@ -1850,7 +1850,7 @@ describe('authenticate', () => {
         expect(result.errors[0].message).toMatch(/not available to service accounts/)
       })
 
-      it('allows an ADMIN-group service account on a Mutation field', async () => {
+      test('allows an ADMIN-group service account on a Mutation field', async () => {
         const result = await run(
           'gatedMutationFieldDefault',
           serviceAccountContext(adminEntityId),
@@ -1860,7 +1860,7 @@ describe('authenticate', () => {
         expect(result.data.gatedMutationFieldDefault).toBe('c')
       })
 
-      it('allows an ADMIN app service account on a Mutation field', async () => {
+      test('allows an ADMIN app service account on a Mutation field', async () => {
         const result = await run(
           'gatedMutationFieldDefault',
           serviceAccountContext(adminEntityId),
@@ -1884,7 +1884,7 @@ describe('authenticate', () => {
           contextValue
         })
 
-      it('allows an internal caller', async () => {
+      test('allows an internal caller', async () => {
         const result = await run({
           auth: {
             entityId: sfdEntityId,
@@ -1897,7 +1897,7 @@ describe('authenticate', () => {
         expect(result.data.gatedQueryFieldInternalOnly).toBe('a')
       })
 
-      it('denies an external caller', async () => {
+      test('denies an external caller', async () => {
         const result = await run({
           auth: {
             entityId: sfdEntityId,
@@ -1909,7 +1909,7 @@ describe('authenticate', () => {
         expect(result.errors?.[0].message).toMatch(/not available to this user type/)
       })
 
-      it('denies a service account', async () => {
+      test('denies a service account', async () => {
         const result = await run({
           auth: {
             entityId: sfdEntityId,
@@ -1921,7 +1921,7 @@ describe('authenticate', () => {
         expect(result.errors?.[0].message).toMatch(/not available to this user type/)
       })
 
-      it('denies an ADMIN external caller', async () => {
+      test('denies an ADMIN external caller', async () => {
         const result = await run({
           auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
           authContext: { externalAuthHeader: 'Bearer token' }
@@ -1929,7 +1929,7 @@ describe('authenticate', () => {
         expect(result.errors?.[0].message).toMatch(/not available to this user type/)
       })
 
-      it('allows an ADMIN internal caller', async () => {
+      test('allows an ADMIN internal caller', async () => {
         const result = await run({
           auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
           authContext: { internalAuthHeader: 'user@defra.gov.uk' }
@@ -1938,7 +1938,7 @@ describe('authenticate', () => {
         expect(result.data.gatedQueryFieldInternalOnly).toBe('a')
       })
 
-      it('denies an ADMIN service account caller when an internal user is required', async () => {
+      test('denies an ADMIN service account caller when an internal user is required', async () => {
         const result = await run({
           auth: { entityId: adminEntityId, authName: 'ADMIN', serviceName: 'admin' },
           authContext: { serviceAccount: 'service-account@example.com' }
@@ -1990,7 +1990,7 @@ describe('authenticate', () => {
         `
         const rootValue = { unguardedParent: { guarded: 'a', open: 'b' } }
 
-        it.each(['SINGLE_FRONT_DOOR', 'ADMIN'])(
+        test.each(['SINGLE_FRONT_DOOR', 'ADMIN'])(
           'denies %s the nested fields when the root field has no @auth',
           async (authName) => {
             const result = await run(
@@ -2007,7 +2007,7 @@ describe('authenticate', () => {
           }
         )
 
-        it('logs the missing root field directive', async () => {
+        test('logs the missing root field directive', async () => {
           warn.mockClear()
           await run(
             typeDefs,
@@ -2043,7 +2043,7 @@ describe('authenticate', () => {
           restrictedParent: { open: 'c' }
         }
 
-        it('allows a consumer permitted by the restrictive child under an ALL_CONSUMERS parent', async () => {
+        test('allows a consumer permitted by the restrictive child under an ALL_CONSUMERS parent', async () => {
           const result = await run(
             typeDefs,
             '{ openParent { restricted unrestricted } }',
@@ -2055,7 +2055,7 @@ describe('authenticate', () => {
           expect(result.data.openParent).toEqual({ restricted: 'a', unrestricted: 'b' })
         })
 
-        it('denies a consumer not permitted by the restrictive child under an ALL_CONSUMERS parent', async () => {
+        test('denies a consumer not permitted by the restrictive child under an ALL_CONSUMERS parent', async () => {
           const result = await run(
             typeDefs,
             '{ openParent { restricted unrestricted } }',
@@ -2069,7 +2069,7 @@ describe('authenticate', () => {
           ])
         })
 
-        it('allows a consumer permitted by the restrictive parent to an ALL_CONSUMERS child', async () => {
+        test('allows a consumer permitted by the restrictive parent to an ALL_CONSUMERS child', async () => {
           const result = await run(
             typeDefs,
             '{ restrictedParent { open } }',
@@ -2081,7 +2081,7 @@ describe('authenticate', () => {
           expect(result.data.restrictedParent).toEqual({ open: 'c' })
         })
 
-        it('does not widen a restrictive parent with an ALL_CONSUMERS child', async () => {
+        test('does not widen a restrictive parent with an ALL_CONSUMERS child', async () => {
           const result = await run(
             typeDefs,
             '{ restrictedParent { open } }',

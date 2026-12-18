@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { convertSquareMetersToHectares } from '../../../app/utils/numbers'
 
 describe('#convertSquareMetersToHectares', () => {
-  it('should convert square meters to hectares', () => {
+  test('should convert square meters to hectares', () => {
     expect(convertSquareMetersToHectares(10_000)).toBe(1)
     expect(convertSquareMetersToHectares(5_000)).toBe(0.5)
     expect(convertSquareMetersToHectares(10_000.1)).toBe(1) // should round down sensibly
@@ -10,11 +10,11 @@ describe('#convertSquareMetersToHectares', () => {
     expect(convertSquareMetersToHectares('10000')).toBe(1) // string input
   })
 
-  it('should return 0 if the original value was 0', () => {
+  test('should return 0 if the original value was 0', () => {
     expect(convertSquareMetersToHectares(0)).toBe(0)
   })
 
-  it('should handle invalid inputs gracefully', () => {
+  test('should handle invalid inputs gracefully', () => {
     expect(convertSquareMetersToHectares(null)).toBe(null) // null input
     expect(convertSquareMetersToHectares(undefined)).toBe(null) // undefined input
     expect(convertSquareMetersToHectares('invalid')).toBe(null) // non-numeric string

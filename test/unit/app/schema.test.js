@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { config } from '../../../app/config.js'
 import { createSchema } from '../../../app/graphql/schema.js'
 
@@ -6,7 +6,7 @@ describe('GraphQL schema', () => {
   const cdpEnv = config.get('cdp.env')
   const authDisabled = config.get('auth.disabled')
 
-  it('should create a schema without throwing an error', async () => {
+  test('should create a schema without throwing an error', async () => {
     await expect(createSchema()).resolves.not.toThrow()
   })
 
@@ -23,7 +23,7 @@ describe('GraphQL schema', () => {
       config.set('cdp.env', cdpEnv) // reset to original state after import
     })
 
-    it('should throw an error to guard higher environments', async () => {
+    test('should throw an error to guard higher environments', async () => {
       await expect(createSchema()).rejects.toThrow('Cannot disable auth outside of dev environment')
     })
   })

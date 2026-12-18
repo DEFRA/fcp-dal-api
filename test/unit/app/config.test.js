@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { decodeBase64Config } from '../../../app/config.js'
 
 const loadFreshConfig = async () => {
@@ -108,7 +108,7 @@ describe('config', () => {
     vi.stubEnv('HITACHI_DISABLE_AUTH', 'true')
   })
 
-  it('should have default values when optional env vars are unset', async () => {
+  test('should have default values when optional env vars are unset', async () => {
     const { config, authorisedEntities } = await loadFreshConfig()
 
     expect(config.get('nodeEnv')).toBe('production')
@@ -138,7 +138,7 @@ describe('config', () => {
     expect(authorisedEntities).toEqual({})
   })
 
-  it('should read values from the environment when supplied', async () => {
+  test('should read values from the environment when supplied', async () => {
     stubEnabledAuthentication()
 
     vi.stubEnv('NODE_ENV', 'development')
@@ -264,7 +264,7 @@ describe('config', () => {
     expect(config.get('mongo.cacheTtlSeconds.businesses')).toBe(7200)
   })
 
-  it('requires trust and mandatory consumer configuration when authentication is enabled', async () => {
+  test('requires trust and mandatory consumer configuration when authentication is enabled', async () => {
     vi.stubEnv('DISABLE_AUTH', 'false')
     vi.stubEnv('ENVIRONMENT', 'dev')
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com')
@@ -286,7 +286,7 @@ describe('config', () => {
     await expect(loadFreshConfig()).rejects.toEqual(new Error(expectedErrors.join('\n')))
   })
 
-  it('requires certificates and keys when KITS mTLS is enabled', async () => {
+  test('requires certificates and keys when KITS mTLS is enabled', async () => {
     vi.stubEnv('KITS_DISABLE_MTLS', 'false')
 
     const expectedErrors = [
@@ -299,7 +299,7 @@ describe('config', () => {
     await expect(loadFreshConfig()).rejects.toEqual(new Error(expectedErrors.join('\n')))
   })
 
-  it('requires Entra configuration when Hitachi authentication is enabled', async () => {
+  test('requires Entra configuration when Hitachi authentication is enabled', async () => {
     vi.stubEnv('HITACHI_DISABLE_AUTH', 'false')
 
     const expectedErrors = [
@@ -311,7 +311,7 @@ describe('config', () => {
     await expect(loadFreshConfig()).rejects.toEqual(new Error(expectedErrors.join('\n')))
   })
 
-  it('requires the KITS DAL service account email', async () => {
+  test('requires the KITS DAL service account email', async () => {
     vi.stubEnv('KITS_DAL_SERVICE_ACCOUNT_EMAIL', undefined)
 
     await expect(loadFreshConfig()).rejects.toEqual(
@@ -319,14 +319,14 @@ describe('config', () => {
     )
   })
 
-  it('should throw on invalid values', async () => {
+  test('should throw on invalid values', async () => {
     vi.stubEnv('NODE_ENV', 'invalid')
     await expect(loadFreshConfig()).rejects.toThrow(
       'nodeEnv: must be one of the possible values: ["production","development","test"]: value was "invalid"'
     )
   })
 
-  it('should require the HTTPS_PROXY on CDP, i.e. when ENVIRONMENT is set', async () => {
+  test('should require the HTTPS_PROXY on CDP, i.e. when ENVIRONMENT is set', async () => {
     vi.stubEnv('ENVIRONMENT', 'dev')
     vi.stubEnv('HTTPS_PROXY', undefined)
 
@@ -335,7 +335,7 @@ describe('config', () => {
     )
   })
 
-  it('should unpack base64 encoded config values', async () => {
+  test('should unpack base64 encoded config values', async () => {
     vi.stubEnv('KITS_DISABLE_MTLS', 'false')
     vi.stubEnv('KITS_INTERNAL_CONNECTION_CERT', Buffer.from('internal-cert').toString('base64'))
     vi.stubEnv('KITS_INTERNAL_CONNECTION_KEY', Buffer.from('internal-key').toString('base64'))
@@ -363,7 +363,7 @@ describe('config', () => {
       vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com')
     })
 
-    it('builds authorised entities from configured consumer identities', async () => {
+    test('builds authorised entities from configured consumer identities', async () => {
       const { authorisedEntities } = await loadFreshConfig()
 
       expect(authorisedEntities).toStrictEqual({
@@ -412,7 +412,7 @@ describe('config', () => {
       })
     })
 
-    it('configures service account emails independently for each consumer', async () => {
+    test('configures service account emails independently for each consumer', async () => {
       const serviceAccountEmail = 'robot-account.land-grants-api@example.com'
 
       vi.stubEnv('LAND_GRANTS_API_SERVICE_ACCOUNT_EMAIL', serviceAccountEmail)
@@ -430,7 +430,7 @@ describe('config', () => {
         vi.stubEnv('ADMIN_ENTITY_ID', '10000000-0000-4000-8000-000000000001')
       })
 
-      it('stores the trusted tenant ID in canonical form', async () => {
+      test('stores the trusted tenant ID in canonical form', async () => {
         const tenantId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
         vi.stubEnv('OIDC_TENANT_ID', tenantId.toUpperCase())
@@ -440,7 +440,7 @@ describe('config', () => {
         expect(config.get('oidc.tenantId')).toBe(tenantId)
       })
 
-      it.each(['', 'invalid-tenant', 'common', 'organizations'])(
+      test.each(['', 'invalid-tenant', 'common', 'organizations'])(
         'rejects invalid tenant configuration: %s',
         async (tenantId) => {
           vi.stubEnv('OIDC_TENANT_ID', tenantId)
@@ -449,7 +449,7 @@ describe('config', () => {
         }
       )
 
-      it.each([
+      test.each([
         ['api://dal', ['api://dal']],
         ['api://dal,api://other', ['api://dal', 'api://other']],
         [' api://dal, api://other ', ['api://dal', 'api://other']],
@@ -463,7 +463,7 @@ describe('config', () => {
         expect(config.get('oidc.audiences')).toEqual(expected)
       })
 
-      it.each(['', ' ', 'api://dal,', 'api://dal,,api://other'])(
+      test.each(['', ' ', 'api://dal,', 'api://dal,,api://other'])(
         'rejects invalid audience configuration: %j',
         async (audiences) => {
           vi.stubEnv('OIDC_AUDIENCES', audiences)
@@ -481,13 +481,13 @@ describe('config', () => {
         vi.stubEnv('DEFRA_ID_ISSUER', 'https://defra-id.example.test')
       })
 
-      it('requires an issuer when authentication is enabled', async () => {
+      test('requires an issuer when authentication is enabled', async () => {
         vi.stubEnv('DEFRA_ID_ISSUER', undefined)
 
         await expect(loadFreshConfig()).rejects.toThrow('defraId.issuer')
       })
 
-      it.each(['', 'not-a-url', 'ftp://defra-id.example.test'])(
+      test.each(['', 'not-a-url', 'ftp://defra-id.example.test'])(
         'rejects an invalid issuer: %s',
         async (issuer) => {
           vi.stubEnv('DEFRA_ID_ISSUER', issuer)
@@ -496,7 +496,7 @@ describe('config', () => {
         }
       )
 
-      it('allows the issuer to be omitted when authentication is disabled', async () => {
+      test('allows the issuer to be omitted when authentication is disabled', async () => {
         vi.stubEnv('DISABLE_AUTH', 'true')
         vi.stubEnv('DEFRA_ID_ISSUER', undefined)
 
@@ -505,7 +505,7 @@ describe('config', () => {
         expect(config.get('defraId.issuer')).toBeNull()
       })
 
-      it.each([
+      test.each([
         'https://defra-id.example.test',
         'https://defra-id.example.test/',
         'https://defra-id.example.test/SomePath/',
@@ -524,7 +524,7 @@ describe('config', () => {
       const adminPrincipalId = consumerIdentities.ADMIN.servicePrincipalId
       const groupId = '30000000-0000-4000-8000-000000000001'
 
-      it('requires a service principal ID for application-based authorisation', async () => {
+      test('requires a service principal ID for application-based authorisation', async () => {
         vi.stubEnv('ADMIN_SERVICE_PRINCIPAL_ID', undefined)
 
         await expect(loadFreshConfig()).rejects.toThrow(
@@ -532,7 +532,7 @@ describe('config', () => {
         )
       })
 
-      it('does not require a service principal ID for group-based authorisation', async () => {
+      test('does not require a service principal ID for group-based authorisation', async () => {
         vi.stubEnv('ADMIN_ENTITY_ID', groupId)
         vi.stubEnv('ADMIN_AD_GROUP_ID', groupId)
         vi.stubEnv('ADMIN_SERVICE_PRINCIPAL_ID', undefined)
@@ -548,7 +548,7 @@ describe('config', () => {
         })
       })
 
-      it('ignores inactive service principal configuration for a group', async () => {
+      test('ignores inactive service principal configuration for a group', async () => {
         vi.stubEnv('ADMIN_ENTITY_ID', groupId)
         vi.stubEnv('ADMIN_AD_GROUP_ID', groupId)
         vi.stubEnv('ADMIN_SERVICE_PRINCIPAL_ID', adminPrincipalId)
@@ -561,7 +561,7 @@ describe('config', () => {
         })
       })
 
-      it('ignores inactive group configuration for an application', async () => {
+      test('ignores inactive group configuration for an application', async () => {
         vi.stubEnv('ADMIN_AD_GROUP_ID', groupId)
 
         const { authorisedEntities } = await loadFreshConfig()
@@ -574,7 +574,7 @@ describe('config', () => {
         expect(authorisedEntities).not.toHaveProperty(groupId)
       })
 
-      it.each([
+      test.each([
         ['ENTITY_ID', 'entityId', 'invalid-uuid'],
         ['AD_GROUP_ID', 'adGroupId', 'invalid-uuid'],
         ['SERVICE_PRINCIPAL_ID', 'servicePrincipalId', 'invalid-uuid'],
@@ -587,7 +587,7 @@ describe('config', () => {
         )
       })
 
-      it('rejects a malformed inactive service principal ID for a group', async () => {
+      test('rejects a malformed inactive service principal ID for a group', async () => {
         vi.stubEnv('ADMIN_ENTITY_ID', groupId)
         vi.stubEnv('ADMIN_AD_GROUP_ID', groupId)
         vi.stubEnv('ADMIN_SERVICE_PRINCIPAL_ID', 'invalid-uuid')
@@ -597,7 +597,7 @@ describe('config', () => {
         )
       })
 
-      it('does not authorise an unconfigured consumer with retained auxiliary configuration', async () => {
+      test('does not authorise an unconfigured consumer with retained auxiliary configuration', async () => {
         vi.stubEnv('ENVIRONMENT', 'prod')
         vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.com')
         vi.stubEnv('LAND_GRANTS_API_ENTITY_ID', undefined)
@@ -611,7 +611,7 @@ describe('config', () => {
         ).toBe(false)
       })
 
-      it.each([false, true])(
+      test.each([false, true])(
         'rejects duplicate active entity IDs with different case: %s',
         async (differentCase) => {
           const entityId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -628,7 +628,7 @@ describe('config', () => {
         }
       )
 
-      it('selects group authorisation irrespective of UUID case', async () => {
+      test('selects group authorisation irrespective of UUID case', async () => {
         const groupId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
         vi.stubEnv('ADMIN_ENTITY_ID', groupId)
@@ -648,7 +648,7 @@ describe('config', () => {
         })
       })
 
-      it('stores application and service principal IDs in canonical form', async () => {
+      test('stores application and service principal IDs in canonical form', async () => {
         const entityId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
         const principalId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
 
@@ -703,7 +703,7 @@ describe('config', () => {
             .map((consumer) => [environment, consumer])
       )
 
-      it.each(requiredConsumers)(
+      test.each(requiredConsumers)(
         'requires %s configuration for consumer %s',
         async (environment, consumer) => {
           vi.stubEnv('ENVIRONMENT', environment)
@@ -715,7 +715,7 @@ describe('config', () => {
         }
       )
 
-      it.each(optionalConsumers)(
+      test.each(optionalConsumers)(
         'allows %s configuration without consumer %s',
         async (environment, consumer) => {
           vi.stubEnv('ENVIRONMENT', environment)
@@ -742,19 +742,19 @@ describe('dummy Defra ID CRN to SBI mapping', () => {
     vi.stubEnv('DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING', undefined)
   })
 
-  it('is empty when unset', async () => {
+  test('is empty when unset', async () => {
     const { dummyCrnToSbiMapping } = await loadFreshConfig()
     expect(dummyCrnToSbiMapping).toEqual(new Map())
   })
 
-  it('rejects a malformed value at startup', async () => {
+  test('rejects a malformed value at startup', async () => {
     vi.stubEnv('DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING', 'not-a-mapping')
     await expect(loadFreshConfig()).rejects.toThrow(
       'Invalid DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING entry 1'
     )
   })
 
-  it.each([undefined, 'dev', 'test'])('is allowed when ENVIRONMENT is %s', async (environment) => {
+  test.each([undefined, 'dev', 'test'])('is allowed when ENVIRONMENT is %s', async (environment) => {
     if (environment) {
       vi.stubEnv('ENVIRONMENT', environment)
     }
@@ -765,7 +765,7 @@ describe('dummy Defra ID CRN to SBI mapping', () => {
     expect(dummyCrnToSbiMapping).toEqual(new Map([['9100000001', new Set(['810000000'])]]))
   })
 
-  it.each(['ext-test', 'perf-test', 'prod'])(
+  test.each(['ext-test', 'perf-test', 'prod'])(
     'prevents startup when ENVIRONMENT is %s',
     async (environment) => {
       vi.stubEnv('ENVIRONMENT', environment)
@@ -779,7 +779,7 @@ describe('dummy Defra ID CRN to SBI mapping', () => {
 })
 
 describe('decodeBase64Config', () => {
-  it('should decode base64 strings from config', async () => {
+  test('should decode base64 strings from config', async () => {
     const encodedString = Buffer.from('test-string').toString('base64')
     const decoded = decodeBase64Config(encodedString)
     expect(decoded).toBe('test-string')

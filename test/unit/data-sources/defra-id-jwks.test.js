@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { generateKeyPairSync } from 'node:crypto'
 import { jwtVerify } from 'jose'
 import jwt from 'jsonwebtoken'
@@ -36,7 +36,7 @@ describe('DefraIdJWKS', () => {
     nock.enableNetConnect()
   })
 
-  it.each([
+  test.each([
     'http://identity.example.com/discovery',
     'https://user:password@identity.example.com/discovery',
     'https://identity.example.com/discovery#fragment'
@@ -60,7 +60,7 @@ describe('DefraIdJWKS', () => {
     }
   })
 
-  it('discovers jwks_uri from the well known configuration and returns the matching public key', async () => {
+  test('discovers jwks_uri from the well known configuration and returns the matching public key', async () => {
     nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
       issuer,
       jwks_uri: jwksUri
@@ -97,7 +97,7 @@ describe('DefraIdJWKS', () => {
     ).toMatchObject(mockTokenPayload)
   })
 
-  it('throws when the well known configuration request is unsuccessful', async () => {
+  test('throws when the well known configuration request is unsuccessful', async () => {
     nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(500)
 
     const jwks = new DefraIdJWKS()
@@ -107,7 +107,7 @@ describe('DefraIdJWKS', () => {
     )
   })
 
-  it('throws when the well known configuration does not contain a jwks_uri', async () => {
+  test('throws when the well known configuration does not contain a jwks_uri', async () => {
     nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, { issuer })
 
     const jwks = new DefraIdJWKS()
@@ -117,7 +117,7 @@ describe('DefraIdJWKS', () => {
     )
   })
 
-  it.each([undefined, null, '', 'https://unexpected-issuer.example.com'])(
+  test.each([undefined, null, '', 'https://unexpected-issuer.example.com'])(
     'rejects unexpected issuer metadata: %s',
     async (actualIssuer) => {
       nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
@@ -133,7 +133,7 @@ describe('DefraIdJWKS', () => {
     }
   )
 
-  it.each([
+  test.each([
     'https://unexpected-host.example.com',
     wellKnownUrl.origin,
     issuerOrigin.replace('https:', 'http:')
@@ -156,7 +156,7 @@ describe('DefraIdJWKS', () => {
     expect(unexpectedJwks.isDone()).toBe(false)
   })
 
-  it('clearJwksSet forces a fresh discovery on the next call', async () => {
+  test('clearJwksSet forces a fresh discovery on the next call', async () => {
     const discovery = nock(wellKnownUrl.origin).get(wellKnownUrl.pathname).reply(200, {
       issuer,
       jwks_uri: jwksUri

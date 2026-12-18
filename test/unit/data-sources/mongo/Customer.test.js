@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, vi, test } from 'vitest'
 import { MongoClient } from 'mongodb'
 import { config } from '../../../../app/config.js'
 import { MongoCustomer } from '../../../../app/data-sources/mongo/Customer.js'
@@ -24,13 +24,13 @@ describe('MongoCustomer', () => {
   })
 
   describe('getPersonIdByCRN', () => {
-    it('when no matching record exists', async () => {
+    test('when no matching record exists', async () => {
       const result = await mongoCustomer.findPersonIdByCRN('9234567890')
       expect(result).toBeUndefined()
       expect(mockCollection.findOne).toHaveBeenCalledWith({ _id: '9234567890' })
     })
 
-    it('when a matching record already exists', async () => {
+    test('when a matching record already exists', async () => {
       mockCollection.findOne.mockReturnValue({
         _id: '9234567890',
         personId: 'personId'
@@ -42,7 +42,7 @@ describe('MongoCustomer', () => {
   })
 
   describe('upsertPersonIdByCRN', () => {
-    it('upsert a new record with CRN as the main record key', async () => {
+    test('upsert a new record with CRN as the main record key', async () => {
       const dummyDate = new Date('2025-01-01')
       vi.useFakeTimers().setSystemTime(dummyDate)
       mockCollection.updateOne.mockResolvedValue({ acknowledged: true, upsertedId: 'personId' })
@@ -64,7 +64,7 @@ describe('MongoCustomer', () => {
     const realCollection = db.collection('customer-concurrency')
     const realMongoCustomer = new MongoCustomer({ modelOrCollection: realCollection })
 
-    it('upsertPersonIdByCRN handles two concurrent requests for the same CRN without failing', async () => {
+    test('upsertPersonIdByCRN handles two concurrent requests for the same CRN without failing', async () => {
       vi.useRealTimers()
       const crn = '9987654321'
       await realCollection.deleteMany({})

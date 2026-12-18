@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../app/config.js'
 import { DAL_METRICS_ERROR_001 } from '../../../app/logger/codes.js'
 
@@ -60,7 +60,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
     vi.restoreAllMocks()
   })
 
-  it('logs a metric with default values and no dimensions', () => {
+  test('logs a metric with default values and no dimensions', () => {
     mockCreateMetricsLogger.mockReturnValue(mockMetricsLoggerReturnValue)
 
     sendMetric('TestMetric')
@@ -76,7 +76,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
     expect(mockFlush).toHaveBeenCalled()
   })
 
-  it('logs a metric with custom value, unit, dimensions and storage resolution', () => {
+  test('logs a metric with custom value, unit, dimensions and storage resolution', () => {
     mockCreateMetricsLogger.mockReturnValue(mockMetricsLoggerReturnValue)
 
     const customDimension = { exampleDimension: 'dimension value' }
@@ -100,7 +100,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
     expect(mockFlush).toHaveBeenCalled()
   })
 
-  it('logs an error when custom metric sending fails', async () => {
+  test('logs an error when custom metric sending fails', async () => {
     mockCreateMetricsLogger.mockReturnValue(errorMockMetricsLoggerReturnValue)
 
     sendMetric('TestMetric')
@@ -116,7 +116,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
     })
   })
 
-  it('logs an error when flushing metrics fails', async () => {
+  test('logs an error when flushing metrics fails', async () => {
     const error = new Error('Metric flush failed')
 
     mockCreateMetricsLogger.mockReturnValue(mockMetricsLoggerReturnValue)

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   InternalUser,
   Permission,
@@ -293,7 +293,7 @@ describe('Permission.active organisation id lookup', () => {
     }
   })
 
-  it('uses the cached orgId without searching or fetching the organisation upstream', async () => {
+  test('uses the cached orgId without searching or fetching the organisation upstream', async () => {
     lookupDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
 
     await Permission.active(permissionGroup, args, withServices({ dataSources: lookupDataSources }))
@@ -306,7 +306,7 @@ describe('Permission.active organisation id lookup', () => {
     ).toHaveBeenCalledWith('cachedOrgId')
   })
 
-  it('searches upstream and caches the orgId on a cache miss', async () => {
+  test('searches upstream and caches the orgId on a cache miss', async () => {
     await Permission.active(permissionGroup, args, withServices({ dataSources: lookupDataSources }))
 
     expect(lookupDataSources.ruralPaymentsBusiness.organisationSearchBySbi).toHaveBeenCalledWith(
@@ -320,7 +320,7 @@ describe('Permission.active organisation id lookup', () => {
     ).toHaveBeenCalledWith('upstreamOrgId')
   })
 
-  it('uses the orgId from the Defra ID token without touching mongo, when a defraIdContext is present', async () => {
+  test('uses the orgId from the Defra ID token without touching mongo, when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
 
     await Permission.active(
@@ -339,7 +339,7 @@ describe('Permission.active organisation id lookup', () => {
     ).toHaveBeenCalledWith('orgIdFromToken')
   })
 
-  it("does not fetch the organisation customers when the SBI is not in the caller's Defra ID token", async () => {
+  test("does not fetch the organisation customers when the SBI is not in the caller's Defra ID token", async () => {
     const defraIdContext = {
       orgId: vi.fn(() => {
         throw new Error('Defra ID token is not valid for the provided SBI')
@@ -369,7 +369,7 @@ describe('InternalUser.permittedFunctions', () => {
     ruralPaymentsCustomer: { getInternalUserAuthorisedFunctions }
   }
 
-  it('maps each requested function to its upstream authorisation flag, in order', async () => {
+  test('maps each requested function to its upstream authorisation flag, in order', async () => {
     getInternalUserAuthorisedFunctions.mockResolvedValueOnce({
       viewLand: true,
       amendBusinessDetails: false
@@ -391,7 +391,7 @@ describe('InternalUser.permittedFunctions', () => {
     ])
   })
 
-  it('defaults to not permitted when the upstream omits a requested function', async () => {
+  test('defaults to not permitted when the upstream omits a requested function', async () => {
     getInternalUserAuthorisedFunctions.mockResolvedValueOnce({
       viewLand: true
     })
@@ -411,7 +411,7 @@ describe('InternalUser.permittedFunctions', () => {
   describe('audit trail', () => {
     const info = { path: { key: 'internalUser', typename: 'Query', prev: undefined } }
 
-    it('records a permitted-function-list entity', async () => {
+    test('records a permitted-function-list entity', async () => {
       const auditTrail = { recordEntity: vi.fn() }
       getInternalUserAuthorisedFunctions.mockResolvedValueOnce({ viewLand: true })
 
@@ -428,7 +428,7 @@ describe('InternalUser.permittedFunctions', () => {
       })
     })
 
-    it('does not throw when no audit trail is supplied', async () => {
+    test('does not throw when no audit trail is supplied', async () => {
       getInternalUserAuthorisedFunctions.mockResolvedValueOnce({ viewLand: true })
 
       await InternalUser.permittedFunctions(

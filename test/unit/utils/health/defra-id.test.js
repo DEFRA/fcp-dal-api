@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockGetPublicKey = vi.fn()
@@ -46,7 +46,7 @@ describe('Defra ID health check', () => {
     config.set('auth.disabled', originalAuthDisabled)
   })
 
-  it('should fetch Defra ID JWKS keys and resolve a public key', async () => {
+  test('should fetch Defra ID JWKS keys and resolve a public key', async () => {
     await healthCheck()
 
     expect(mockGetRemoteJwksSet).toHaveBeenCalledOnce()
@@ -59,7 +59,7 @@ describe('Defra ID health check', () => {
     )
   })
 
-  it.each([
+  test.each([
     { kid, kty: 'RSA' },
     { kid, kty: 'RSA', use: 'sig' },
     { kid, kty: 'RSA', alg: 'RS256' }
@@ -71,7 +71,7 @@ describe('Defra ID health check', () => {
     expect(mockGetPublicKey).toHaveBeenCalledExactlyOnceWith(kid)
   })
 
-  it('should skip unsuitable JWKS keys', async () => {
+  test('should skip unsuitable JWKS keys', async () => {
     jwks.mockReturnValue({
       keys: [
         { kty: 'RSA' },
@@ -87,7 +87,7 @@ describe('Defra ID health check', () => {
     expect(mockGetPublicKey).toHaveBeenCalledExactlyOnceWith(kid)
   })
 
-  it('should log and throw when OIDC discovery fails', async () => {
+  test('should log and throw when OIDC discovery fails', async () => {
     mockGetRemoteJwksSet.mockRejectedValueOnce(new Error('Discovery failed'))
 
     await expect(healthCheck()).rejects.toThrow('Discovery failed')
@@ -104,7 +104,7 @@ describe('Defra ID health check', () => {
     )
   })
 
-  it('should log and throw when JWKS retrieval fails', async () => {
+  test('should log and throw when JWKS retrieval fails', async () => {
     reload.mockRejectedValueOnce(new Error('JWKS retrieval failed'))
 
     await expect(healthCheck()).rejects.toThrow('JWKS retrieval failed')
@@ -120,7 +120,7 @@ describe('Defra ID health check', () => {
     )
   })
 
-  it.each([
+  test.each([
     undefined,
     { keys: [] },
     { keys: [{ kty: 'RSA' }] },
@@ -143,7 +143,7 @@ describe('Defra ID health check', () => {
     )
   })
 
-  it('should log and throw when Defra ID public key retrieval fails', async () => {
+  test('should log and throw when Defra ID public key retrieval fails', async () => {
     mockGetPublicKey.mockRejectedValueOnce(new Error('Unable to resolve key'))
 
     await expect(healthCheck()).rejects.toThrow('Unable to resolve key')
@@ -157,7 +157,7 @@ describe('Defra ID health check', () => {
     )
   })
 
-  it('should skip the health check when auth is disabled', async () => {
+  test('should skip the health check when auth is disabled', async () => {
     config.set('auth.disabled', true)
 
     await healthCheck()

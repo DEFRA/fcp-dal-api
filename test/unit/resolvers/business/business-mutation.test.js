@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { Permissions } from '../../../../app/data-sources/static/permissions.js'
 import { BusinessService } from '../../../../app/services/BusinessService.js'
 import { transformBusinessDetailsToOrgDetailsCreate } from '../../../../app/transformers/rural-payments/business.js'
@@ -26,7 +26,7 @@ describe('Business Details Mutation resolvers', () => {
   const mockContext = { user: { id: 'user1' } }
   const mockInfo = {}
 
-  it('updateBusinessName calls businessDetailsUpdateResolver', async () => {
+  test('updateBusinessName calls businessDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessName({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -36,7 +36,7 @@ describe('Business Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessPhone calls businessDetailsUpdateResolver', async () => {
+  test('updateBusinessPhone calls businessDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessPhone({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -46,7 +46,7 @@ describe('Business Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessEmail calls businessDetailsUpdateResolver', async () => {
+  test('updateBusinessEmail calls businessDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessEmail({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -56,7 +56,7 @@ describe('Business Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessAddress calls businessDetailsUpdateResolver', async () => {
+  test('updateBusinessAddress calls businessDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessAddress({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -66,7 +66,7 @@ describe('Business Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessVAT calls businessAdditionalDetailsUpdateResolver', async () => {
+  test('updateBusinessVAT calls businessAdditionalDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessVAT({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -82,7 +82,7 @@ describe('Business Additional Details Mutation resolvers', () => {
   const mockContext = { user: { id: 'user1' } }
   const mockInfo = {}
 
-  it('updateBusinessLegalStatus calls businessAdditionalDetailsUpdateResolver', async () => {
+  test('updateBusinessLegalStatus calls businessAdditionalDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessLegalStatus({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessAdditionalDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -92,7 +92,7 @@ describe('Business Additional Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessType calls businessAdditionalDetailsUpdateResolver', async () => {
+  test('updateBusinessType calls businessAdditionalDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessType({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessAdditionalDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -102,7 +102,7 @@ describe('Business Additional Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessDateStartedFarming calls businessAdditionalDetailsUpdateResolver', async () => {
+  test('updateBusinessDateStartedFarming calls businessAdditionalDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessDateStartedFarming({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessAdditionalDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -112,7 +112,7 @@ describe('Business Additional Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessRegistrationNumbers calls businessAdditionalDetailsUpdateResolver', async () => {
+  test('updateBusinessRegistrationNumbers calls businessAdditionalDetailsUpdateResolver', async () => {
     await Mutation.updateBusinessRegistrationNumbers({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessAdditionalDetailsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -122,7 +122,7 @@ describe('Business Additional Details Mutation resolvers', () => {
     )
   })
 
-  it('updateBusinessAllFields calls businessAllFieldsUpdateResolver', async () => {
+  test('updateBusinessAllFields calls businessAllFieldsUpdateResolver', async () => {
     await Mutation.updateBusinessAllFields({}, mockArgs, mockContext, mockInfo)
     expect(mockBusinessCommonModule.businessAllFieldsUpdateResolver).toHaveBeenCalledWith(
       {},
@@ -149,7 +149,7 @@ describe('Business Mutation UpdateBusinessResponse', () => {
     }
   })
 
-  it('updateBusinessName returns true when updateBusinessBySBI returns a response', async () => {
+  test('updateBusinessName returns true when updateBusinessBySBI returns a response', async () => {
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('123')
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       some: 'response'
@@ -192,7 +192,7 @@ describe('Business Mutation createBusiness', () => {
     }
   })
 
-  it('createBusiness returns business details and success', async () => {
+  test('createBusiness returns business details and success', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     const mockArgs = {
       input: {
@@ -376,7 +376,7 @@ describe('Business Mutation createBusiness', () => {
     })
   })
 
-  it('records the sbi/organisationId accounts and a created business entity on the audit trail', async () => {
+  test('records the sbi/organisationId accounts and a created business entity on the audit trail', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue({
       sbi: 'sbi',
@@ -401,7 +401,7 @@ describe('Business Mutation createBusiness', () => {
     })
   })
 
-  it('still records a created business entity, but no accounts, when the organisation creation fails', async () => {
+  test('still records a created business entity, but no accounts, when the organisation creation fails', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockRejectedValue(
       new Error('upstream failure')
@@ -427,7 +427,7 @@ describe('Business Mutation createBusiness', () => {
     expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
   })
 
-  it('caches the new organisation orgId and frn against its sbi', async () => {
+  test('caches the new organisation orgId and frn against its sbi', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue({
       sbi: 'sbi',
@@ -448,7 +448,7 @@ describe('Business Mutation createBusiness', () => {
     })
   })
 
-  it('caches nothing when the created organisation has no sbi', async () => {
+  test('caches nothing when the created organisation has no sbi', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('personId')
     dataSources.ruralPaymentsBusiness.createOrganisationByPersonId.mockResolvedValue({
       id: 'orgId'
@@ -507,7 +507,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue(5020949)
   })
 
-  it('checks the SBI against the Defra ID token through the business service', async () => {
+  test('checks the SBI against the Defra ID token through the business service', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue(5583781) }
     dataSources.mongoBusiness = { getFrnBySbi: vi.fn().mockResolvedValue('10014489653') }
     const services = {
@@ -528,7 +528,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     )
   })
 
-  it("does not continue when the SBI is not in the caller's Defra ID token", async () => {
+  test("does not continue when the SBI is not in the caller's Defra ID token", async () => {
     const defraIdContext = { orgId: vi.fn() }
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(
       new Error('Defra ID token is not valid for the provided SBI')
@@ -546,7 +546,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('checks locked and account status before validating', async () => {
+  test('checks locked and account status before validating', async () => {
     await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
@@ -562,7 +562,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     )
   })
 
-  it('returns BankDetailsLocked when the locked-status endpoint reports locked', async () => {
+  test('returns BankDetailsLocked when the locked-status endpoint reports locked', async () => {
     dataSources.ruralPaymentsBusiness.getBankChangeLockedStatus.mockResolvedValue({ locked: true })
 
     const response = await Mutation.createBusinessCustomerBankDetails(
@@ -580,7 +580,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsNotEditable when the account-status endpoint reports not editable', async () => {
+  test('returns BankDetailsNotEditable when the account-status endpoint reports not editable', async () => {
     dataSources.ruralPaymentsBusiness.getBankChangeAccountStatus.mockResolvedValue({
       editable: false,
       submitted: true,
@@ -605,7 +605,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('validates then submits the bank change', async () => {
+  test('validates then submits the bank change', async () => {
     const response = await Mutation.createBusinessCustomerBankDetails(
       {},
       { input: baseInput },
@@ -629,7 +629,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(response).toEqual({ __typename: 'BankDetailsSubmitted', success: true })
   })
 
-  it('submits when validation returns PARTIAL_MATCH', async () => {
+  test('submits when validation returns PARTIAL_MATCH', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'PARTIAL_MATCH',
       message: 'Some details did not match',
@@ -647,7 +647,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(response).toEqual({ __typename: 'BankDetailsSubmitted', success: true })
   })
 
-  it('propagates the error when validateBankChange fails and does not submit', async () => {
+  test('propagates the error when validateBankChange fails and does not submit', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockRejectedValue(
       new Error('Internal Server Error')
     )
@@ -663,7 +663,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('throws and does not submit when validation returns an unexpected status', async () => {
+  test('throws and does not submit when validation returns an unexpected status', async () => {
     // arrange
     const logger = { error: vi.fn() }
     dataSources.ruralPaymentsBusiness.logger = logger
@@ -687,7 +687,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('propagates NotFound when the organisation has no FRN', async () => {
+  test('propagates NotFound when the organisation has no FRN', async () => {
     mockServices.business.retrieveFrnBySbi.mockRejectedValue(
       new Error('FRN not found for business')
     )
@@ -703,7 +703,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('still records the sbi account and an attempted bank-account entity when a lookup fails', async () => {
+  test('still records the sbi account and an attempted bank-account entity when a lookup fails', async () => {
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = {
@@ -732,7 +732,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsValidationFailed ', async () => {
+  test('returns BankDetailsValidationFailed ', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'FAILED',
       message: "Details don't match",
@@ -754,7 +754,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('falls back to a default message', async () => {
+  test('falls back to a default message', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'FAILED',
       attemptsRemaining: 1
@@ -773,7 +773,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsLocked', async () => {
+  test('returns BankDetailsLocked', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'FAILED',
       message: "Details don't match",
@@ -794,7 +794,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsLocked with default message when none provided', async () => {
+  test('returns BankDetailsLocked with default message when none provided', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'FAILED',
       attemptsRemaining: 0
@@ -813,7 +813,7 @@ describe('Business Mutation createBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('records sbi/organisationId/frn accounts and an updated bank-account entity on the audit trail', async () => {
+  test('records sbi/organisationId/frn accounts and an updated bank-account entity on the audit trail', async () => {
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = {
       path: { key: 'createBusinessCustomerBankDetails', typename: 'Mutation', prev: undefined }
@@ -878,7 +878,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue(5020949)
   })
 
-  it('checks the SBI against the Defra ID token through the business service', async () => {
+  test('checks the SBI against the Defra ID token through the business service', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue(5583781) }
     dataSources.mongoBusiness = { getFrnBySbi: vi.fn().mockResolvedValue('10014489653') }
     const services = {
@@ -899,7 +899,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     )
   })
 
-  it("does not continue when the SBI is not in the caller's Defra ID token", async () => {
+  test("does not continue when the SBI is not in the caller's Defra ID token", async () => {
     const defraIdContext = { orgId: vi.fn() }
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(
       new Error('Defra ID token is not valid for the provided SBI')
@@ -916,7 +916,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.validateBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsMatched on a full match without submitting', async () => {
+  test('returns BankDetailsMatched on a full match without submitting', async () => {
     const response = await Mutation.validateBusinessCustomerBankDetails(
       {},
       { input: baseInput },
@@ -939,7 +939,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsMatched with default message when none provided', async () => {
+  test('returns BankDetailsMatched with default message when none provided', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'MATCH',
       attemptsRemaining: 0
@@ -957,7 +957,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsPartialMatch on a partial match without submitting', async () => {
+  test('returns BankDetailsPartialMatch on a partial match without submitting', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'PARTIAL_MATCH',
       message: 'Some details did not match',
@@ -978,7 +978,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsPartialMatch with default message when none provided', async () => {
+  test('returns BankDetailsPartialMatch with default message when none provided', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'PARTIAL_MATCH',
       attemptsRemaining: 0
@@ -996,7 +996,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('throws when validation returns an unexpected status, logging it on the data source logger', async () => {
+  test('throws when validation returns an unexpected status, logging it on the data source logger', async () => {
     // arrange
     const logger = { error: vi.fn() }
     dataSources.ruralPaymentsBusiness.logger = logger
@@ -1019,7 +1019,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsValidationFailed when the details do not match', async () => {
+  test('returns BankDetailsValidationFailed when the details do not match', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'FAILED',
       message: "Details don't match",
@@ -1041,7 +1041,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsLocked when no validation attempts remain', async () => {
+  test('returns BankDetailsLocked when no validation attempts remain', async () => {
     dataSources.ruralPaymentsBusiness.validateBankChange.mockResolvedValue({
       status: 'FAILED',
       message: "Details don't match",
@@ -1061,7 +1061,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.submitBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsLocked when the locked-status endpoint reports locked', async () => {
+  test('returns BankDetailsLocked when the locked-status endpoint reports locked', async () => {
     dataSources.ruralPaymentsBusiness.getBankChangeLockedStatus.mockResolvedValue({ locked: true })
 
     const response = await Mutation.validateBusinessCustomerBankDetails(
@@ -1077,7 +1077,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.validateBankChange).not.toHaveBeenCalled()
   })
 
-  it('returns BankDetailsNotEditable when the account-status endpoint reports not editable', async () => {
+  test('returns BankDetailsNotEditable when the account-status endpoint reports not editable', async () => {
     dataSources.ruralPaymentsBusiness.getBankChangeAccountStatus.mockResolvedValue({
       editable: false,
       submitted: true,
@@ -1101,7 +1101,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     expect(dataSources.ruralPaymentsBusiness.validateBankChange).not.toHaveBeenCalled()
   })
 
-  it('propagates NotFound when the organisation has no FRN', async () => {
+  test('propagates NotFound when the organisation has no FRN', async () => {
     mockServices.business.retrieveFrnBySbi.mockRejectedValue(
       new Error('FRN not found for business')
     )
@@ -1115,7 +1115,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     ).rejects.toThrow('FRN not found for business')
   })
 
-  it('still records the sbi account and an attempted bank-account entity when a lookup fails', async () => {
+  test('still records the sbi account and an attempted bank-account entity when a lookup fails', async () => {
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('upstream failure'))
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = {
@@ -1144,7 +1144,7 @@ describe('Business Mutation validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('records sbi/organisationId/frn accounts and a validate bank-account entity on the audit trail', async () => {
+  test('records sbi/organisationId/frn accounts and a validate bank-account entity on the audit trail', async () => {
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = {
       path: { key: 'validateBusinessCustomerBankDetails', typename: 'Mutation', prev: undefined }
@@ -1178,7 +1178,7 @@ describe('Business Mutation updateBusinessLockStatus', () => {
     }
   })
 
-  it('updateBusinessLock', async () => {
+  test('updateBusinessLock', async () => {
     await Mutation.updateBusinessLock({}, mockArgs, { dataSources, services: mockServices })
     expect(mockBusinessCommonModule.businessLockResolver).toHaveBeenCalledWith({}, mockArgs, {
       dataSources,
@@ -1197,7 +1197,7 @@ describe('Business Mutation updateBusinessUnlockStatus', () => {
     }
   })
 
-  it('updateBusinessUnlock', async () => {
+  test('updateBusinessUnlock', async () => {
     await Mutation.updateBusinessUnlock({}, mockArgs, { dataSources, services: mockServices })
     expect(mockBusinessCommonModule.businessUnlockResolver).toHaveBeenCalledWith({}, mockArgs, {
       dataSources,
@@ -1229,7 +1229,7 @@ const expectedMutateCustomerPermissionsAndRelationshipToBusinessBody = {
 }
 
 describe('Business Mutation addCustomerToBusiness', () => {
-  it('transforms permissions to privilege names for the upstream request', async () => {
+  test('transforms permissions to privilege names for the upstream request', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
@@ -1253,7 +1253,7 @@ describe('Business Mutation addCustomerToBusiness', () => {
     expect(response).toEqual({ success: true })
   })
 
-  it('records audit entity and accounts', async () => {
+  test('records audit entity and accounts', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
@@ -1283,7 +1283,7 @@ describe('Business Mutation addCustomerToBusiness', () => {
     })
   })
 
-  it('records audit entity even when organisation lookup fails', async () => {
+  test('records audit entity even when organisation lookup fails', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
     const dataSources = {
@@ -1320,7 +1320,7 @@ describe('Business Mutation addCustomerToBusiness', () => {
 })
 
 describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness', () => {
-  it('transforms permissions to privilege names for the upstream request', async () => {
+  test('transforms permissions to privilege names for the upstream request', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
@@ -1348,7 +1348,7 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
     expect(response).toEqual({ success: true })
   })
 
-  it('records audit entity and accounts', async () => {
+  test('records audit entity and accounts', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
@@ -1384,7 +1384,7 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
     })
   })
 
-  it('records audit entity even when organisation lookup fails', async () => {
+  test('records audit entity even when organisation lookup fails', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
     const dataSources = {
@@ -1427,7 +1427,7 @@ describe('Business Mutation updateCustomerPermissionsAndRelationshipToBusiness',
 })
 
 describe('Business Mutation deleteCustomerFromBusiness', () => {
-  it('sends empty roles and privileges to the update endpoint to unlink the customer', async () => {
+  test('sends empty roles and privileges to the update endpoint to unlink the customer', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
@@ -1454,7 +1454,7 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
     expect(response).toEqual({ success: true })
   })
 
-  it('records audit entity and accounts', async () => {
+  test('records audit entity and accounts', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockResolvedValue('org-1')
     const dataSources = {
@@ -1490,7 +1490,7 @@ describe('Business Mutation deleteCustomerFromBusiness', () => {
     })
   })
 
-  it('records audit entity even when organisation lookup fails', async () => {
+  test('records audit entity even when organisation lookup fails', async () => {
     mockServices.customer.retrievePersonIdByCRN.mockResolvedValue('person-1')
     mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(new Error('not found'))
     const dataSources = {
@@ -1545,7 +1545,7 @@ describe('Business Mutation updateBusinessReactivate', () => {
     }
   })
 
-  it('updateBusinessReactivate', async () => {
+  test('updateBusinessReactivate', async () => {
     // act
     await Mutation.updateBusinessReactivate({}, mockArgs, { dataSources, services: mockServices })
 
@@ -1567,7 +1567,7 @@ describe('Business Mutation updateBusinessDeactivate', () => {
     }
   })
 
-  it('updateBusinessDeactivate', async () => {
+  test('updateBusinessDeactivate', async () => {
     await Mutation.updateBusinessDeactivate({}, mockArgs, { dataSources, services: mockServices })
 
     expect(mockBusinessCommonModule.businessDeactivateResolver).toHaveBeenCalledWith({}, mockArgs, {
@@ -1610,7 +1610,7 @@ describe('Business Mutation customer permission mutations with a defraIdContext'
     }
   })
 
-  it.each(cases)(
+  test.each(cases)(
     '$name checks the SBI against the Defra ID token through the business service',
     async ({ name, input, upstream }) => {
       defraIdContext.orgId.mockReturnValue('org-1')
@@ -1630,7 +1630,7 @@ describe('Business Mutation customer permission mutations with a defraIdContext'
     }
   )
 
-  it.each(cases)(
+  test.each(cases)(
     "$name does not call upstream when the SBI is not in the caller's Defra ID token",
     async ({ name, input, upstream }) => {
       mockServices.business.retrieveOrgIdBySbi.mockRejectedValue(

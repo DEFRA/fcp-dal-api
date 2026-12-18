@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { BadRequest, HttpError, NotFound } from '../../../../app/errors/graphql.js'
 import {
   businessAdditionalDetailsUpdateResolver,
@@ -14,7 +14,7 @@ import {
 import { withServices } from '../../../test-helpers/services.js'
 
 describe('validatePhoneHasNumber', () => {
-  it.each([
+  test.each([
     ['a mobile', { mobile: '07700 900000' }],
     ['a landline', { landline: '01234 567890' }],
     ['a landline and null mobile', { landline: '01234 567890', mobile: null }],
@@ -23,7 +23,7 @@ describe('validatePhoneHasNumber', () => {
     expect(() => validatePhoneHasNumber(phone)).not.toThrow()
   })
 
-  it.each([
+  test.each([
     ['undefined', undefined],
     ['empty', {}],
     ['null numbers', { mobile: null, landline: null }],
@@ -63,7 +63,7 @@ describe('businessDetailsUpdateResolver', () => {
     }
   })
 
-  it('businessDetailsUpdateResolver returns true when updateOrganisationDetails returns a response', async () => {
+  test('businessDetailsUpdateResolver returns true when updateOrganisationDetails returns a response', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       // Include this to ensure it gets overwritten by provided details
@@ -96,7 +96,7 @@ describe('businessDetailsUpdateResolver', () => {
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
   })
 
-  it('businessDetailsUpdateResolver, returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
+  test('businessDetailsUpdateResolver, returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
     const notFoundError = new NotFound('Rural payments organisation not found')
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
     const input = { sbi: '999', details: { name: 'Missing' } }
@@ -106,7 +106,7 @@ describe('businessDetailsUpdateResolver', () => {
     ).rejects.toThrow(notFoundError)
   })
 
-  it('records the organisationId/sbi accounts and an updated business entity on the audit trail', async () => {
+  test('records the organisationId/sbi accounts and an updated business entity on the audit trail', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({ name: 'org name' })
     dataSources.ruralPaymentsBusiness.updateOrganisationDetails.mockResolvedValue({})
@@ -131,7 +131,7 @@ describe('businessDetailsUpdateResolver', () => {
     })
   })
 
-  it('does not throw when no audit trail is supplied', async () => {
+  test('does not throw when no audit trail is supplied', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({ name: 'org name' })
     dataSources.ruralPaymentsBusiness.updateOrganisationDetails.mockResolvedValue({})
@@ -145,7 +145,7 @@ describe('businessDetailsUpdateResolver', () => {
     )
   })
 
-  it('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
+  test('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({ name: 'org name' })
     dataSources.ruralPaymentsBusiness.updateOrganisationDetails.mockResolvedValue({})
 
@@ -188,7 +188,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     }
   })
 
-  it('businessAdditionalDetailsUpdateResolver returns true when updateOrganisationDetails returns a response', async () => {
+  test('businessAdditionalDetailsUpdateResolver returns true when updateOrganisationDetails returns a response', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       // Include this to ensure it gets overwritten by provided details
@@ -221,7 +221,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     expect(result).toEqual({ success: true, business: { sbi: '123' } })
   })
 
-  it('businessAdditionalDetailsUpdateResolver, returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
+  test('businessAdditionalDetailsUpdateResolver, returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
     const notFoundError = new NotFound('Rural payments organisation not found')
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
     const input = { sbi: '999', details: { name: 'Missing' } }
@@ -235,7 +235,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     ).rejects.toThrow(notFoundError)
   })
 
-  it('records the organisationId/sbi accounts and an updated business entity on the audit trail', async () => {
+  test('records the organisationId/sbi accounts and an updated business entity on the audit trail', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       dateStartedFarming: '01-01-2024'
@@ -264,7 +264,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     })
   })
 
-  it('does not throw when no audit trail is supplied', async () => {
+  test('does not throw when no audit trail is supplied', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       dateStartedFarming: '01-01-2024'
@@ -278,7 +278,7 @@ describe('businessAdditionalDetailsUpdateResolver', () => {
     )
   })
 
-  it('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
+  test('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
     dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
       dateStartedFarming: '01-01-2024'
     })
@@ -328,7 +328,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     }
   })
 
-  it('sends business details and additional details in a single upstream call each', async () => {
+  test('sends business details and additional details in a single upstream call each', async () => {
     const input = {
       sbi: '123',
       name: 'Test',
@@ -371,7 +371,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     })
   })
 
-  it('skips the additional details call when no additional details fields are provided', async () => {
+  test('skips the additional details call when no additional details fields are provided', async () => {
     const input = { sbi: '123', name: 'Test' }
 
     await businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
@@ -385,7 +385,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     ).not.toHaveBeenCalled()
   })
 
-  it('skips the business details call when no business details fields are provided', async () => {
+  test('skips the business details call when no business details fields are provided', async () => {
     const input = { sbi: '123', typeCode: 3 }
 
     await businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
@@ -400,7 +400,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     })
   })
 
-  it('makes no upstream update calls when only the sbi is provided', async () => {
+  test('makes no upstream update calls when only the sbi is provided', async () => {
     const input = { sbi: '123' }
 
     const result = await businessAllFieldsUpdateResolver(
@@ -421,7 +421,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     })
   })
 
-  it('propagates a NotFound error when the organisation cannot be found', async () => {
+  test('propagates a NotFound error when the organisation cannot be found', async () => {
     const notFoundError = new NotFound('Rural payments organisation not found')
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
 
@@ -432,7 +432,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     ).rejects.toThrow(notFoundError)
   })
 
-  it('propagates the error with update statuses in extensions when the additional details update fails', async () => {
+  test('propagates the error with update statuses in extensions when the additional details update fails', async () => {
     const upstreamError = new HttpError(500)
     dataSources.ruralPaymentsBusiness.updateOrganisationAdditionalDetails.mockRejectedValue(
       upstreamError
@@ -456,7 +456,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     ).toHaveBeenCalledTimes(1)
   })
 
-  it('propagates the error and skips the additional details update when the details update fails', async () => {
+  test('propagates the error and skips the additional details update when the details update fails', async () => {
     const upstreamError = new HttpError(500)
     dataSources.ruralPaymentsBusiness.updateOrganisationDetails.mockRejectedValue(upstreamError)
 
@@ -478,7 +478,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     ).not.toHaveBeenCalled()
   })
 
-  it('reports the business details update as not attempted when only the additional details update was requested and it fails', async () => {
+  test('reports the business details update as not attempted when only the additional details update was requested and it fails', async () => {
     const upstreamError = new HttpError(500)
     dataSources.ruralPaymentsBusiness.updateOrganisationAdditionalDetails.mockRejectedValue(
       upstreamError
@@ -498,7 +498,7 @@ describe('businessAllFieldsUpdateResolver', () => {
     expect(dataSources.ruralPaymentsBusiness.updateOrganisationDetails).not.toHaveBeenCalled()
   })
 
-  it('records the organisationId/sbi accounts and an updated business entity on the audit trail', async () => {
+  test('records the organisationId/sbi accounts and an updated business entity on the audit trail', async () => {
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
     const info = { path: { key: 'updateBusinessAllFields', typename: 'Mutation', prev: undefined } }
     const input = { sbi: '123', name: 'Test' }
@@ -519,13 +519,13 @@ describe('businessAllFieldsUpdateResolver', () => {
     })
   })
 
-  it('does not throw when no audit trail is supplied', async () => {
+  test('does not throw when no audit trail is supplied', async () => {
     const input = { sbi: '123', name: 'Test' }
 
     await businessAllFieldsUpdateResolver(null, { input }, withServices({ dataSources }))
   })
 
-  it('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
+  test('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
     const input = { sbi: '123', name: 'Test' }
 
@@ -564,7 +564,7 @@ describe('businessLockResolver', () => {
     }
   })
 
-  it('returns correct response when lockOrganisation is successfully executed', async () => {
+  test('returns correct response when lockOrganisation is successfully executed', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.lockOrganisation.mockResolvedValue('true')
 
@@ -583,7 +583,7 @@ describe('businessLockResolver', () => {
     })
   })
 
-  it('returns correct response when lockOrganisation is successfully executed with note and reason', async () => {
+  test('returns correct response when lockOrganisation is successfully executed with note and reason', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.lockOrganisation.mockResolvedValue('true')
 
@@ -603,7 +603,7 @@ describe('businessLockResolver', () => {
     })
   })
 
-  it('returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
+  test('returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
     const notFoundError = new NotFound('Rural payments organisation not found')
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
 
@@ -614,7 +614,7 @@ describe('businessLockResolver', () => {
     ).rejects.toThrow(notFoundError)
   })
 
-  it('returns error when neither reason or note are provided', async () => {
+  test('returns error when neither reason or note are provided', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('orgId')
     const input = { sbi: '123' }
 
@@ -623,7 +623,7 @@ describe('businessLockResolver', () => {
     ).rejects.toThrow('Reason and/or note are required')
   })
 
-  it('records the sbi/organisationId accounts and a locked business entity on the audit trail', async () => {
+  test('records the sbi/organisationId accounts and a locked business entity on the audit trail', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.lockOrganisation.mockResolvedValue('true')
 
@@ -642,7 +642,7 @@ describe('businessLockResolver', () => {
     })
   })
 
-  it('records the audit trail even when input validation subsequently fails', async () => {
+  test('records the audit trail even when input validation subsequently fails', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
 
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
@@ -661,7 +661,7 @@ describe('businessLockResolver', () => {
     expect(dataSources.ruralPaymentsBusiness.lockOrganisation).not.toHaveBeenCalled()
   })
 
-  it('still records the sbi account and a locked business entity when the organisation lookup itself fails', async () => {
+  test('still records the sbi account and a locked business entity when the organisation lookup itself fails', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(
       new Error('upstream failure')
     )
@@ -687,7 +687,7 @@ describe('businessLockResolver', () => {
     })
   })
 
-  it('does not throw when no audit trail is supplied', async () => {
+  test('does not throw when no audit trail is supplied', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.lockOrganisation.mockResolvedValue('true')
 
@@ -703,7 +703,7 @@ describe('getRuralPaymentsBusinessDataSource', () => {
   const standardDataSource = { getAgreementsBySBI: vi.fn() }
   const serviceAccountDataSource = { getAgreementsBySBI: vi.fn() }
 
-  it('returns the standard data source when useServiceAccountForExternal is not provided', () => {
+  test('returns the standard data source when useServiceAccountForExternal is not provided', () => {
     const dataSources = {
       ruralPaymentsBusiness: standardDataSource,
       serviceAccount: { ruralPaymentsBusiness: serviceAccountDataSource }
@@ -714,7 +714,7 @@ describe('getRuralPaymentsBusinessDataSource', () => {
     )
   })
 
-  it('returns the standard data source when useServiceAccountForExternal is false', () => {
+  test('returns the standard data source when useServiceAccountForExternal is false', () => {
     const dataSources = {
       ruralPaymentsBusiness: standardDataSource,
       serviceAccount: { ruralPaymentsBusiness: serviceAccountDataSource }
@@ -730,7 +730,7 @@ describe('getRuralPaymentsBusinessDataSource', () => {
     ).toBe(standardDataSource)
   })
 
-  it('returns the service-account data source when useServiceAccountForExternal is true and a service-account data source is configured', () => {
+  test('returns the service-account data source when useServiceAccountForExternal is true and a service-account data source is configured', () => {
     const dataSources = {
       ruralPaymentsBusiness: standardDataSource,
       serviceAccount: { ruralPaymentsBusiness: serviceAccountDataSource }
@@ -746,7 +746,7 @@ describe('getRuralPaymentsBusinessDataSource', () => {
     ).toBe(serviceAccountDataSource)
   })
 
-  it('falls back to the standard data source when useServiceAccountForExternal is true but no service-account data source is configured (e.g. internal requests)', () => {
+  test('falls back to the standard data source when useServiceAccountForExternal is true but no service-account data source is configured (e.g. internal requests)', () => {
     const dataSources = {
       ruralPaymentsBusiness: standardDataSource,
       serviceAccount: { ruralPaymentsBusiness: null }
@@ -783,7 +783,7 @@ describe('businessUnlockResolver', () => {
     }
   })
 
-  it('returns correct response when unlockOrganisation is successfully executed', async () => {
+  test('returns correct response when unlockOrganisation is successfully executed', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.unlockOrganisation.mockResolvedValue('true')
 
@@ -802,7 +802,7 @@ describe('businessUnlockResolver', () => {
     })
   })
 
-  it('returns correct response when unlockOrganisation is successfully executed with note and reason', async () => {
+  test('returns correct response when unlockOrganisation is successfully executed with note and reason', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.unlockOrganisation.mockResolvedValue('true')
 
@@ -822,7 +822,7 @@ describe('businessUnlockResolver', () => {
     })
   })
 
-  it('returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
+  test('returns false and logs a warning when updateBusinessBySBI throws a NotFound error', async () => {
     const notFoundError = new NotFound('Rural payments organisation not found')
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
 
@@ -833,7 +833,7 @@ describe('businessUnlockResolver', () => {
     ).rejects.toThrow(notFoundError)
   })
 
-  it('returns error when neither reason or note are provided', async () => {
+  test('returns error when neither reason or note are provided', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('orgId')
     const input = { sbi: '123' }
 
@@ -842,7 +842,7 @@ describe('businessUnlockResolver', () => {
     ).rejects.toThrow('Reason and/or note are required')
   })
 
-  it('records the sbi/organisationId accounts and an unlocked business entity on the audit trail', async () => {
+  test('records the sbi/organisationId accounts and an unlocked business entity on the audit trail', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.unlockOrganisation.mockResolvedValue('true')
 
@@ -861,7 +861,7 @@ describe('businessUnlockResolver', () => {
     })
   })
 
-  it('records the audit trail even when input validation subsequently fails', async () => {
+  test('records the audit trail even when input validation subsequently fails', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
 
     const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
@@ -880,7 +880,7 @@ describe('businessUnlockResolver', () => {
     expect(dataSources.ruralPaymentsBusiness.unlockOrganisation).not.toHaveBeenCalled()
   })
 
-  it('still records the sbi account and an unlocked business entity when the organisation lookup itself fails', async () => {
+  test('still records the sbi account and an unlocked business entity when the organisation lookup itself fails', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(
       new Error('upstream failure')
     )
@@ -906,7 +906,7 @@ describe('businessUnlockResolver', () => {
     })
   })
 
-  it('does not throw when no audit trail is supplied', async () => {
+  test('does not throw when no audit trail is supplied', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.unlockOrganisation.mockResolvedValue('true')
 
@@ -937,7 +937,7 @@ describe('businessReactivateResolver', () => {
     auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
   })
 
-  it('reactivates the organisation with the reason and note', async () => {
+  test('reactivates the organisation with the reason and note', async () => {
     // arrange
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123', reason: 'test reason', note: 'test note' }
@@ -959,7 +959,7 @@ describe('businessReactivateResolver', () => {
     })
   })
 
-  it('throws when neither reason nor note is provided', async () => {
+  test('throws when neither reason nor note is provided', async () => {
     // arrange
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123' }
@@ -971,7 +971,7 @@ describe('businessReactivateResolver', () => {
     expect(dataSources.ruralPaymentsBusiness.reactivateOrganisation).not.toHaveBeenCalled()
   })
 
-  it('records the sbi/organisationId accounts and a reactivated business entity on the audit trail', async () => {
+  test('records the sbi/organisationId accounts and a reactivated business entity on the audit trail', async () => {
     // arrange
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123', reason: 'test' }
@@ -994,7 +994,7 @@ describe('businessReactivateResolver', () => {
     })
   })
 
-  it('records the audit trail when the reactivate request fails', async () => {
+  test('records the audit trail when the reactivate request fails', async () => {
     // arrange
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.reactivateOrganisation.mockRejectedValue(
@@ -1014,7 +1014,7 @@ describe('businessReactivateResolver', () => {
     })
   })
 
-  it('records the sbi account when the organisation lookup fails', async () => {
+  test('records the sbi account when the organisation lookup fails', async () => {
     // arrange
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(
       new Error('upstream failure')
@@ -1053,7 +1053,7 @@ describe('businessDeactivateResolver', () => {
     auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
   })
 
-  it('deactivates the organisation with the reason and note', async () => {
+  test('deactivates the organisation with the reason and note', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123', reason: 'test reason', note: 'test note' }
 
@@ -1072,7 +1072,7 @@ describe('businessDeactivateResolver', () => {
     })
   })
 
-  it('throws when neither reason nor note is provided', async () => {
+  test('throws when neither reason nor note is provided', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123' }
 
@@ -1082,7 +1082,7 @@ describe('businessDeactivateResolver', () => {
     expect(dataSources.ruralPaymentsBusiness.deactivateOrganisation).not.toHaveBeenCalled()
   })
 
-  it('audits sbi and organisationId when request is successful', async () => {
+  test('audits sbi and organisationId when request is successful', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     const input = { sbi: '123', reason: 'test' }
 
@@ -1102,7 +1102,7 @@ describe('businessDeactivateResolver', () => {
     })
   })
 
-  it('audits the organisationId when the request fails', async () => {
+  test('audits the organisationId when the request fails', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({ id: 'orgId' })
     dataSources.ruralPaymentsBusiness.deactivateOrganisation.mockRejectedValue(
       new Error('Business is not deactivated')
@@ -1120,7 +1120,7 @@ describe('businessDeactivateResolver', () => {
     })
   })
 
-  it('audits sbi when the organisation lookup fails', async () => {
+  test('audits sbi when the organisation lookup fails', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(
       new Error('upstream failure')
     )
@@ -1173,7 +1173,7 @@ describe.each([
     }
   })
 
-  it('uses the cached orgId without searching upstream', async () => {
+  test('uses the cached orgId without searching upstream', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
 
     await resolver(null, { input }, withServices({ dataSources }))
@@ -1185,7 +1185,7 @@ describe.each([
     })
   })
 
-  it('searches upstream and caches the orgId on a cache miss', async () => {
+  test('searches upstream and caches the orgId on a cache miss', async () => {
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({
       id: 'upstreamOrgId'
     })
@@ -1201,7 +1201,7 @@ describe.each([
     })
   })
 
-  it('uses the orgId from the Defra ID token without touching mongo, when a defraIdContext is present', async () => {
+  test('uses the orgId from the Defra ID token without touching mongo, when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
 
     await resolver(null, { input }, withServices({ dataSources, defraIdContext }))
@@ -1214,7 +1214,7 @@ describe.each([
     })
   })
 
-  it("does not call upstream when the SBI is not in the caller's Defra ID token", async () => {
+  test("does not call upstream when the SBI is not in the caller's Defra ID token", async () => {
     const defraIdContext = {
       orgId: vi.fn(() => {
         throw new BadRequest('Defra ID token is not valid for the provided SBI')

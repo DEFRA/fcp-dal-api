@@ -1,5 +1,5 @@
 import { gql, GraphQLClient } from 'graphql-request'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 // NOTE: SBI 800000001 is reserved for mutation tests; other suites assert the
@@ -128,7 +128,7 @@ const allFieldsInput = {
 describe('Business Mutations - as an internal user', () => {
   const client = new GraphQLClient(targetURL)
 
-  it('should update ALL the business details in a single request', async () => {
+  test('should update ALL the business details in a single request', async () => {
     const response = await client.request(
       allFieldsMutation,
       { allFieldsInput },
@@ -168,7 +168,7 @@ describe('Business Mutations - as an internal user', () => {
     })
   })
 
-  it('should skip the additional business details update when only business details are provided', async () => {
+  test('should skip the additional business details update when only business details are provided', async () => {
     const response = await client.request(
       allFieldsMutation,
       { allFieldsInput: { sbi, name: 'acceptance-business-name-partial' } },
@@ -254,7 +254,7 @@ const client = new GraphQLClient(targetURL)
 const headers = { email: 'some-email' }
 
 describe('validateBusinessCustomerBankDetails', () => {
-  it('returns BankDetailsMatched when the details fully match', async () => {
+  test('returns BankDetailsMatched when the details fully match', async () => {
     const response = await client.request(
       validateMutation,
       { input: { sbi: '811111111', crn: '9111111100', account: matchAccount } },
@@ -267,7 +267,7 @@ describe('validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsPartialMatch when the details partially match', async () => {
+  test('returns BankDetailsPartialMatch when the details partially match', async () => {
     const response = await client.request(
       validateMutation,
       { input: { sbi: '811111111', crn: '9111111100', account: partialMatchAccount } },
@@ -280,7 +280,7 @@ describe('validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsValidationFailed when the details do not match', async () => {
+  test('returns BankDetailsValidationFailed when the details do not match', async () => {
     const response = await client.request(
       validateMutation,
       { input: { sbi: '811111111', crn: '9111111100', account: noMatchAccount } },
@@ -294,7 +294,7 @@ describe('validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsLocked when the person is locked for bank changes', async () => {
+  test('returns BankDetailsLocked when the person is locked for bank changes', async () => {
     // person 11111119 (CRN 9111111900) is locked for org 811111111 in the mock
     const response = await client.request(
       validateMutation,
@@ -308,7 +308,7 @@ describe('validateBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('returns BankDetailsNotEditable when the bank details cannot currently be changed', async () => {
+  test('returns BankDetailsNotEditable when the bank details cannot currently be changed', async () => {
     // org 822222222 has bankAccountStatus submitted+updatedRecently in the mock
     const response = await client.request(
       validateMutation,
@@ -327,7 +327,7 @@ describe('validateBusinessCustomerBankDetails', () => {
 })
 
 describe('createBusinessCustomerBankDetails', () => {
-  it('submits the bank change when the details fully match', async () => {
+  test('submits the bank change when the details fully match', async () => {
     const response = await client.request(
       submitMutation,
       { input: { sbi: '811111111', crn: '9111111100', account: matchAccount } },
@@ -340,7 +340,7 @@ describe('createBusinessCustomerBankDetails', () => {
     })
   })
 
-  it('submits the bank change when the details partially match', async () => {
+  test('submits the bank change when the details partially match', async () => {
     const response = await client.request(
       submitMutation,
       { input: { sbi: '811111111', crn: '9111111100', account: partialMatchAccount } },
@@ -391,7 +391,7 @@ const customerPermissionsCrn = '9222222000'
 // NOTE: these tests run in order: add, update, then delete. The delete test unlinks the
 // customer again, so the create test does not hit a 409 Conflict when the suite is re-run.
 describe('customer permissions on business', () => {
-  it('adds a customer to a business with the given role and permissions', async () => {
+  test('adds a customer to a business with the given role and permissions', async () => {
     const response = await client.request(
       addCustomerToBusinessMutation,
       {
@@ -412,7 +412,7 @@ describe('customer permissions on business', () => {
     })
   })
 
-  it('updates a customer role and permissions on a business', async () => {
+  test('updates a customer role and permissions on a business', async () => {
     const response = await client.request(
       updateCustomerPermissionsAndRelationshipToBusiness,
       {
@@ -436,7 +436,7 @@ describe('customer permissions on business', () => {
     })
   })
 
-  it('removes a customer from a business', async () => {
+  test('removes a customer from a business', async () => {
     const response = await client.request(
       deleteCustomerFromBusinessMutation,
       { input: { sbi: customerPermissionsSbi, crn: customerPermissionsCrn } },
@@ -461,7 +461,7 @@ describe('customer permissions on business', () => {
     }
   })
 
-  it.each([
+  test.each([
     ['addCustomerToBusiness', addCustomerToBusinessMutation],
     [
       'updateCustomerPermissionsAndRelationshipToBusiness',
@@ -485,7 +485,7 @@ describe('customer permissions on business', () => {
     )
   })
 
-  it.each([
+  test.each([
     ['addCustomerToBusiness', addCustomerToBusinessMutation],
     [
       'updateCustomerPermissionsAndRelationshipToBusiness',
@@ -533,7 +533,7 @@ describe('Business Mutations - reactivate a business', () => {
     }
   `
 
-  it('should reactivate the business', async () => {
+  test('should reactivate the business', async () => {
     // arrange
     const client = new GraphQLClient(targetURL)
     const before = await client.request(businessStatusQuery, { sbi: reactivateSbi }, headers)
@@ -578,7 +578,7 @@ describe('Business Mutations - deactivate a business', () => {
     }
   `
 
-  it('should deactivate the business', async () => {
+  test('should deactivate the business', async () => {
     const client = new GraphQLClient(targetURL)
     const before = await client.request(businessStatusQuery, { sbi: deactivateSbi }, headers)
     expect(before.business.info.status).toEqual({ locked: true, deactivated: false })
@@ -594,7 +594,7 @@ describe('Business Mutations - deactivate a business', () => {
     expect(after.business.info.status.deactivated).toBe(true)
   })
 
-  it('should not throw an error if business is already deactivated', async () => {
+  test('should not throw an error if business is already deactivated', async () => {
     const client = new GraphQLClient(targetURL)
     const before = await client.request(businessStatusQuery, { sbi: deactivateSbi }, headers)
     expect(before.business.info.status).toEqual({ locked: true, deactivated: true })
@@ -671,7 +671,7 @@ describe('Business Mutations - lock and unlock a business', () => {
     }
   }
 
-  it('should lock the business', async () => {
+  test('should lock the business', async () => {
     expect(await getLocked()).toBe(false)
 
     const response = await client.request(
@@ -686,7 +686,7 @@ describe('Business Mutations - lock and unlock a business', () => {
     })
   })
 
-  it('should not throw an error if business is already locked', async () => {
+  test('should not throw an error if business is already locked', async () => {
     expect(await getLocked()).toBe(true)
 
     const response = await client.request(
@@ -701,7 +701,7 @@ describe('Business Mutations - lock and unlock a business', () => {
     })
   })
 
-  it('should unlock the business', async () => {
+  test('should unlock the business', async () => {
     expect(await getLocked()).toBe(true)
 
     const response = await client.request(
@@ -716,7 +716,7 @@ describe('Business Mutations - lock and unlock a business', () => {
     })
   })
 
-  it('should not throw an error if business is already unlocked', async () => {
+  test('should not throw an error if business is already unlocked', async () => {
     expect(await getLocked()).toBe(false)
 
     const response = await client.request(
@@ -731,13 +731,13 @@ describe('Business Mutations - lock and unlock a business', () => {
     })
   })
 
-  it('should reject a lock without a reason or note', async () => {
+  test('should reject a lock without a reason or note', async () => {
     await expect(
       client.request(lockBusinessMutation, { input: { sbi: lockSbi } }, headers)
     ).rejects.toMatchObject(missingReasonAndNoteError)
   })
 
-  it('should reject an unlock without a reason or note', async () => {
+  test('should reject an unlock without a reason or note', async () => {
     await expect(
       client.request(unlockBusinessMutation, { input: { sbi: lockSbi } }, headers)
     ).rejects.toMatchObject(missingReasonAndNoteError)
@@ -917,7 +917,7 @@ const updateBusinessRegistrationNumbersMutation = gql`
 `
 
 describe('Business Mutations - individual field updates', () => {
-  it('updateBusinessName updates the business name', async () => {
+  test('updateBusinessName updates the business name', async () => {
     const response = await client.request(
       updateBusinessNameMutation,
       { input: { sbi, name: 'acceptance-updated-name' } },
@@ -930,7 +930,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessEmail updates the business and correspondence emails', async () => {
+  test('updateBusinessEmail updates the business and correspondence emails', async () => {
     const email = { address: 'acceptance-updated@example.com' }
     const correspondenceEmail = { address: 'acceptance-updated-corr@example.com' }
     const response = await client.request(
@@ -945,7 +945,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessPhone updates the business and correspondence phones', async () => {
+  test('updateBusinessPhone updates the business and correspondence phones', async () => {
     const phone = { landline: '01234 567896', mobile: '07700 900006' }
     const correspondencePhone = { landline: '01234 567897', mobile: '07700 900007' }
     const response = await client.request(
@@ -960,7 +960,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessAddress updates the business and correspondence addresses', async () => {
+  test('updateBusinessAddress updates the business and correspondence addresses', async () => {
     const updatedAddress = { ...address, line1: 'acceptance-updated-line1', uprn: '100023336956' }
     const updatedCorrespondenceAddress = {
       ...correspondenceAddress,
@@ -992,7 +992,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessVAT updates the business VAT number', async () => {
+  test('updateBusinessVAT updates the business VAT number', async () => {
     const response = await client.request(
       updateBusinessVATMutation,
       { input: { sbi, vat: '555555555' } }, // sfd-id-check: allow
@@ -1005,7 +1005,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessLegalStatus updates the business legal status', async () => {
+  test('updateBusinessLegalStatus updates the business legal status', async () => {
     const response = await client.request(
       updateBusinessLegalStatusMutation,
       { input: { sbi, legalStatusCode: 102108 } },
@@ -1021,7 +1021,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessDateStartedFarming updates the date the business started farming', async () => {
+  test('updateBusinessDateStartedFarming updates the date the business started farming', async () => {
     const response = await client.request(
       updateBusinessDateStartedFarmingMutation,
       { input: { sbi, dateStartedFarming: '2019-06-15' } },
@@ -1034,7 +1034,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessType updates the business type', async () => {
+  test('updateBusinessType updates the business type', async () => {
     const response = await client.request(
       updateBusinessTypeMutation,
       { input: { sbi, typeCode: 101417 } },
@@ -1047,7 +1047,7 @@ describe('Business Mutations - individual field updates', () => {
     })
   })
 
-  it('updateBusinessRegistrationNumbers updates the business registration numbers', async () => {
+  test('updateBusinessRegistrationNumbers updates the business registration numbers', async () => {
     const registrationNumbers = { companiesHouse: '11223344', charityCommission: '44332211' }
     const response = await client.request(
       updateBusinessRegistrationNumbersMutation,
@@ -1128,7 +1128,7 @@ const createBusinessInput = {
 }
 
 describe('createBusiness', () => {
-  it('creates a business for the given person', async () => {
+  test('creates a business for the given person', async () => {
     const response = await client.request(
       createBusinessMutation,
       { input: createBusinessInput },
@@ -1156,7 +1156,7 @@ describe('createBusiness', () => {
     })
   })
 
-  it('rejects a business name longer than 160 characters', async () => {
+  test('rejects a business name longer than 160 characters', async () => {
     await expect(
       client.request(
         createBusinessMutation,

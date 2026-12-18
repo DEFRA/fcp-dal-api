@@ -1,6 +1,6 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
@@ -17,7 +17,7 @@ describe('Business - extended queries', () => {
     }
   `
 
-  it('resolves a business query with bank account details - internal', async () => {
+  test('resolves a business query with bank account details - internal', async () => {
     const response = await client.request(
       bankAccountsQuery,
       { sbi: '822222222' },
@@ -30,7 +30,7 @@ describe('Business - extended queries', () => {
     expect(response.business.bankAccounts[0]).toHaveProperty('currency')
   })
 
-  it('resolves a business query with bank account details - external', async () => {
+  test('resolves a business query with bank account details - external', async () => {
     const tokenValue = jwt.sign(
       {
         contactId: '9111111100',
@@ -50,7 +50,7 @@ describe('Business - extended queries', () => {
     expect(response.business.bankAccounts[0]).toHaveProperty('currency')
   })
 
-  it('returns an empty list when the business has no bank accounts', async () => {
+  test('returns an empty list when the business has no bank accounts', async () => {
     const response = await client.request(
       bankAccountsQuery,
       { sbi: '811111111' },

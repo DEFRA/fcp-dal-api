@@ -2,7 +2,7 @@ import { ApolloServer } from '@apollo/server'
 import hapi from '@hapi/hapi'
 import { parse, validate } from 'graphql'
 import { UnsecuredJWT } from 'jose'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, vi, test } from 'vitest'
 import {
   assertMappedOperationAllowed,
   MAPPED_QUERIES_ONLY_MESSAGE,
@@ -31,7 +31,7 @@ afterEach(() => {
 describe('mapDefraIdRequest', () => {
   const requestWith = (headers) => ({ headers, app: {}, traceId: 'trace-id' })
 
-  it('rewrites a request with a dummy CRN as a DAL service-account request', () => {
+  test('rewrites a request with a dummy CRN as a DAL service-account request', () => {
     vi.spyOn(logger, 'warn')
     const request = requestWith({ 'x-forwarded-authorization': tokenFor('9100000001') })
 
@@ -60,7 +60,7 @@ describe('mapDefraIdRequest', () => {
     )
   })
 
-  it('maps a numeric contactId', () => {
+  test('maps a numeric contactId', () => {
     const request = requestWith({ 'x-forwarded-authorization': tokenFor(9100000002) })
 
     mapDefraIdRequest(request)
@@ -71,7 +71,7 @@ describe('mapDefraIdRequest', () => {
     })
   })
 
-  it.each([
+  test.each([
     ['no Defra ID token', {}],
     ['a token whose CRN is not mapped', { 'x-forwarded-authorization': tokenFor('9100000009') }],
     ['a token with no CRN', { 'x-forwarded-authorization': new UnsecuredJWT({}).encode() }],
@@ -95,7 +95,7 @@ describe('mapDefraIdRequest', () => {
 })
 
 describe('mappedDefraIdHapiPlugin', () => {
-  it('maps the request before the route sees it', async () => {
+  test('maps the request before the route sees it', async () => {
     const server = hapi.server()
     await server.register(mappedDefraIdHapiPlugin)
     server.route({
@@ -139,17 +139,17 @@ describe('assertMappedOperationAllowed', () => {
       })
   }
 
-  it('allows a mapped SBI given as a literal', () => {
+  test('allows a mapped SBI given as a literal', () => {
     expect(check('{ business(sbi: "810000000") { sbi } }')).not.toThrow()
   })
 
-  it('allows a mapped SBI given as a variable, including a number', () => {
+  test('allows a mapped SBI given as a variable, including a number', () => {
     const source = 'query ($sbi: ID!) { business(sbi: $sbi) { sbi } }'
     expect(check(source, { sbi: '810000000' })).not.toThrow()
     expect(check(source, { sbi: 810000000 })).not.toThrow()
   })
 
-  it('allows the business subtree, including its customers', () => {
+  test('allows the business subtree, including its customers', () => {
     const source = `{
       business(sbi: "810000000") {
         customers { crn }
@@ -159,11 +159,11 @@ describe('assertMappedOperationAllowed', () => {
     expect(check(source)).not.toThrow()
   })
 
-  it('allows __typename', () => {
+  test('allows __typename', () => {
     expect(check('{ __typename }')).not.toThrow()
   })
 
-  it.each([
+  test.each([
     ['as a literal', '{ business(sbi: "810000001") { sbi } }', undefined],
     ['as a variable', 'query ($sbi: ID!) { business(sbi: $sbi) { sbi } }', { sbi: '810000001' }],
     [
@@ -190,7 +190,7 @@ describe('assertMappedOperationAllowed', () => {
     )
   })
 
-  it.each([
+  test.each([
     ['customer', '{ customer(crn: "9100000001") { crn } }'],
     ['businessSearch', '{ businessSearch(searchString: "x", searchType: SBI) { __typename } }'],
     ['__schema', '{ __schema { queryType { name } } }']
@@ -203,7 +203,7 @@ describe('assertMappedOperationAllowed', () => {
     )
   })
 
-  it('refuses a mutation', () => {
+  test('refuses a mutation', () => {
     expect(check('mutation { __typename }')).toThrow(
       expect.objectContaining({
         message: MAPPED_QUERIES_ONLY_MESSAGE,
@@ -230,7 +230,7 @@ describe('mappedDefraIdApolloPlugin', () => {
     business.mockClear()
   })
 
-  it('runs a mapped request for a mapped SBI', async () => {
+  test('runs a mapped request for a mapped SBI', async () => {
     const { body } = await run('810000000', {
       mappedDefraId: { dummyCrn: '9100000001', sbis: new Set(['810000000']) }
     })
@@ -239,7 +239,7 @@ describe('mappedDefraIdApolloPlugin', () => {
     expect(body.singleResult.data).toEqual({ business: { sbi: '810000000' } })
   })
 
-  it('refuses a mapped request for another SBI before any resolver runs', async () => {
+  test('refuses a mapped request for another SBI before any resolver runs', async () => {
     const { http, body } = await run('810000001', {
       mappedDefraId: { dummyCrn: '9100000001', sbis: new Set(['810000000']) }
     })
@@ -251,7 +251,7 @@ describe('mappedDefraIdApolloPlugin', () => {
     expect(business).not.toHaveBeenCalled()
   })
 
-  it('leaves requests that are not mapped alone', async () => {
+  test('leaves requests that are not mapped alone', async () => {
     const { body } = await run('810000001', {})
 
     expect(body.singleResult.errors).toBeUndefined()

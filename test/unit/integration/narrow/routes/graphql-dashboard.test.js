@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../../app/config.js'
 import { apolloServer, enableApolloLandingPage } from '../../../../../app/graphql/server.js'
 
@@ -16,12 +16,12 @@ describe('GraphQL Dashboard test', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
   })
-  it('expects graphql dashboard to be enabled when GRAPHQL_DASHBOARD_ENABLED is set in .env.test', async () => {
+  test('expects graphql dashboard to be enabled when GRAPHQL_DASHBOARD_ENABLED is set in .env.test', async () => {
     expect(apolloServer.internals.plugins.length).toBe(5)
     expect(apolloServer.internals.plugins[0].__is_disabled_plugin__).toBeUndefined()
   })
 
-  it('enables graphql dashboard when GRAPHQL_DASHBOARD_ENABLED is enabled', async () => {
+  test('enables graphql dashboard when GRAPHQL_DASHBOARD_ENABLED is enabled', async () => {
     configMockPath.graphqlDashboardEnabled = 'true'
 
     const response = enableApolloLandingPage()
@@ -29,7 +29,7 @@ describe('GraphQL Dashboard test', () => {
     expect(response.__is_disabled_plugin__).toBeUndefined()
   })
 
-  it('disables graphql dashboard when GRAPHQL_DASHBOARD_ENABLED is disabled', async () => {
+  test('disables graphql dashboard when GRAPHQL_DASHBOARD_ENABLED is disabled', async () => {
     configMockPath.graphqlDashboardEnabled = false
 
     const response = enableApolloLandingPage()
