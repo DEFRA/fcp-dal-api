@@ -1,23 +1,26 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
 import { getNamedType, GraphQLUnionType, isObjectType, isUnionType } from 'graphql'
-
-const allConsumers = 'ALL_CONSUMERS'
-
-function isVisibleToConsumer(consumers, authName) {
-  return consumers.includes(allConsumers) || consumers.includes(authName)
-}
+import {
+  ALL_CONSUMERS,
+  getRootTypeNames,
+  isConsumerPermitted,
+  isUserTypePermitted
+} from '../../auth/permissions.js'
 
 /**
- * Mirrors checkUserAccess: a field with no `userType` restriction, or one including `ALL`, is
- * visible to every user type. With no user type given, `userType` restrictions are ignored.
+ * Whether a field's `@auth` would let the previewed caller use it, by the same rules as the
+ * `@auth` directive, with two differences for the playground:
+ * - with no recognised consumer (`authName` undefined), fields open to `ALL_CONSUMERS` are shown,
+ *   so Sandbox still loads and shows what any authorised consumer can use
+ * - with no user type given, `userType` restrictions are ignored, so the schema shows what every
+ *   kind of end user can use
  */
-function isVisibleToUserType(allowedUserTypes, userType) {
-  return (
-    !userType ||
-    !allowedUserTypes?.length ||
-    allowedUserTypes.includes('ALL') ||
-    allowedUserTypes.includes(userType)
-  )
+function isFieldPermitted(authDirective, authName, userType) {
+  const consumerPermitted = authName
+    ? isConsumerPermitted(authName, authDirective.consumers)
+    : authDirective.consumers.includes(ALL_CONSUMERS)
+  const userTypePermitted = !userType || isUserTypePermitted(userType, authDirective.userType)
+  return consumerPermitted && userTypePermitted
 }
 
 /**
@@ -26,11 +29,9 @@ function isVisibleToUserType(allowedUserTypes, userType) {
  * playground-only schema variant (the real `@auth` resolver wrapping from authDirectiveTransformer
  * still enforces access at execution time regardless).
  *
- * Mirrors authDirectiveTransformer: root fields without `@auth` are denied to every caller so are
- * hidden, other fields without `@auth` are protected by their parents so stay visible, and ADMIN
- * sees everything else. `userType` restrictions depend on the end user, not the consumer, so are
- * only applied when a `userType` (`INTERNAL` or `EXTERNAL`) is given - unlike the consumer check,
- * ADMIN does not bypass them (as in checkUserAccess).
+ * Uses the `@auth` rules from app/auth/permissions.js (see isFieldPermitted for the playground's
+ * differences): root fields without `@auth` are denied to every caller so are hidden, and other
+ * fields without `@auth` are protected by their parents so stay visible.
  *
  * A type left with no visible fields can't be used, so it is removed, along with every field that
  * returns it (and its membership of any union). That can leave a parent type with no visible
@@ -39,11 +40,7 @@ function isVisibleToUserType(allowedUserTypes, userType) {
  */
 export function restrictSchemaVisibility(schema, authName, userType) {
   const queryTypeName = schema.getQueryType()?.name
-  const rootTypeNames = new Set(
-    [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
-      .filter(Boolean)
-      .map(({ name }) => name)
-  )
+  const rootTypeNames = getRootTypeNames(schema)
 
   const objectTypes = Object.values(schema.getTypeMap()).filter(
     (type) => isObjectType(type) && !type.name.startsWith('__')
@@ -56,8 +53,7 @@ export function restrictSchemaVisibility(schema, authName, userType) {
     for (const [fieldName, field] of Object.entries(type.getFields())) {
       const authDirective = getDirective(schema, field, 'auth')?.[0]
       const denied = authDirective
-        ? (authName !== 'ADMIN' && !isVisibleToConsumer(authDirective.consumers, authName)) ||
-          !isVisibleToUserType(authDirective.userType, userType)
+        ? !isFieldPermitted(authDirective, authName, userType)
         : rootTypeNames.has(type.name)
       if (denied) deniedFields.add(`${type.name}.${fieldName}`)
     }

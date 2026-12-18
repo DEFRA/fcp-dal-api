@@ -1,21 +1,22 @@
-import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils';
-import { Unit } from 'aws-embedded-metrics';
-import { defaultFieldResolver } from 'graphql';
-import StatusCodes from 'http-status-codes';
-import { decodeJwt, errors, jwtVerify } from 'jose';
-import { authorisedEntities, config } from '../config.js';
-import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js';
-import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js';
-import { logger } from '../logger/logger.js';
-import { sendMetric } from '../logger/sendMetric.js';
-import { getErrorDetails } from '../logger/utils.js';
-import { normaliseUuid, validateAudiences, validateUuid } from '../utils/config-validators.js';
+import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
+import { Unit } from 'aws-embedded-metrics'
+import { defaultFieldResolver } from 'graphql'
+import { decodeJwt, errors, jwtVerify } from 'jose'
+import StatusCodes from 'http-status-codes'
 import {
-    getEntraApplicationId,
-    getEntraIssuer,
-    getEntraTokenVersion,
-    validateEntraClaims
-} from './entra.js';
+  getEntraApplicationId,
+  getEntraIssuer,
+  getEntraTokenVersion,
+  validateEntraClaims
+} from './entra.js'
+import { authorisedEntities, config } from '../config.js'
+import { Forbidden, HttpError, Unauthorized } from '../errors/graphql.js'
+import { DAL_REQUEST_AUTHENTICATION_001 } from '../logger/codes.js'
+import { logger } from '../logger/logger.js'
+import { sendMetric } from '../logger/sendMetric.js'
+import { getErrorDetails } from '../logger/utils.js'
+import { normaliseUuid, validateAudiences, validateUuid } from '../utils/config-validators.js'
+import { ADMIN, getRootTypeNames, isConsumerPermitted, isUserTypePermitted } from './permissions.js'
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
@@ -430,11 +431,6 @@ function isServiceAccountPermitted (schema, typeName) {
 }
 
 /**
- * The `DalConsumer` that makes a field available to any authorised DAL consumer.
- */
-const allConsumers = 'ALL_CONSUMERS'
-
-/**
  * Checks that the requester's authorised entity satisfies the given @auth allow-list.
  * An allow-list including `ALL_CONSUMERS` permits any authorised DAL consumer.
  *
@@ -443,15 +439,9 @@ const allConsumers = 'ALL_CONSUMERS'
  * @throws {Unauthorized} if access is not granted
  */
 export function checkAuthEntity (authName, allowedServices) {
-  if (authName && allowedServices.includes(allConsumers)) {
-    return
+  if (!isConsumerPermitted(authName, allowedServices)) {
+    throw new Unauthorized(schemaAccessDeniedMessage)
   }
-
-  if (['ADMIN', ...allowedServices].includes(authName)) {
-    return
-  }
-
-  throw new Unauthorized(schemaAccessDeniedMessage)
 }
 
 /**
@@ -475,7 +465,7 @@ export function checkServiceAccountAccess (serviceAccount, serviceAccountPermitt
  *
  * @returns {'INTERNAL'|'EXTERNAL'|undefined}
  */
-export function getUserAccessType(authContext) {
+export function getUserAccessType (authContext) {
   if (authContext?.internalAuthHeader) {
     return 'INTERNAL'
   }
@@ -495,11 +485,7 @@ export function getUserAccessType(authContext) {
  * @throws {Unauthorized} if access is not granted
  */
 export function checkUserAccess (authContext, allowedAccess) {
-  if (!allowedAccess?.length || allowedAccess.includes('ALL')) {
-    return
-  }
-  const userAccessType = getUserAccessType(authContext)
-  if (!userAccessType || !allowedAccess.includes(userAccessType)) {
+  if (!isUserTypePermitted(getUserAccessType(authContext), allowedAccess)) {
     throw new Unauthorized('Authorization failed, this field is not available to this user type')
   }
 }
@@ -527,11 +513,7 @@ function denyUnguardedField () {
  */
 export function authDirectiveTransformer (schema) {
   const directiveName = 'auth'
-  const rootTypeNames = new Set(
-    [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
-      .filter(Boolean)
-      .map(({ name }) => name)
-  )
+  const rootTypeNames = getRootTypeNames(schema)
   return mapSchema(schema, {
     [MapperKind.OBJECT_FIELD] (fieldConfig, fieldName, typeName) {
       const authDirective = getDirective(schema, fieldConfig, directiveName)?.[0]
@@ -553,7 +535,7 @@ export function authDirectiveTransformer (schema) {
         checkServiceAccountAccess(
           isServiceAccount(context.authContext),
           isServiceAccountPermitted(schema, typeName),
-          context.auth.authName === 'ADMIN'
+          context.auth.authName === ADMIN
         )
         checkUserAccess(context.authContext, authDirective.userType)
         return resolve(source, args, context, info)
