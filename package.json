@@ -36,7 +36,8 @@
     "check:synthetic-ids": "sfd-id-check --staged",
     "format": "prettier --log-level warn --write .",
     "format:check": "prettier --check .",
-    "knip": "knip --treat-config-hints-as-errors"
+    "knip": "knip --treat-config-hints-as-errors",
+    "check": "npm run lint && npm run knip"
   },
   "author": "Defra",
   "contributors": [],
