@@ -51,8 +51,8 @@ jobs:
           # Empty for pull_request events, where the action works out the base itself
           base: ${{ github.event.merge_group.base_sha }}
 
-      - name: Lint code
-        run: npm run lint
+      - name: Code quality checks
+        run: npm run check
 
       - name: Check GraphQL schema coverage
         run: npm run test:acceptance:coverage
