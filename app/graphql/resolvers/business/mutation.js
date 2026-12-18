@@ -317,4 +317,5 @@ export const UpdateBusinessResponse = {
   }
 }
 
+/** @alias */
 export const UpdateBusinessAllFieldsResponse = UpdateBusinessResponse

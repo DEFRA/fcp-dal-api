@@ -22,7 +22,7 @@ import { maskAllButLastFour } from '../logger/utils.js'
 
 // Root fields a mapped request may select. Anything not listed, including fields added to the
 // schema later, is refused
-export const MAPPED_ALLOWED_ROOT_FIELDS = new Set(['business', '__typename'])
+const MAPPED_ALLOWED_ROOT_FIELDS = new Set(['business', '__typename'])
 
 export const MAPPED_QUERIES_ONLY_MESSAGE = 'Only queries are available for a mapped Defra ID token'
 export const MAPPED_SBI_MESSAGE = 'Defra ID token is not valid for the provided SBI'

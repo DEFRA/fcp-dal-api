@@ -7,7 +7,7 @@
 import { DAL_REQUEST_AUTHENTICATION_001 } from '../../logger/codes.js'
 import { fragmentsByName, rootFieldNodes } from '../operation-fields.js'
 
-export const INTROSPECTION_ROOT_FIELDS = new Set(['__schema', '__type', '__typename'])
+const INTROSPECTION_ROOT_FIELDS = new Set(['__schema', '__type', '__typename'])
 
 export function anonymousIntrospectionPlugin () {
   return {
