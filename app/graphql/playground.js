@@ -1,13 +1,7 @@
-import { ApolloServer } from '@apollo/server'
-import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default'
 import { config } from '../config.js'
 import { context } from './context.js'
-import { formatError } from './formatError.js'
-import { accessLogPlugin } from './plugins/access-log.js'
-import { anonymousIntrospectionPlugin } from './plugins/anonymous-introspection.js'
-import { auditPlugin } from './plugins/audit.js'
-import { errorLoggingPlugin } from './plugins/error-logging.js'
 import { createSchemaForConsumer } from './schema.js'
+import { createApolloServer } from './server.js'
 
 /**
  * Authorised entity names (`authName`, as used by `@auth(consumers: [...])`) the playground can
@@ -28,20 +22,8 @@ const apolloServerCache = new Map()
 export async function getPlaygroundApolloServer(authName, userType) {
   const cacheKey = `${authName}|${userType}`
   if (!apolloServerCache.has(cacheKey)) {
-    const schema = await createSchemaForConsumer(authName, userType)
-    const apolloServer = new ApolloServer({
-      schema,
-      plugins: [
-        ApolloServerPluginLandingPageLocalDefault(),
-        // Same request-level auth handling as /graphql: unauthorised callers may only introspect
-        anonymousIntrospectionPlugin(),
-        auditPlugin(),
-        errorLoggingPlugin(),
-        accessLogPlugin()
-      ],
-      introspection: true,
-      formatError
-    })
+    // Same plugins and settings as /graphql, so playground queries behave the same
+    const apolloServer = createApolloServer(await createSchemaForConsumer(authName, userType))
     await apolloServer.start()
     apolloServerCache.set(cacheKey, apolloServer)
   }

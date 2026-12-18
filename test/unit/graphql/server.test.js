@@ -143,4 +143,19 @@ describe('GraphQL Dashboard test with mocks', () => {
 
     expect(mocks.mockMappedDefraIdApolloPlugin).not.toHaveBeenCalled()
   })
+  it('createApolloServer gives another schema the same plugins and settings as /graphql', async () => {
+    process.env.GRAPHQL_DASHBOARD_ENABLED = 'true'
+    vi.stubEnv('DUMMY_DEFRA_ID_CRN_TO_SBI_MAPPING', '9100000001:810000000')
+    mocks.mockSchemaModule.createSchema.mockReturnValue('mockCreateSchemaRV')
+    const { createApolloServer } = await import('../../../app/graphql/server.js')
+    const [graphqlServerArgs] = mocks.mockApolloServer.mock.lastCall
+
+    createApolloServer('mockFilteredSchema')
+
+    expect(mocks.mockApolloServer).toHaveBeenLastCalledWith({
+      ...graphqlServerArgs,
+      schema: 'mockFilteredSchema'
+    })
+    expect(graphqlServerArgs.plugins).toContain('mockMappedDefraIdApolloPlugin')
+  })
 })
