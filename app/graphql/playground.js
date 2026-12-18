@@ -1,8 +1,6 @@
 import { HeaderMap } from '@apollo/server'
-import { getAuthorisedEntity, getUserAccessType } from '../auth/authenticate.js'
-import { endUserAuthContext } from '../auth/end-user-auth-context.js'
+import { getUserAccessType } from '../auth/authenticate.js'
 import { config } from '../config.js'
-import { JWKS } from '../data-sources/JWKS.js'
 import { context } from './context.js'
 import { createFilteredSchema } from './schema.js'
 import { createApolloServer } from './server.js'
@@ -41,49 +39,43 @@ export async function getPlaygroundApolloServer(authName, userType) {
 }
 
 /**
- * Works out which consumer's filtered schema to serve for this request: the authorised entity
- * identified by the verified `Authorization` token, or (auth disabled only) the
- * `x-playground-consumer` header. `undefined` (no or unrecognised token) gets a schema showing
- * only `ALL_CONSUMERS` fields, so Sandbox still loads.
+ * Identifies the caller, building the request context in exactly the same way as /graphql
+ * (`context()` verifies the token and reads the end-user headers), and works out which filtered
+ * schema to serve from it:
+ * - consumer: the authorised entity for the verified token, or, where auth is disabled (local
+ *   dev), the consumer named by the `x-playground-consumer` header, which the context then
+ *   simulates. `undefined` (no or unrecognised token) gets a schema showing only `ALL_CONSUMERS`
+ *   fields, so Sandbox still loads.
+ * - user type: from the same end-user headers @auth(userType) checks at execution, so `email`
+ *   gives `INTERNAL` and `x-forwarded-authorization` gives `EXTERNAL`. With neither, `userType`
+ *   restrictions are ignored.
+ *
+ * If the context can't be built (for example, an undecodable Defra ID token), the error is
+ * returned rather than thrown, so that it can be raised inside Apollo and get its usual response.
+ * `context()` has already logged and audited it.
+ *
+ * @returns {Promise<{ authName?: string, userType?: string, ctx?: object, error?: Error }>}
  */
-async function resolvePlaygroundConsumer(request) {
-  if (config.get('auth.disabled')) {
-    const simulated = request.headers[simulatedConsumerHeader]
-    return playgroundConsumers.has(simulated) ? simulated : undefined
-  }
-
-  const { authName } = await getAuthorisedEntity(request, new JWKS())
-  return authName
-}
-
-/**
- * Works out which end-user type's view to serve, from the same headers @auth(userType) checks at
- * execution: `email` gives `INTERNAL`, `x-forwarded-authorization` gives `EXTERNAL`. With neither
- * (or an invalid combination, which execution rejects anyway) `userType` restrictions are ignored.
- */
-function resolvePlaygroundUserType(request) {
+async function identifyCaller(request) {
+  let ctx
   try {
-    return getUserAccessType(endUserAuthContext(request))
-  } catch {
-    return undefined
+    ctx = await context({ request })
+  } catch (error) {
+    return { error }
   }
-}
 
-/**
- * Builds request context for the playground route. The caller's real token is still verified and
- * used for query execution; only where auth is disabled (local dev) is the given consumer
- * simulated, so query execution behaves consistently with what the filtered schema shows.
- */
-async function playgroundContext(request, authName) {
-  const ctx = await context({ request })
+  const userType = getUserAccessType(ctx.authContext)
 
   if (!config.get('auth.disabled')) {
-    return ctx
+    return { authName: ctx.auth.authName, userType, ctx }
   }
 
+  const simulated = request.headers[simulatedConsumerHeader]
+  const authName = playgroundConsumers.has(simulated) ? simulated : undefined
   return {
-    ...ctx,
-    auth: { ...ctx.auth, authenticated: true, authName }
+    authName,
+    userType,
+    ctx: { ...ctx, auth: { ...ctx.auth, authenticated: true, authName } }
   }
 }
 
@@ -99,12 +91,11 @@ function toHeaderMap(headers) {
 
 /**
  * The playground route: its schema is filtered per request by the caller's token and end-user
- * header, so it shows what that caller can use. Query execution is unchanged: the token is
- * verified again when the context is built and @auth is enforced as normal.
+ * header, so it shows what that caller can use. Queries run with the same context, so @auth is
+ * enforced as normal.
  */
 async function handler(request, h) {
-  const authName = await resolvePlaygroundConsumer(request)
-  const userType = resolvePlaygroundUserType(request)
+  const { authName, userType, ctx, error } = await identifyCaller(request)
   const apolloServer = await getPlaygroundApolloServer(authName, userType)
 
   const { body, headers, status } = await apolloServer.executeHTTPGraphQLRequest({
@@ -114,7 +105,10 @@ async function handler(request, h) {
       search: request.url.search,
       body: request.payload
     },
-    context: () => playgroundContext(request, authName)
+    context: async () => {
+      if (error) throw error
+      return ctx
+    }
   })
 
   if (body.kind !== 'complete') {
