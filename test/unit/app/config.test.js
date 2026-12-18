@@ -21,6 +21,7 @@ describe('config', () => {
     delete process.env.LOG_LEVEL
     delete process.env.GRAPHQL_DASHBOARD_ENABLED
     delete process.env.KITS_REQUEST_PAGE_SIZE
+    delete process.env.KITS_KEEP_ALIVE_TIMEOUT_MS
     delete process.env.KITS_INTERNAL_CONNECTION_CERT
     delete process.env.KITS_INTERNAL_CONNECTION_KEY
     delete process.env.KITS_EXTERNAL_CONNECTION_CERT
@@ -59,7 +60,22 @@ describe('config', () => {
     expect(config.get('oidc.timeoutMs')).toBe(null)
     expect(config.get('defraId.wellKnownUrl')).toBe(null)
     expect(config.get('defraId.timeoutMs')).toBe(null)
+    expect(config.get('kits.keepAliveTimeoutMs')).toBe(4000)
   })
+
+  it.each(['0', '-1', '1.5', 'abc'])(
+    'should reject a KITS keep-alive timeout of %s',
+    async (timeout) => {
+      process.env.DISABLE_AUTH = 'true'
+      process.env.KITS_DISABLE_MTLS = 'true'
+      process.env.HITACHI_DISABLE_AUTH = 'true'
+      process.env.KITS_KEEP_ALIVE_TIMEOUT_MS = timeout
+
+      await expect(loadFreshConfig()).rejects.toThrow(
+        'kits.keepAliveTimeoutMs: must be a positive integer'
+      )
+    }
+  )
 
   it('should read values from the environment when supplied', async () => {
     process.env.NODE_ENV = 'development'
@@ -97,6 +113,7 @@ describe('config', () => {
     process.env.KITS_DISABLE_MTLS = 'true'
     process.env.KITS_CA_CERT = 'ca-cert-value'
     process.env.KITS_GATEWAY_TIMEOUT_MS = '2000'
+    process.env.KITS_KEEP_ALIVE_TIMEOUT_MS = '15000'
     process.env.KITS_REQUEST_PAGE_SIZE = '50'
     process.env.KITS_DAL_SERVICE_ACCOUNT_EMAIL = 'service-account@example.com'
     process.env.HITACHI_DISABLE_AUTH = 'false'
@@ -149,6 +166,7 @@ describe('config', () => {
     expect(config.get('kits.disableMTLS')).toBe(true)
     expect(config.get('kits.caCert')).toBe('ca-cert-value')
     expect(config.get('kits.gatewayTimeoutMs')).toBe(2000)
+    expect(config.get('kits.keepAliveTimeoutMs')).toBe(15000)
     expect(config.get('kits.requestPageSize')).toBe(50)
     expect(config.get('kits.dalServiceAccountEmail')).toBe('service-account@example.com')
     expect(config.get('hitachi.disableAuth')).toBe(false)

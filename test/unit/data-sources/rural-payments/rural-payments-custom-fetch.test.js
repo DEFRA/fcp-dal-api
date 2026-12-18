@@ -29,6 +29,7 @@ const b64fakeCert = Buffer.from(fakeCert).toString('base64')
 const b64fakeKey = Buffer.from(fakeKey).toString('base64')
 
 const timeout = 1500
+const keepAliveTimeout = 15_000
 
 const fakeInternalURL = 'https://rp_kits_gateway_internal_url/v1/'
 const fakeExternalURL = 'https://rp_kits_gateway_external_url/v1/'
@@ -48,6 +49,7 @@ describe('RuralPayments Custom Fetch', () => {
 
     configMockPath = {
       'kits.gatewayTimeoutMs': timeout,
+      'kits.keepAliveTimeoutMs': keepAliveTimeout,
       'kits.internal.connectionCert': b64fakeCert,
       'kits.internal.connectionKey': b64fakeKey,
       'kits.internal.gatewayUrl': fakeInternalURL,
@@ -110,7 +112,7 @@ describe('RuralPayments Custom Fetch', () => {
         headers: {}
       })
     ).toBe('data')
-    expect(EnvHttpProxyAgent.mockConstructorArgs).toEqual({ requestTls })
+    expect(EnvHttpProxyAgent.mockConstructorArgs).toEqual({ requestTls, keepAliveTimeout })
 
     expect(mocks.fetch11.mock.calls.length).toBe(1)
     const callArgs = mocks.fetch11.mock.calls[0]
@@ -155,7 +157,7 @@ describe('RuralPayments Custom Fetch', () => {
       servername: 'rp_kits_gateway_external_url',
       secureContext: [{ key: fakeKey, cert: fakeCert }]
     }
-    expect(EnvHttpProxyAgent.mockConstructorArgs).toEqual({ requestTls })
+    expect(EnvHttpProxyAgent.mockConstructorArgs).toEqual({ requestTls, keepAliveTimeout })
 
     // check that the fetch works as expected with mTLS and timeout
     mocks.fetch11.mockImplementationOnce(() => 'data')

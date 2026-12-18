@@ -1,6 +1,16 @@
 import convict from 'convict'
 import { parseDummyCrnToSbiMapping } from './auth/dummy-crn-to-sbi-mapping.js'
 
+convict.addFormat({
+  name: 'positive-int',
+  validate: (value) => {
+    if (!Number.isInteger(value) || value <= 0) {
+      throw new Error('must be a positive integer')
+    }
+  },
+  coerce: Number
+})
+
 export const cdpEnvironments = ['dev', 'test', 'ext-test', 'perf-test', 'prod']
 const entityConfig = {
   ADMIN: {
@@ -297,6 +307,14 @@ export const config = convict({
       format: 'int',
       default: 29_000,
       env: 'KITS_GATEWAY_TIMEOUT_MS'
+    },
+    keepAliveTimeoutMs: {
+      doc:
+        'How long to keep idle KITS gateway connections open for reuse, in milliseconds. Keep it ' +
+        "below the gateway's own idle timeout. A Keep-Alive response header takes precedence.",
+      format: 'positive-int',
+      default: 4_000, // same as the undici default
+      env: 'KITS_KEEP_ALIVE_TIMEOUT_MS'
     },
     requestPageSize: {
       doc: 'Default number of responses from KITS/RP Portal search endpoints (pagination)',

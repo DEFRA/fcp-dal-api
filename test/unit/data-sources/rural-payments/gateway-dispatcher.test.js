@@ -30,7 +30,8 @@ describe('gateway-dispatcher', () => {
       'kits.internal.gatewayUrl': fakeInternalURL,
       'kits.external.connectionCert': b64fakeCert,
       'kits.external.connectionKey': b64fakeKey,
-      'kits.external.gatewayUrl': fakeExternalURL
+      'kits.external.gatewayUrl': fakeExternalURL,
+      'kits.keepAliveTimeoutMs': 15_000
     }
     const originalConfig = { ...config }
     vi.spyOn(config, 'get').mockImplementation((path) =>
@@ -68,7 +69,8 @@ describe('gateway-dispatcher', () => {
         port: '',
         servername: 'rp_kits_gateway_internal_url',
         secureContext: [{ key: fakeKey, cert: fakeCert }]
-      }
+      },
+      keepAliveTimeout: 15_000
     })
   })
 
@@ -83,7 +85,8 @@ describe('gateway-dispatcher', () => {
         port: '',
         servername: 'rp_kits_gateway_external_url',
         secureContext: [{ key: fakeKey, cert: fakeCert }]
-      }
+      },
+      keepAliveTimeout: 15_000
     })
   })
 
