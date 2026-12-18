@@ -11,8 +11,8 @@
   },
   "scripts": {
     "postinstall": "./scripts/post-install.sh",
-    "lint": "eslint . && prettier --check .",
-    "lint:fix": "eslint . --fix && prettier --log-level warn --write .",
+    "lint": "eslint . && npm run format:check",
+    "lint:fix": "eslint . --fix && npm run format",
     "lint:test": "npm run lint && npm t",
     "dev": "nodemon --ext js,gql --watch app/ -x 'node -r dotenv/config app/index.js | jq .'",
     "docs:serve": "docker compose -f docs/compose.yml up",
@@ -33,7 +33,9 @@
     "test:unit:watch": "DOTENV_CONFIG_PATH=./.env.test vitest test/unit",
     "test:graphql": "DOTENV_CONFIG_PATH=./.env.test vitest run test/graphql",
     "test": "DOTENV_CONFIG_PATH=./.env.test vitest run test/unit test/graphql --coverage",
-    "check:synthetic-ids": "sfd-id-check --staged"
+    "check:synthetic-ids": "sfd-id-check --staged",
+    "format": "prettier --log-level warn --write .",
+    "format:check": "prettier --check ."
   },
   "author": "Defra",
   "contributors": [],
