@@ -24,9 +24,13 @@ export const enableApolloLandingPage = () => {
  * Creates an ApolloServer for the given schema with the DAL's standard plugins and settings. Used
  * for `/graphql` and for the playground's filtered schemas, so that queries behave the same in
  * both.
+ *
+ * @param {import('graphql').GraphQLSchema} schema
+ * @param {object} [options] extra ApolloServer options, such as cache settings
  */
-export const createApolloServer = (schema) =>
+export const createApolloServer = (schema, options = {}) =>
   new ApolloServer({
+    ...options,
     schema,
     plugins: [
       enableApolloLandingPage(),

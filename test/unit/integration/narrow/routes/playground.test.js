@@ -250,6 +250,13 @@ describe('playground route', () => {
       expect(mocks.createFilteredSchema).toHaveBeenCalledTimes(1)
     })
 
+    test("turns off Apollo's per-server caches", async () => {
+      const { internals } = await getPlaygroundApolloServer('CACHES_TEST', 'INTERNAL')
+
+      expect(internals.persistedQueries).toBeUndefined()
+      expect(internals.state.schemaManager.getSchemaDerivedData().documentStore).toBeNull()
+    })
+
     test('tries again after a failed build', async () => {
       mocks.createFilteredSchema.mockRejectedValueOnce(new Error('build failed'))
 

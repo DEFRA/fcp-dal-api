@@ -388,6 +388,9 @@ The route keeps one Apollo server per consumer and caller type, built when first
 process. Only configured consumers and the four caller-type options (internal, external, service account or none) are
 possible, so there can be at most (entities + 1) × 4 servers. Each holds its own filtered copy of the schema, which uses about 2 MB of heap.
 
+Apollo's persisted query and parsed document caches (up to 30 MB each per server) are turned off for these servers, so
+that queries don't add to that. Unlike on `/graphql`, automatic persisted queries are therefore not supported.
+
 ### Dummy Defra ID CRN to SBI mapping (dev/test only)
 
 Testers can usually only get Defra ID tokens for dummy CRNs, and those tokens may not verify. The dummy CRN to SBI

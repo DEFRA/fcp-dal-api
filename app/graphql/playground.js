@@ -23,9 +23,18 @@ const playgroundConsumers = new Set(
 
 const apolloServerCache = new Map()
 
+/**
+ * Apollo gives every server its own persisted query and parsed document caches, of up to 30MB each.
+ * With a server per view, those could use up the container's memory, so they are turned off here.
+ */
+const playgroundServerOptions = { persistedQueries: false, documentStore: null }
+
 async function startApolloServer(authName, callerType) {
-  // Same plugins and settings as /graphql, so playground queries behave the same
-  const apolloServer = createApolloServer(await createFilteredSchema(authName, callerType))
+  // Same plugins and settings as /graphql, apart from caching, so queries behave the same
+  const apolloServer = createApolloServer(
+    await createFilteredSchema(authName, callerType),
+    playgroundServerOptions
+  )
   await apolloServer.start()
   return apolloServer
 }

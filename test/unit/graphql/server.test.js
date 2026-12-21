@@ -158,4 +158,15 @@ describe('GraphQL Dashboard test with mocks', () => {
     })
     expect(graphqlServerArgs.plugins).toContain('mockMappedDefraIdApolloPlugin')
   })
+
+  it('createApolloServer passes extra options on to ApolloServer', async () => {
+    mocks.mockSchemaModule.createSchema.mockReturnValue('mockCreateSchemaRV')
+    const { createApolloServer } = await import('../../../app/graphql/server.js')
+
+    createApolloServer('mockFilteredSchema', { documentStore: null })
+
+    expect(mocks.mockApolloServer).toHaveBeenLastCalledWith(
+      expect.objectContaining({ schema: 'mockFilteredSchema', documentStore: null })
+    )
+  })
 })
