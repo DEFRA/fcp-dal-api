@@ -837,6 +837,25 @@ describe('deep health check', () => {
 
     await expect(loadFreshConfig()).rejects.toThrow(message)
   })
+
+  it('accepts a minimum interval of 60 seconds', async () => {
+    vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', '60')
+
+    const { config } = await loadFreshConfig()
+
+    expect(config.get('health.deep.minIntervalSeconds')).toBe(60)
+  })
+
+  it.each(['0', '59', '60.5', 'five'])(
+    'prevents startup with a minimum interval of %s seconds',
+    async (value) => {
+      vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', value)
+
+      await expect(loadFreshConfig()).rejects.toThrow(
+        'health.deep.minIntervalSeconds: must be a whole number of at least 60'
+      )
+    }
+  )
 })
 
 describe('decodeBase64Config', () => {
