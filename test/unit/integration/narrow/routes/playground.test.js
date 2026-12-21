@@ -40,6 +40,7 @@ vi.doMock('../../../../../app/graphql/schema.js', async (importOriginal) => {
 
 const { getPlaygroundApolloServer, playgroundRoute } =
   await import('../../../../../app/graphql/playground.js')
+const { apolloServer } = await import('../../../../../app/graphql/server.js')
 
 const signConsumerToken = (consumer) =>
   jwt.sign(
@@ -65,6 +66,7 @@ describe('playground route', () => {
   let configOverrides
 
   beforeAll(async () => {
+    await apolloServer.start()
     server = hapi.server()
     server.route(playgroundRoute)
     await server.initialize()
@@ -93,6 +95,14 @@ describe('playground route', () => {
       url: '/graphql-playground',
       headers: { 'content-type': 'application/json', ...headers },
       payload: { query: '{ __type(name: "Query") { fields { name } } }' }
+    })
+
+  const queryBusiness = (headers, directive = '') =>
+    server.inject({
+      method: 'POST',
+      url: '/graphql-playground',
+      headers: { 'content-type': 'application/json', ...headers },
+      payload: { query: `{ business(sbi: "1") ${directive} { sbi } }` }
     })
 
   const queryFieldNames = (response) =>
@@ -153,6 +163,17 @@ describe('playground route', () => {
     })
   })
 
+  test('accepts a field hidden from the simulated consumer where auth is disabled', async () => {
+    // Skipped, so that the query is validated against the schema without calling upstream
+    const response = await queryBusiness(
+      { 'x-playground-consumer': 'NOT_A_CONSUMER' },
+      '@skip(if: true)'
+    )
+
+    expect(response.statusCode).toBe(200)
+    expect(JSON.parse(response.payload)).toEqual({ data: {} })
+  })
+
   describe('where auth is enabled', () => {
     beforeEach(() => {
       configOverrides['auth.disabled'] = false
@@ -208,6 +229,16 @@ describe('playground route', () => {
       expect(queryFieldNames(response)).not.toContain('isCustomerEmailRegistered')
     })
 
+    test('returns the auth error, not a schema error, for a hidden field', async () => {
+      // Auth errors are only deferred where the dashboard is enabled, as it is for this route
+      configOverrides.graphqlDashboardEnabled = true
+
+      const response = await queryBusiness()
+
+      expect(response.statusCode).toBe(401)
+      expect(JSON.parse(response.payload).errors[0].extensions.code).toBe('UNAUTHORIZED')
+    })
+
     test('lets a caller with no token introspect the ALL_CONSUMERS view', async () => {
       const response = await introspectQueryFields({})
 
@@ -235,7 +266,7 @@ describe('playground route', () => {
     const response = await introspectQueryFields({})
 
     expect(response.headers.vary).toBe(
-      'authorization, email, service-account, x-forwarded-authorization,origin'
+      'authorization, email, service-account, x-forwarded-authorization'
     )
   })
 

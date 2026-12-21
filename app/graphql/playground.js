@@ -1,11 +1,14 @@
 import { HeaderMap } from '@apollo/server'
+import { getOperationAST, parse } from 'graphql'
 import StatusCodes from 'http-status-codes'
 import { getUserAccessType, isServiceAccount } from '../auth/authenticate.js'
 import { config } from '../config.js'
 import { context } from './context.js'
 import { SERVICE_ACCOUNT } from './directives/authVisibilityFilter.js'
+import { fragmentsByName, rootFieldNodes } from './operation-fields.js'
+import { INTROSPECTION_ROOT_FIELDS } from './plugins/anonymous-introspection.js'
 import { createFilteredSchema } from './schema.js'
-import { createApolloServer } from './server.js'
+import { createApolloServer, apolloServer as fullApolloServer } from './server.js'
 
 /**
  * Header that picks the consumer to simulate where auth is disabled (local dev), since there is
@@ -109,6 +112,24 @@ async function identifyCaller(request) {
   }
 }
 
+/**
+ * Whether the operation to run only selects introspection root fields. Anything that can't be
+ * parsed or resolved counts as not introspection, so that the full server reports the error.
+ */
+function isIntrospectionOnly(request) {
+  const { query, operationName } =
+    (request.method === 'get' ? request.query : request.payload) ?? {}
+  try {
+    const document = parse(query)
+    const operation = getOperationAST(document, operationName)
+    return rootFieldNodes(operation.selectionSet, fragmentsByName(document)).every((field) =>
+      INTROSPECTION_ROOT_FIELDS.has(field.name.value)
+    )
+  } catch {
+    return false
+  }
+}
+
 function toHeaderMap(headers) {
   const headerMap = new HeaderMap()
   for (const [key, value] of Object.entries(headers)) {
@@ -120,13 +141,16 @@ function toHeaderMap(headers) {
 }
 
 /**
- * The playground route: its schema is filtered per request by the caller's token and end-user
- * header, so it shows what that caller can use. Queries run with the same context, so @auth is
- * enforced as normal.
+ * The playground route: introspection is filtered per request by the caller's token and end-user
+ * header, so it shows what that caller can use. Other queries run against the full schema with the
+ * same context, so they behave as on /graphql: @auth is enforced, and its errors returned, unless
+ * auth is disabled.
  */
 async function handler(request, h) {
   const { authName, callerType, ctx, error } = await identifyCaller(request)
-  const apolloServer = await getPlaygroundApolloServer(authName, callerType)
+  const apolloServer = isIntrospectionOnly(request)
+    ? await getPlaygroundApolloServer(authName, callerType)
+    : fullApolloServer
 
   const { body, headers, status } = await apolloServer.executeHTTPGraphQLRequest({
     httpGraphQLRequest: {

@@ -379,8 +379,11 @@ Root fields without `@auth` are hidden, because they are denied to every caller.
 removed, along with the fields that return it, and a `Mutation` type with every field hidden is removed.
 
 The filtering only affects what is visible through introspection (for example, the Sandbox Docs panel). Queries are
-executed as they are on `/graphql`: the caller's token is verified and `@auth` is enforced. Where `DISABLE_AUTH=true`,
-the simulated consumer is used when the query runs. The token is verified once per request.
+executed against the full schema, as they are on `/graphql`: the caller's token is verified and `@auth` is enforced. The
+token is verified once per request.
+
+Where `DISABLE_AUTH=true`, `@auth` isn't enforced, so a query can still use fields that are hidden from the simulated
+consumer.
 
 #### Server caching and memory
 
@@ -389,7 +392,7 @@ process. Only configured consumers and the four caller-type options (internal, e
 possible, so there can be at most (entities + 1) × 4 servers. Each holds its own filtered copy of the schema, which uses about 2 MB of heap.
 
 Apollo's persisted query and parsed document caches (up to 30 MB each per server) are turned off for these servers, so
-that queries don't add to that. Unlike on `/graphql`, automatic persisted queries are therefore not supported.
+that queries don't add to that. Automatic persisted queries are therefore not supported for introspection queries.
 
 ### Dummy Defra ID CRN to SBI mapping (dev/test only)
 
