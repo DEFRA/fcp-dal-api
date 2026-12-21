@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
 
   upstream-mock:
-    image: defradigital/fcp-dal-upstream-services-mock:0.20.0
+    image: defradigital/fcp-dal-upstream-services-mock:0.20.4
     ports:
       - '3100:3100'
     environment:
