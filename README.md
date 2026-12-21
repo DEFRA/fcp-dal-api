@@ -366,6 +366,9 @@ schema shows only `ALL_CONSUMERS` fields, so Sandbox still loads. With none of `
 where auth is enabled the `service-account` address must be the one configured for the token's consumer. Responses set
 `Vary` on these headers, so one caller's view isn't cached for another.
 
+[Mapped dummy Defra ID tokens](#dummy-defra-id-crn-to-sbi-mapping-devtest-only) aren't supported here: introspection is
+refused for them, so the schema won't load.
+
 A field is hidden when `@auth` would deny it:
 
 - **Consumer:** `@auth(consumers: [...])` doesn't include the consumer or `ALL_CONSUMERS`. `ADMIN` always passes this
