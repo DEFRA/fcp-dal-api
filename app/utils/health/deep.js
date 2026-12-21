@@ -22,44 +22,12 @@ const builtInProbes = {
   hitachi
 }
 
-/**
- * Races a probe against a timer, so a deep health check answers within `probeTimeoutMs` even when a
- * check's own timeout is longer (e.g. the 29 second KITS gateway default). If the probe settles
- * first, the timer is cleared and its result or error is returned; if the timer fires first, this
- * rejects with a `timeout` failure.
- *
- * `Promise.race` doesn't cancel the probe: one that times out keeps running in the background until
- * its own timeout ends it, and its late result is ignored. That is acceptable because every probe
- * has its own timeout, and the throttle stops leftover calls piling up.
- *
- * @param {Promise<T>} promise the running probe
- * @param {number} timeoutMs how long to wait for it
- * @returns {Promise<T>} the probe's result
- * @throws {DeepHealthProbeError} with reason `timeout` if the probe takes longer than `timeoutMs`
- * @template T
- */
-const withTimeout = async (promise, timeoutMs) => {
-  let timer
-  const timeout = new Promise((_resolve, reject) => {
-    timer = setTimeout(() => reject(new DeepHealthProbeError('timeout')), timeoutMs)
-  })
-  try {
-    return await Promise.race([promise, timeout])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-const runProbe = async (probe, timeoutMs) => {
+const runProbe = async (probe) => {
   const name = typeof probe === 'string' ? probe : probe.name
   const start = Date.now()
   try {
-    const outcome = await withTimeout(
-      typeof probe === 'string'
-        ? builtInProbes[probe]()
-        : runDeclarativeProbe(probe, { timeoutMs }),
-      timeoutMs
-    )
+    const outcome =
+      typeof probe === 'string' ? await builtInProbes[probe]() : await runDeclarativeProbe(probe)
     return {
       name,
       status: 'pass',
@@ -93,11 +61,10 @@ const runProbe = async (probe, timeoutMs) => {
  * @param {string} label how the summary log names the run
  */
 const runProbes = async (probes, label) => {
-  const timeoutMs = config.get('health.deep.probeTimeoutMs')
   const checkedAt = new Date()
 
   // runProbe never rejects, so every probe reports a result
-  const results = await Promise.all(probes.map((probe) => runProbe(probe, timeoutMs)))
+  const results = await Promise.all(probes.map((probe) => runProbe(probe)))
   const status = results.every((result) => result.status === 'pass') ? 'pass' : 'fail'
 
   const nextAllowedAt = new Date(

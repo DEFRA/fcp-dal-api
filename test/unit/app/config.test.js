@@ -787,7 +787,6 @@ describe('deep health check', () => {
     vi.stubEnv('HEALTH_DEEP_ENABLED', undefined)
     vi.stubEnv('HEALTH_DEEP_PROBES', undefined)
     vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', undefined)
-    vi.stubEnv('HEALTH_DEEP_PROBE_TIMEOUT_MS', undefined)
   })
 
   it('is disabled by default and runs the built-in probes every 5 minutes at most', async () => {
@@ -803,7 +802,6 @@ describe('deep health check', () => {
       'hitachi'
     ])
     expect(config.get('health.deep.minIntervalSeconds')).toBe(300)
-    expect(config.get('health.deep.probeTimeoutMs')).toBe(10_000)
   })
 
   it('reads the settings and probes from the environment', async () => {
@@ -818,14 +816,12 @@ describe('deep health check', () => {
     vi.stubEnv('HEALTH_DEEP_ENABLED', 'true')
     vi.stubEnv('HEALTH_DEEP_PROBES', JSON.stringify(['mongo', probe]))
     vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', '60')
-    vi.stubEnv('HEALTH_DEEP_PROBE_TIMEOUT_MS', '2000')
 
     const { config } = await loadFreshConfig()
 
     expect(config.get('health.deep.enabled')).toBe(true)
     expect(config.get('health.deep.probes')).toEqual(['mongo', probe])
     expect(config.get('health.deep.minIntervalSeconds')).toBe(60)
-    expect(config.get('health.deep.probeTimeoutMs')).toBe(2000)
   })
 
   it.each([
