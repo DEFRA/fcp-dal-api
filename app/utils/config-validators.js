@@ -50,37 +50,58 @@ export function validateHttpUrl (value) {
   }
 }
 
+const isNonEmptyString = (value) => typeof value === 'string' && value !== ''
+
+/**
+ * The checks on each field of a declarative probe, in the order they are reported. Each rule has a
+ * check and the message to give when it fails.
+ */
+const DECLARATIVE_PROBE_RULES = [
+  {
+    isValid: ({ name }) => isNonEmptyString(name) && !BUILT_IN_PROBE_NAMES.includes(name),
+    message: "must have a name that isn't a built-in probe name"
+  },
+  {
+    isValid: ({ gateway }) => PROBE_GATEWAYS.includes(gateway),
+    message: `gateway must be one of: ${PROBE_GATEWAYS.join(', ')}`
+  },
+  {
+    isValid: ({ method }) => PROBE_METHODS.includes(method),
+    message: `method must be one of: ${PROBE_METHODS.join(', ')}`
+  },
+  {
+    isValid: ({ path }) => isNonEmptyString(path),
+    message: 'path must be a path relative to the gateway URL'
+  },
+  {
+    isValid: ({ acceptStatuses }) =>
+      Array.isArray(acceptStatuses) &&
+      acceptStatuses.length > 0 &&
+      acceptStatuses.every(Number.isInteger),
+    message: 'acceptStatuses must be a non-empty list of HTTP status codes'
+  },
+  {
+    // Plain text rather than a regular expression: the upstream's response body is checked against
+    // it, and a badly written pattern could block the event loop on a large body
+    isValid: ({ expectBodyContains }) =>
+      expectBodyContains === undefined || typeof expectBodyContains === 'string',
+    message: 'expectBodyContains must be a string'
+  }
+]
+
 /**
  * Checks the shape of a declarative probe, to catch config mistakes at startup. The value is set by
  * the team, so this isn't a security boundary: the probe itself checks that its resolved URL stays
  * under the gateway URL before calling it (see `runDeclarativeProbe`).
+ *
+ * @param {object} probe the declarative probe
+ * @param {number} index its position in the list, for the error message
+ * @throws {Error} naming the first field that is invalid
  */
 function validateDeclarativeProbe(probe, index) {
-  const label = `health probe ${index}`
-
-  if (typeof probe.name !== 'string' || !probe.name || BUILT_IN_PROBE_NAMES.includes(probe.name)) {
-    throw new Error(`${label} must have a name that isn't a built-in probe name`)
-  }
-  if (!PROBE_GATEWAYS.includes(probe.gateway)) {
-    throw new Error(`${label} gateway must be one of: ${PROBE_GATEWAYS.join(', ')}`)
-  }
-  if (!PROBE_METHODS.includes(probe.method)) {
-    throw new Error(`${label} method must be one of: ${PROBE_METHODS.join(', ')}`)
-  }
-  if (typeof probe.path !== 'string' || !probe.path) {
-    throw new Error(`${label} path must be a path relative to the gateway URL`)
-  }
-  if (
-    !Array.isArray(probe.acceptStatuses) ||
-    probe.acceptStatuses.length === 0 ||
-    !probe.acceptStatuses.every(Number.isInteger)
-  ) {
-    throw new Error(`${label} acceptStatuses must be a non-empty list of HTTP status codes`)
-  }
-  // Plain text rather than a regular expression: the upstream's response body is checked against
-  // it, and a badly written pattern could block the event loop on a large body
-  if (probe.expectBodyContains !== undefined && typeof probe.expectBodyContains !== 'string') {
-    throw new Error(`${label} expectBodyContains must be a string`)
+  const failedRule = DECLARATIVE_PROBE_RULES.find((rule) => !rule.isValid(probe))
+  if (failedRule) {
+    throw new Error(`health probe ${index} ${failedRule.message}`)
   }
 }
 
