@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Query } from '../../../../app/graphql/resolvers/customer/query.js'
+import { withServices } from '../../../test-helpers/services.js'
 
 describe('Customer Query Resolver', () => {
   let mockDataSources
@@ -24,7 +25,11 @@ describe('Customer Query Resolver', () => {
 
     mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
 
-    const result = await Query.customer(null, { crn }, { dataSources: mockDataSources })
+    const result = await Query.customer(
+      null,
+      { crn },
+      withServices({ dataSources: mockDataSources })
+    )
 
     expect(mockDataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(crn)
     expect(result).toEqual({ crn, personId: 123 })
@@ -56,7 +61,7 @@ describe('Customer Query Resolver', () => {
         searchType: 'CUSTOMER_NAME',
         pagination: { page: 1, perPage: 20 }
       },
-      { dataSources: mockDataSources }
+      withServices({ dataSources: mockDataSources })
     )
 
     expect(mockDataSources.ruralPaymentsCustomer.personSearch).toHaveBeenCalledWith(
@@ -89,7 +94,7 @@ describe('Customer Query Resolver', () => {
     const result = await Query.isCustomerEmailRegistered(
       null,
       { email: 'test@example.com' },
-      { dataSources: mockDataSources }
+      withServices({ dataSources: mockDataSources })
     )
 
     expect(mockDataSources.ruralPaymentsCustomer.validateEmail).toHaveBeenCalledWith(
@@ -106,7 +111,7 @@ describe('Customer Query Resolver', () => {
     const result = await Query.isCustomerEmailRegistered(
       null,
       { email: 'test@example.com' },
-      { dataSources: mockDataSources }
+      withServices({ dataSources: mockDataSources })
     )
 
     expect(result).toBe(false)
@@ -129,7 +134,7 @@ describe('Customer Query Resolver', () => {
       const result = await Query.customerDuplicate(
         null,
         { input: { first: 'Jon', last: 'Doe', phone: { mobile: '07123456789' } } },
-        { dataSources: mockDataSources }
+        withServices({ dataSources: mockDataSources })
       )
 
       expect(mockDataSources.ruralPaymentsCustomer.checkPersonDuplicates).toHaveBeenCalledWith({
@@ -158,7 +163,7 @@ describe('Customer Query Resolver', () => {
       await Query.customerDuplicate(
         null,
         { input: { crn: '9123456789', first: 'Jon', last: 'Doe' } },
-        { dataSources: mockDataSources }
+        withServices({ dataSources: mockDataSources })
       )
 
       expect(mockDataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith('9123456789')
@@ -173,7 +178,7 @@ describe('Customer Query Resolver', () => {
       const result = await Query.customerDuplicate(
         null,
         { input: { first: 'Jon', last: 'Doe' } },
-        { dataSources: mockDataSources }
+        withServices({ dataSources: mockDataSources })
       )
 
       expect(result).toBeNull()
@@ -194,7 +199,7 @@ describe('Customer Query Resolver', () => {
         await Query.customerDuplicate(
           null,
           { input: { crn: '9123456789', first: 'Jon', last: 'Doe' } },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           info
         )
 
@@ -212,7 +217,7 @@ describe('Customer Query Resolver', () => {
         await Query.customerDuplicate(
           null,
           { input: { first: 'Jon', last: 'Doe' } },
-          { dataSources: mockDataSources, auditTrail },
+          withServices({ dataSources: mockDataSources, auditTrail }),
           info
         )
 
@@ -231,7 +236,7 @@ describe('Customer Query Resolver', () => {
           Query.customerDuplicate(
             null,
             { input: { first: 'Jon', last: 'Doe' } },
-            { dataSources: mockDataSources, auditTrail },
+            withServices({ dataSources: mockDataSources, auditTrail }),
             info
           )
         ).rejects.toBe(error)
@@ -254,7 +259,12 @@ describe('Customer Query Resolver', () => {
 
       mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
 
-      await Query.customer(null, { crn }, { dataSources: mockDataSources, auditTrail }, info)
+      await Query.customer(
+        null,
+        { crn },
+        withServices({ dataSources: mockDataSources, auditTrail }),
+        info
+      )
 
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'personId', 123)
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', crn)
@@ -270,7 +280,12 @@ describe('Customer Query Resolver', () => {
       )
 
       await expect(
-        Query.customer(null, { crn }, { dataSources: mockDataSources, auditTrail }, info)
+        Query.customer(
+          null,
+          { crn },
+          withServices({ dataSources: mockDataSources, auditTrail }),
+          info
+        )
       ).rejects.toThrow('upstream failure')
 
       expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'crn', crn)
@@ -280,7 +295,11 @@ describe('Customer Query Resolver', () => {
     it('does not throw when no audit trail is supplied', async () => {
       mockDataSources.mongoCustomer.findPersonIdByCRN.mockResolvedValue(123)
 
-      await Query.customer(null, { crn: '9234567890' }, { dataSources: mockDataSources })
+      await Query.customer(
+        null,
+        { crn: '9234567890' },
+        withServices({ dataSources: mockDataSources })
+      )
     })
 
     it('customerSearch records the crn as an account and an entity when searching by CRN', async () => {
@@ -293,7 +312,7 @@ describe('Customer Query Resolver', () => {
       await Query.customerSearch(
         null,
         { searchString: '9234567890', searchType: 'CRN', pagination: { page: 1, perPage: 20 } },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -314,7 +333,7 @@ describe('Customer Query Resolver', () => {
       await Query.isCustomerEmailRegistered(
         null,
         { email: 'test@example.com' },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 
@@ -339,7 +358,7 @@ describe('Customer Query Resolver', () => {
           searchType: 'CUSTOMER_NAME',
           pagination: { page: 1, perPage: 20 }
         },
-        { dataSources: mockDataSources, auditTrail },
+        withServices({ dataSources: mockDataSources, auditTrail }),
         info
       )
 

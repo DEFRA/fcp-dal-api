@@ -4,6 +4,7 @@ import { Customer, CustomerBusiness } from '../../../../app/graphql/resolvers/cu
 import { Query } from '../../../../app/graphql/resolvers/customer/query.js'
 
 import { buildPermissionsFromIdsAndLevels } from '../../../test-helpers/permissions.js'
+import { withServices } from '../../../test-helpers/services.js'
 
 const orgId = '5565448'
 const personFixture = {
@@ -206,7 +207,7 @@ describe('Customer', () => {
     const response = await Query.customer(
       undefined,
       { crn: personFixture.customerReferenceNumber },
-      { dataSources }
+      withServices({ dataSources })
     )
 
     expect(dataSources.mongoCustomer.findPersonIdByCRN).toHaveBeenCalledWith(
@@ -218,9 +219,13 @@ describe('Customer', () => {
 
   test('Customer.info', async () => {
     dataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(personFixture)
-    const response = await Customer.info({ personId: personFixture.id }, undefined, {
-      dataSources
-    })
+    const response = await Customer.info(
+      { personId: personFixture.id },
+      undefined,
+      withServices({
+        dataSources
+      })
+    )
 
     expect(dataSources.ruralPaymentsCustomer.getPersonByPersonId).toHaveBeenCalledWith(
       personFixture.id
@@ -269,7 +274,7 @@ describe('Customer', () => {
     const response = await Customer.business(
       { crn: personFixture.customerReferenceNumber, personId: personFixture.id },
       { sbi: 890000001 },
-      { dataSources }
+      withServices({ dataSources })
     )
     expect(response).toEqual(null)
   })
@@ -281,7 +286,7 @@ describe('Customer', () => {
     const response = await Customer.business(
       { crn: personFixture.customerReferenceNumber, personId: personFixture.id },
       { sbi: 890000004 },
-      { dataSources }
+      withServices({ dataSources })
     )
 
     expect(dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId).toHaveBeenCalledWith(
@@ -303,9 +308,9 @@ describe('Customer', () => {
     const response = await Customer.businesses(
       { crn: personFixture.customerReferenceNumber, personId: personFixture.id },
       undefined,
-      {
+      withServices({
         dataSources
-      }
+      })
     )
 
     expect(dataSources.ruralPaymentsCustomer.getPersonBusinessesByPersonId).toHaveBeenCalledWith(
@@ -323,9 +328,13 @@ describe('Customer', () => {
   })
 
   test('Customer.authenticationQuestions', async () => {
-    const response = await Customer.authenticationQuestions({ crn: 'mockCustomerCRN' }, undefined, {
-      dataSources
-    })
+    const response = await Customer.authenticationQuestions(
+      { crn: 'mockCustomerCRN' },
+      undefined,
+      withServices({
+        dataSources
+      })
+    )
     expect(response).toEqual({
       isFound: true,
       memorableDate: 'some date',
@@ -337,7 +346,7 @@ describe('Customer', () => {
 
   test('Customer.authenticationQuestions - error', async () => {
     await expect(
-      Customer.authenticationQuestions({ id: 'mockCustomerId' }, { dataSources })
+      Customer.authenticationQuestions({ id: 'mockCustomerId' }, withServices({ dataSources }))
     ).rejects.toThrow(Error)
   })
 
@@ -351,7 +360,7 @@ describe('Customer', () => {
       await Customer.info(
         { personId: personFixture.id },
         undefined,
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -369,7 +378,12 @@ describe('Customer', () => {
       const auditTrail = { recordEntity: vi.fn() }
 
       await expect(
-        Customer.info({ personId: personFixture.id }, undefined, { dataSources, auditTrail }, info)
+        Customer.info(
+          { personId: personFixture.id },
+          undefined,
+          withServices({ dataSources, auditTrail }),
+          info
+        )
       ).rejects.toThrow('upstream failure')
 
       expect(auditTrail.recordEntity).toHaveBeenCalledWith(info, {
@@ -388,7 +402,7 @@ describe('Customer', () => {
       await Customer.businesses(
         { crn: personFixture.customerReferenceNumber, personId: personFixture.id },
         undefined,
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -408,7 +422,7 @@ describe('Customer', () => {
       await Customer.business(
         { crn: personFixture.customerReferenceNumber, personId: personFixture.id },
         { sbi: 890000004 },
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -430,7 +444,7 @@ describe('Customer', () => {
       const response = await Customer.business(
         { crn: personFixture.customerReferenceNumber, personId: personFixture.id },
         { sbi: 890000001 },
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -449,7 +463,7 @@ describe('Customer', () => {
       await Customer.authenticationQuestions(
         { crn: 'mockCustomerCRN' },
         undefined,
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -464,7 +478,12 @@ describe('Customer', () => {
       dataSources.ruralPaymentsCustomer.getPersonByPersonId.mockResolvedValue(personFixture)
 
       await expect(
-        Customer.info({ personId: personFixture.id }, undefined, { dataSources }, info)
+        Customer.info(
+          { personId: personFixture.id },
+          undefined,
+          withServices({ dataSources }),
+          info
+        )
       ).resolves.not.toThrow()
     })
   })
@@ -475,7 +494,7 @@ describe('CustomerBusiness', () => {
     const response = await CustomerBusiness.role(
       { organisationId: '4309257', crn: '9638563942' },
       undefined,
-      { dataSources }
+      withServices({ dataSources })
     )
     expect(response).toEqual('Business Partner')
   })
@@ -484,9 +503,9 @@ describe('CustomerBusiness', () => {
     const response = await CustomerBusiness.permissionGroups(
       { organisationId: '5625145', crn: '9638563942' },
       undefined,
-      {
+      withServices({
         dataSources
-      }
+      })
     )
 
     const permissions = buildPermissionsFromIdsAndLevels([
@@ -510,7 +529,7 @@ describe('CustomerBusiness', () => {
     await CustomerBusiness.role(
       { organisationId: '4309257', sbi: 'mockSbi', crn: '9638563942' },
       undefined,
-      { dataSources, auditTrail },
+      withServices({ dataSources, auditTrail }),
       info
     )
 
@@ -525,7 +544,7 @@ describe('CustomerBusiness', () => {
     await CustomerBusiness.permissionGroups(
       { organisationId: '5625145', sbi: 'mockSbi', crn: '9638563942' },
       undefined,
-      { dataSources, auditTrail },
+      withServices({ dataSources, auditTrail }),
       info
     )
 
@@ -577,7 +596,7 @@ describe('CustomerBusiness', () => {
       const response = await CustomerBusiness.messages(
         { organisationId: 'mockOrganisationId', personId: 'mockPersonId' },
         {},
-        { dataSources }
+        withServices({ dataSources })
       )
 
       expect(
@@ -608,7 +627,7 @@ describe('CustomerBusiness', () => {
       const response = await CustomerBusiness.messages(
         { organisationId: 'mockOrganisationId', personId: 'mockPersonId' },
         { fromDate: '2024-12-31' },
-        { dataSources }
+        withServices({ dataSources })
       )
 
       expect(
@@ -646,7 +665,7 @@ describe('CustomerBusiness', () => {
         CustomerBusiness.messages(
           { organisationId: 'mockOrganisationId', personId: 'mockPersonId' },
           { fromDate: futureDate },
-          { dataSources }
+          withServices({ dataSources })
         )
       ).rejects.toThrow(`Invalid date: "${futureDate}" must be in the past.`)
     })
@@ -663,7 +682,7 @@ describe('CustomerBusiness', () => {
           crn: 'mockCrn'
         },
         {},
-        { dataSources, auditTrail },
+        withServices({ dataSources, auditTrail }),
         info
       )
 
@@ -692,7 +711,7 @@ describe('CustomerBusinessPermissionGroup', () => {
         ]
       },
       undefined,
-      { dataSources }
+      withServices({ dataSources })
     )
 
     const permissions = buildPermissionsFromIdsAndLevels([

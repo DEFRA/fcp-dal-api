@@ -12,7 +12,7 @@ import {
   transformOrganisationToBusiness
 } from '../../../transformers/rural-payments/business.js'
 import { validateDateInput } from '../../../utils/date.js'
-import { getRuralPaymentsBusinessDataSource, retrieveFrnBySbi } from './common.js'
+import { getRuralPaymentsBusinessDataSource } from './common.js'
 
 export const Business = {
   async info({ organisationId, sbi, info: businessInfo }, __, { dataSources, auditTrail }, info) {
@@ -120,10 +120,10 @@ export const Business = {
     return functions.map((name) => ({ name, permitted: authorisedFunctions?.[name] ?? false }))
   },
 
-  async bankAccounts({ sbi }, __, { dataSources, auditTrail, defraIdContext }, info) {
+  async bankAccounts({ sbi }, __, { dataSources, services, auditTrail }, info) {
     let frn
     try {
-      frn = await retrieveFrnBySbi(sbi, { dataSources, defraIdContext })
+      frn = await services.business.retrieveFrnBySbi(sbi)
     } finally {
       if (frn) {
         auditTrail?.recordAccount(info, 'frn', frn)
@@ -138,7 +138,7 @@ export const Business = {
   async payments(
     { sbi },
     { fromDate, toDate, userIP },
-    { dataSources, auditTrail, defraIdContext },
+    { dataSources, services, auditTrail },
     info
   ) {
     // the Date scalar is passed through as a string, so convert it before use
@@ -147,7 +147,7 @@ export const Business = {
 
     let frn
     try {
-      frn = await retrieveFrnBySbi(sbi, { dataSources, defraIdContext })
+      frn = await services.business.retrieveFrnBySbi(sbi)
     } finally {
       if (frn) {
         auditTrail?.recordAccount(info, 'frn', frn)
