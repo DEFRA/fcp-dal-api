@@ -3,6 +3,7 @@ import { parseDummyCrnToSbiMapping } from './auth/dummy-crn-to-sbi-mapping.js'
 import {
   parseHealthProbes,
   validateAudiences,
+  validateHealthDeepInterval,
   validateHealthProbes,
   validateHttpUrl,
   validateUuid
@@ -21,6 +22,10 @@ convict.addFormats({
   healthProbes: {
     validate: validateHealthProbes,
     coerce: parseHealthProbes
+  },
+  healthDeepInterval: {
+    validate: validateHealthDeepInterval,
+    coerce: Number
   }
 })
 
@@ -403,9 +408,9 @@ export const config = convict({
       },
       minIntervalSeconds: {
         doc:
-          'Minimum seconds between deep health check runs on each instance. Requests in between ' +
-          'are given the last result',
-        format: 'nat',
+          'Minimum seconds between deep health check runs on each instance, at least 60. ' +
+          'Requests in between are given the last result',
+        format: 'healthDeepInterval',
         default: 300,
         env: 'HEALTH_DEEP_MIN_INTERVAL_SECONDS'
       }
