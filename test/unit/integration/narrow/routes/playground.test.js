@@ -163,6 +163,29 @@ describe('playground route', () => {
     })
   })
 
+  test('allows cross-origin requests with the custom headers', async () => {
+    const origin = 'https://studio.apollographql.com'
+    const preflight = await server.inject({
+      method: 'OPTIONS',
+      url: '/graphql-playground',
+      headers: {
+        origin,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers':
+          'authorization,content-type,email,service-account,x-forwarded-authorization,x-playground-consumer'
+      }
+    })
+    const response = await introspectQueryFields({
+      origin,
+      'x-playground-consumer': 'SINGLE_FRONT_DOOR'
+    })
+
+    expect(preflight.headers['access-control-allow-origin']).toBe(origin)
+    expect(preflight.headers['access-control-allow-headers']).toContain('x-playground-consumer')
+    expect(response.headers['access-control-allow-origin']).toBe(origin)
+    expect(response.headers.vary).toContain('x-playground-consumer')
+  })
+
   test('accepts a field hidden from the simulated consumer where auth is disabled', async () => {
     // Skipped, so that the query is validated against the schema without calling upstream
     const response = await queryBusiness(
@@ -266,7 +289,7 @@ describe('playground route', () => {
     const response = await introspectQueryFields({})
 
     expect(response.headers.vary).toBe(
-      'authorization, email, service-account, x-forwarded-authorization'
+      'authorization, email, service-account, x-forwarded-authorization, x-playground-consumer,origin'
     )
   })
 

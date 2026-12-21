@@ -15,6 +15,13 @@ import { createApolloServer, apolloServer as fullApolloServer } from './server.j
  * no verified token to identify one. Ignored where auth is enabled.
  */
 const simulatedConsumerHeader = 'x-playground-consumer'
+// Headers, besides authorization, that decide which schema the caller sees
+const callerHeaders = [
+  'email',
+  'service-account',
+  'x-forwarded-authorization',
+  simulatedConsumerHeader
+]
 
 /**
  * Authorised entity names (`authName`, as used by `@auth(consumers: [...])`) the playground can
@@ -177,12 +184,14 @@ async function handler(request, h) {
   }
   // Same path, different schema per token and user: stop anything caching one caller's view for
   // another
-  response.header('vary', 'authorization, email, service-account, x-forwarded-authorization')
+  response.header('vary', ['authorization', ...callerHeaders].join(', '))
   return response
 }
 
 export const playgroundRoute = {
   method: ['GET', 'POST'],
   path: '/graphql-playground',
+  // As on /graphql, plus the custom headers, which hapi doesn't allow cross-origin by default
+  options: { cors: { additionalHeaders: callerHeaders } },
   handler
 }
