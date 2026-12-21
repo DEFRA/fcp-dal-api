@@ -118,6 +118,23 @@ export function validateHealthProbes(value) {
   })
 }
 
+/** The shortest gap allowed between deep health check runs, so the throttle can't be turned off */
+const MIN_HEALTH_DEEP_INTERVAL_SECONDS = 60
+
+/**
+ * Validates the minimum gap between deep health check runs. The endpoint is unauthenticated, so
+ * the throttle is what stops callers driving unlimited upstream calls.
+ *
+ * @param {number} value the configured number of seconds, already converted by the format's
+ *   `coerce: Number` (so it can be `NaN` or have a fraction, which this rejects)
+ * @throws {Error} if the value is not a whole number of at least `MIN_HEALTH_DEEP_INTERVAL_SECONDS`
+ */
+export function validateHealthDeepInterval(value) {
+  if (!Number.isInteger(value) || value < MIN_HEALTH_DEEP_INTERVAL_SECONDS) {
+    throw new Error(`must be a whole number of at least ${MIN_HEALTH_DEEP_INTERVAL_SECONDS}`)
+  }
+}
+
 /**
  * Parses the deep health check probes from the environment. Invalid JSON is passed through as the
  * raw string, so `validateHealthProbes` reports it as a configuration error.
