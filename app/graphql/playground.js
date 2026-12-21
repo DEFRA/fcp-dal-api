@@ -23,19 +23,29 @@ const playgroundConsumers = new Set(
 
 const apolloServerCache = new Map()
 
+async function startApolloServer(authName, callerType) {
+  // Same plugins and settings as /graphql, so playground queries behave the same
+  const apolloServer = createApolloServer(await createFilteredSchema(authName, callerType))
+  await apolloServer.start()
+  return apolloServer
+}
+
 /**
  * Lazily builds (and caches) an ApolloServer whose schema only exposes fields visible to the
  * given consumer and, if given, caller type (`INTERNAL`/`EXTERNAL`/`SERVICE_ACCOUNT`; omitted,
  * `userType` restrictions are ignored), for the playground. Real @auth enforcement is unaffected -
  * this is purely about what's visible in the Docs/introspection panel.
  */
-export async function getPlaygroundApolloServer(authName, callerType) {
+export function getPlaygroundApolloServer(authName, callerType) {
   const cacheKey = `${authName}|${callerType}`
   if (!apolloServerCache.has(cacheKey)) {
-    // Same plugins and settings as /graphql, so playground queries behave the same
-    const apolloServer = createApolloServer(await createFilteredSchema(authName, callerType))
-    await apolloServer.start()
-    apolloServerCache.set(cacheKey, apolloServer)
+    // Cache the promise, not the server, so that concurrent first requests share one build
+    const pending = startApolloServer(authName, callerType).catch((error) => {
+      // Don't cache a failure: let the next request try again
+      apolloServerCache.delete(cacheKey)
+      throw error
+    })
+    apolloServerCache.set(cacheKey, pending)
   }
   return apolloServerCache.get(cacheKey)
 }

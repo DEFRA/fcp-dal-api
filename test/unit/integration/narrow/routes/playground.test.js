@@ -6,7 +6,11 @@ import { config } from '../../../../../app/config.js'
 
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 
-const mocks = vi.hoisted(() => ({ getPublicKey: vi.fn(), context: undefined }))
+const mocks = vi.hoisted(() => ({
+  getPublicKey: vi.fn(),
+  context: undefined,
+  createFilteredSchema: undefined
+}))
 
 // only the key lookup is mocked - the JWT itself is verified for real
 vi.doMock('../../../../../app/data-sources/JWKS.js', () => ({
@@ -27,7 +31,15 @@ vi.doMock('../../../../../app/graphql/context.js', async (importOriginal) => {
   return { ...actual, context: mocks.context }
 })
 
-const { playgroundRoute } = await import('../../../../../app/graphql/playground.js')
+// the real schema build, wrapped to count and fail builds
+vi.doMock('../../../../../app/graphql/schema.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  mocks.createFilteredSchema = vi.fn(actual.createFilteredSchema)
+  return { ...actual, createFilteredSchema: mocks.createFilteredSchema }
+})
+
+const { getPlaygroundApolloServer, playgroundRoute } =
+  await import('../../../../../app/graphql/playground.js')
 
 const signConsumerToken = (consumer) =>
   jwt.sign(
@@ -70,6 +82,7 @@ describe('playground route', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     mocks.context.mockClear()
+    mocks.createFilteredSchema.mockClear()
     mocks.getPublicKey.mockReset()
   })
 
@@ -223,5 +236,28 @@ describe('playground route', () => {
     expect(response.headers.vary).toBe(
       'authorization, email, service-account, x-forwarded-authorization'
     )
+  })
+
+  // Consumer names used only here, so that no other test has already cached their servers
+  describe('server cache', () => {
+    test('builds one server for concurrent first requests for the same view', async () => {
+      const [first, second] = await Promise.all([
+        getPlaygroundApolloServer('CONCURRENT_TEST', 'INTERNAL'),
+        getPlaygroundApolloServer('CONCURRENT_TEST', 'INTERNAL')
+      ])
+
+      expect(second).toBe(first)
+      expect(mocks.createFilteredSchema).toHaveBeenCalledTimes(1)
+    })
+
+    test('tries again after a failed build', async () => {
+      mocks.createFilteredSchema.mockRejectedValueOnce(new Error('build failed'))
+
+      await expect(getPlaygroundApolloServer('RETRY_TEST', 'INTERNAL')).rejects.toThrow(
+        'build failed'
+      )
+      await expect(getPlaygroundApolloServer('RETRY_TEST', 'INTERNAL')).resolves.toBeDefined()
+      expect(mocks.createFilteredSchema).toHaveBeenCalledTimes(2)
+    })
   })
 })
