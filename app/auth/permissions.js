@@ -52,6 +52,20 @@ export function isUserTypePermitted(userType, allowedUserTypes) {
 }
 
 /**
+ * Whether a service account may use a field: service accounts are read-only, so mutations are
+ * denied to them unless the calling system is `ADMIN`. This is on top of the consumer and user
+ * type rules; a service account has no end-user type, so it never satisfies a restricted
+ * `userType`.
+ *
+ * @param {string|undefined} authName the authorisation name from `getAuthorisedEntity`
+ * @param {boolean} isMutationField whether the field is on the schema's mutation type
+ * @returns {boolean}
+ */
+export function isServiceAccountPermitted(authName, isMutationField) {
+  return authName === ADMIN || !isMutationField
+}
+
+/**
  * The names of the schema's root types (Query, Mutation and Subscription, where defined). Root
  * fields without `@auth` are denied to every caller.
  *

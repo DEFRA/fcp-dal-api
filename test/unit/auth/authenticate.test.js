@@ -1546,19 +1546,19 @@ describe('authenticate', () => {
 
   describe('checkServiceAccountAccess', () => {
     test('does not throw for a non-service-account caller', () => {
-      expect(() => checkServiceAccountAccess(false, false, false)).not.toThrow()
+      expect(() => checkServiceAccountAccess(false, 'SINGLE_FRONT_DOOR', true)).not.toThrow()
     })
 
-    test('does not throw when the field has serviceAccountPermitted: true', () => {
-      expect(() => checkServiceAccountAccess(true, true, false)).not.toThrow()
+    test('does not throw for a service account on a query field', () => {
+      expect(() => checkServiceAccountAccess(true, 'SINGLE_FRONT_DOOR', false)).not.toThrow()
     })
 
-    test('does not throw for an ADMIN bypass, even with serviceAccountPermitted: false', () => {
-      expect(() => checkServiceAccountAccess(true, false, true)).not.toThrow()
+    test('does not throw for an ADMIN service account, even on a mutation field', () => {
+      expect(() => checkServiceAccountAccess(true, 'ADMIN', true)).not.toThrow()
     })
 
-    test('throws Unauthorized for a service account on a field with serviceAccountPermitted: false', () => {
-      expect(() => checkServiceAccountAccess(true, false, false)).toThrow(Unauthorized)
+    test('throws Unauthorized for a service account on a mutation field', () => {
+      expect(() => checkServiceAccountAccess(true, 'SINGLE_FRONT_DOOR', true)).toThrow(Unauthorized)
     })
   })
 

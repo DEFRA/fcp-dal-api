@@ -68,6 +68,35 @@ describe('restrictSchemaVisibility', () => {
     expect(fieldNames(filtered, 'Mutation')).toEqual(['update'])
   })
 
+  describe('for a service account', () => {
+    const withOpenMutation = buildSchema(`${directives}
+      type Query {
+        business: String @auth(consumers: ["SFD"])
+        search: String @auth(consumers: ["SFD"], userType: ["INTERNAL"])
+        anyUser: String @auth(consumers: ["SFD"], userType: ["ALL"])
+      }
+
+      type Mutation {
+        update: String @auth(consumers: ["SFD"])
+        updateInternal: String @auth(consumers: ["SFD"], userType: ["INTERNAL"])
+      }
+    `)
+
+    test('hides mutations and fields restricted to a user type', () => {
+      const filtered = restrictSchemaVisibility(withOpenMutation, 'SFD', 'SERVICE_ACCOUNT')
+
+      expect(fieldNames(filtered, 'Query')).toEqual(['business', 'anyUser'])
+      expect(filtered.getMutationType()).toBeUndefined()
+    })
+
+    test('shows ADMIN mutations, but not those restricted to a user type', () => {
+      const filtered = restrictSchemaVisibility(withOpenMutation, 'ADMIN', 'SERVICE_ACCOUNT')
+
+      expect(fieldNames(filtered, 'Query')).toEqual(['business', 'anyUser'])
+      expect(fieldNames(filtered, 'Mutation')).toEqual(['update'])
+    })
+  })
+
   test('removes a Mutation type with no visible fields', () => {
     const filtered = restrictSchemaVisibility(schema, 'SFD', 'EXTERNAL')
 
@@ -168,7 +197,7 @@ describe('restrictSchemaVisibility', () => {
     `)
 
     expect(() => restrictSchemaVisibility(noneVisible, 'SFD', 'INTERNAL')).toThrow(
-      'No Query fields are visible to consumer SFD with user type INTERNAL'
+      'No Query fields are visible to consumer SFD with caller type INTERNAL'
     )
   })
 

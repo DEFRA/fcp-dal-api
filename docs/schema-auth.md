@@ -110,9 +110,8 @@ An admin service account can call any `@auth`-protected field, mutations include
 
 1. `checkAuthEntity(serviceName, allowedServices)` - throws `Unauthorized` if the `serviceName`
    does not match one listed by `consumers` in the schema, and the caller is not an `ADMIN`.
-2. `checkServiceAccountAccess(isServiceAccount, serviceAccountPermitted, isAdmin)` - throws
-   `Unauthorized` if the caller is a service account, `serviceAccountPermitted` is `false`, and the
-   caller is not `ADMIN`.
+2. `checkServiceAccountAccess(isServiceAccount, authName, isMutationField)` - throws `Unauthorized`
+   if the caller is a service account, the field is a mutation, and the caller is not `ADMIN`.
 3. `checkUserAccess(authContext, userType)` - throws `Unauthorized` if the field has a `userType`
    restriction and the request's end-user headers don't match any of the listed `UserAccessType`s
    (`ADMIN` callers included).

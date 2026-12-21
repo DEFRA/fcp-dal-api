@@ -109,6 +109,28 @@ describe('playground route', () => {
       expect(fields).not.toContain('businessSearch')
     })
 
+    test('shows the simulated consumer the service account view, with no mutations', async () => {
+      const response = await server.inject({
+        method: 'POST',
+        url: '/graphql-playground',
+        headers: {
+          'content-type': 'application/json',
+          'x-playground-consumer': 'SINGLE_FRONT_DOOR',
+          'service-account': 'service@example.com'
+        },
+        payload: {
+          query: '{ __schema { queryType { fields { name } } mutationType { name } } }'
+        }
+      })
+
+      expect(response.statusCode).toBe(200)
+      const { queryType, mutationType } = JSON.parse(response.payload).data.__schema
+      const fields = queryType.fields.map(({ name }) => name)
+      expect(fields).toContain('business')
+      expect(fields).not.toContain('businessSearch')
+      expect(mutationType).toBeNull()
+    })
+
     test('shows only ALL_CONSUMERS fields for an unknown consumer', async () => {
       const response = await introspectQueryFields({ 'x-playground-consumer': 'NOT_A_CONSUMER' })
 
@@ -134,6 +156,35 @@ describe('playground route', () => {
       )
       expect(mocks.context).toHaveBeenCalledTimes(1)
       expect(mocks.getPublicKey).toHaveBeenCalledTimes(1)
+    })
+
+    test("shows the token's consumer the view for its own service account", async () => {
+      configOverrides['auth.entities'] = {
+        ...config.get('auth.entities'),
+        SINGLE_FRONT_DOOR: {
+          ...config.get('auth.entities.SINGLE_FRONT_DOOR'),
+          serviceAccountEmail: 'service@example.com'
+        }
+      }
+
+      const response = await introspectQueryFields({
+        authorization: `Bearer ${signConsumerToken('SINGLE_FRONT_DOOR')}`,
+        'service-account': 'service@example.com'
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(queryFieldNames(response)).toContain('business')
+      expect(queryFieldNames(response)).not.toContain('businessSearch')
+    })
+
+    test("rejects a service account that is not the token's consumer's", async () => {
+      const response = await introspectQueryFields({
+        authorization: `Bearer ${signConsumerToken('SINGLE_FRONT_DOOR')}`,
+        'service-account': 'someone-else@example.com'
+      })
+
+      expect(response.statusCode).toBe(403)
+      expect(JSON.parse(response.payload).errors[0].extensions.code).toBe('FORBIDDEN')
     })
 
     test('ignores the simulated consumer header', async () => {
@@ -169,6 +220,8 @@ describe('playground route', () => {
   test('varies the response on the headers that pick the schema', async () => {
     const response = await introspectQueryFields({})
 
-    expect(response.headers.vary).toBe('authorization, email, x-forwarded-authorization')
+    expect(response.headers.vary).toBe(
+      'authorization, email, service-account, x-forwarded-authorization'
+    )
   })
 })

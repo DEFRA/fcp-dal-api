@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import {
   getRootTypeNames,
   isConsumerPermitted,
+  isServiceAccountPermitted,
   isUserTypePermitted
 } from '../../../app/auth/permissions.js'
 
@@ -29,6 +30,17 @@ describe('isUserTypePermitted', () => {
     ['no end user when restricted', undefined, ['INTERNAL'], false]
   ])('%s', (_, userType, allowedUserTypes, expected) => {
     expect(isUserTypePermitted(userType, allowedUserTypes)).toBe(expected)
+  })
+})
+
+describe('isServiceAccountPermitted', () => {
+  test.each([
+    ['a query field', 'SFD', false, true],
+    ['a mutation field', 'SFD', true, false],
+    ['a mutation field for ADMIN', 'ADMIN', true, true],
+    ['a mutation field with no consumer', undefined, true, false]
+  ])('%s', (_, authName, isMutationField, expected) => {
+    expect(isServiceAccountPermitted(authName, isMutationField)).toBe(expected)
   })
 })
 

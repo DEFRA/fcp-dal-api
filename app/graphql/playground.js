@@ -1,7 +1,8 @@
 import { HeaderMap } from '@apollo/server'
-import { getUserAccessType } from '../auth/authenticate.js'
+import { getUserAccessType, isServiceAccount } from '../auth/authenticate.js'
 import { config } from '../config.js'
 import { context } from './context.js'
+import { SERVICE_ACCOUNT } from './directives/authVisibilityFilter.js'
 import { createFilteredSchema } from './schema.js'
 import { createApolloServer } from './server.js'
 
@@ -23,15 +24,15 @@ const apolloServerCache = new Map()
 
 /**
  * Lazily builds (and caches) an ApolloServer whose schema only exposes fields visible to the
- * given consumer and, if given, end-user type (`INTERNAL`/`EXTERNAL`; omitted, `userType`
- * restrictions are ignored), for the playground. Real @auth enforcement is unaffected - this is
- * purely about what's visible in the Docs/introspection panel.
+ * given consumer and, if given, caller type (`INTERNAL`/`EXTERNAL`/`SERVICE_ACCOUNT`; omitted,
+ * `userType` restrictions are ignored), for the playground. Real @auth enforcement is unaffected -
+ * this is purely about what's visible in the Docs/introspection panel.
  */
-export async function getPlaygroundApolloServer(authName, userType) {
-  const cacheKey = `${authName}|${userType}`
+export async function getPlaygroundApolloServer(authName, callerType) {
+  const cacheKey = `${authName}|${callerType}`
   if (!apolloServerCache.has(cacheKey)) {
     // Same plugins and settings as /graphql, so playground queries behave the same
-    const apolloServer = createApolloServer(await createFilteredSchema(authName, userType))
+    const apolloServer = createApolloServer(await createFilteredSchema(authName, callerType))
     await apolloServer.start()
     apolloServerCache.set(cacheKey, apolloServer)
   }
@@ -46,15 +47,15 @@ export async function getPlaygroundApolloServer(authName, userType) {
  *   dev), the consumer named by the `x-playground-consumer` header, which the context then
  *   simulates. `undefined` (no or unrecognised token) gets a schema showing only `ALL_CONSUMERS`
  *   fields, so Sandbox still loads.
- * - user type: from the same end-user headers @auth(userType) checks at execution, so `email`
- *   gives `INTERNAL` and `x-forwarded-authorization` gives `EXTERNAL`. With neither, `userType`
- *   restrictions are ignored.
+ * - caller type: from the same end-user headers @auth checks at execution, so `email` gives
+ *   `INTERNAL`, `x-forwarded-authorization` gives `EXTERNAL` and `service-account` gives
+ *   `SERVICE_ACCOUNT`. With none of them, `userType` restrictions are ignored.
  *
  * If the context can't be built (for example, an undecodable Defra ID token), the error is
  * returned rather than thrown, so that it can be raised inside Apollo and get its usual response.
  * `context()` has already logged and audited it.
  *
- * @returns {Promise<{ authName?: string, userType?: string, ctx?: object, error?: Error }>}
+ * @returns {Promise<{ authName?: string, callerType?: string, ctx?: object, error?: Error }>}
  */
 async function identifyCaller(request) {
   let ctx
@@ -64,17 +65,19 @@ async function identifyCaller(request) {
     return { error }
   }
 
-  const userType = getUserAccessType(ctx.authContext)
+  const callerType = isServiceAccount(ctx.authContext)
+    ? SERVICE_ACCOUNT
+    : getUserAccessType(ctx.authContext)
 
   if (!config.get('auth.disabled')) {
-    return { authName: ctx.auth.authName, userType, ctx }
+    return { authName: ctx.auth.authName, callerType, ctx }
   }
 
   const simulated = request.headers[simulatedConsumerHeader]
   const authName = playgroundConsumers.has(simulated) ? simulated : undefined
   return {
     authName,
-    userType,
+    callerType,
     ctx: { ...ctx, auth: { ...ctx.auth, authenticated: true, authName } }
   }
 }
@@ -95,8 +98,8 @@ function toHeaderMap(headers) {
  * enforced as normal.
  */
 async function handler(request, h) {
-  const { authName, userType, ctx, error } = await identifyCaller(request)
-  const apolloServer = await getPlaygroundApolloServer(authName, userType)
+  const { authName, callerType, ctx, error } = await identifyCaller(request)
+  const apolloServer = await getPlaygroundApolloServer(authName, callerType)
 
   const { body, headers, status } = await apolloServer.executeHTTPGraphQLRequest({
     httpGraphQLRequest: {
@@ -121,7 +124,7 @@ async function handler(request, h) {
   }
   // Same path, different schema per token and user: stop anything caching one caller's view for
   // another
-  response.header('vary', 'authorization, email, x-forwarded-authorization')
+  response.header('vary', 'authorization, email, service-account, x-forwarded-authorization')
   return response
 }
 

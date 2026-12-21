@@ -357,33 +357,36 @@ The schema is picked for each request from the request's headers:
 | `Authorization`             | The consumer is the authorised entity for the verified token                      |
 | `email`                     | Shows the internal user view                                                      |
 | `x-forwarded-authorization` | Shows the external (Defra ID) user view                                           |
+| `service-account`           | Shows the service account view                                                    |
 | `x-playground-consumer`     | Only where `DISABLE_AUTH=true`: the consumer to simulate, since there is no token |
 
 Set the headers in the Sandbox connection settings, then reload the schema. With no token, or an unrecognised one, the
-schema shows only `ALL_CONSUMERS` fields, so Sandbox still loads. With neither `email` nor `x-forwarded-authorization`,
-or both, `userType` restrictions are ignored. Responses set `Vary` on these headers, so one caller's view isn't cached
-for another.
+schema shows only `ALL_CONSUMERS` fields, so Sandbox still loads. With none of `email`, `x-forwarded-authorization` and
+`service-account`, `userType` restrictions are ignored. As on `/graphql`, sending more than one of them is rejected, and
+where auth is enabled the `service-account` address must be the one configured for the token's consumer. Responses set
+`Vary` on these headers, so one caller's view isn't cached for another.
 
 A field is hidden when `@auth` would deny it:
 
 - **Consumer:** `@auth(consumers: [...])` doesn't include the consumer or `ALL_CONSUMERS`. `ADMIN` always passes this
   check.
 - **User type:** `@auth(userType: [...])` doesn't include the user type or `ALL`. Like `checkUserAccess`, `ADMIN`
-  doesn't bypass this check.
+  doesn't bypass this check. A service account has no user type, so fields limited to `INTERNAL` or `EXTERNAL` users are
+  hidden from it.
+- **Service account:** mutations are hidden, unless the consumer is `ADMIN`.
 
 Root fields without `@auth` are hidden, because they are denied to every caller. A type left with no visible fields is
 removed, along with the fields that return it, and a `Mutation` type with every field hidden is removed.
 
 The filtering only affects what is visible through introspection (for example, the Sandbox Docs panel). Queries are
 executed as they are on `/graphql`: the caller's token is verified and `@auth` is enforced. Where `DISABLE_AUTH=true`,
-the simulated consumer is used when the query runs. The token is verified twice per request: once to pick the schema
-and once to run the query.
+the simulated consumer is used when the query runs. The token is verified once per request.
 
 #### Server caching and memory
 
-The route keeps one Apollo server per consumer and user type, built when first requested and kept for the life of the
-process. Only configured consumers and the three user-type options are possible, so there can be at most
-(entities + 1) × 3 servers. Each holds its own filtered copy of the schema, which uses about 2 MB of heap.
+The route keeps one Apollo server per consumer and caller type, built when first requested and kept for the life of the
+process. Only configured consumers and the four caller-type options (internal, external, service account or none) are
+possible, so there can be at most (entities + 1) × 4 servers. Each holds its own filtered copy of the schema, which uses about 2 MB of heap.
 
 ### Dummy Defra ID CRN to SBI mapping (dev/test only)
 

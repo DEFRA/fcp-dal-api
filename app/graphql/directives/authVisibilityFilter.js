@@ -4,30 +4,40 @@ import {
   ALL_CONSUMERS,
   getRootTypeNames,
   isConsumerPermitted,
+  isServiceAccountPermitted,
   isUserTypePermitted
 } from '../../auth/permissions.js'
+
+/**
+ * The caller type for a service account, given in place of an end-user type (`INTERNAL` or
+ * `EXTERNAL`). It is not a `UserAccessType`, so no `@auth(userType: [...])` can list it.
+ */
+export const SERVICE_ACCOUNT = 'SERVICE_ACCOUNT'
 
 /**
  * Whether a field's `@auth` would let the previewed caller use it, by the same rules as the
  * `@auth` directive, with two differences for the playground:
  * - with no recognised consumer (`authName` undefined), fields open to `ALL_CONSUMERS` are shown,
  *   so Sandbox still loads and shows what any authorised consumer can use
- * - with no user type given, `userType` restrictions are ignored, so the schema shows what every
+ * - with no caller type given, `userType` restrictions are ignored, so the schema shows what every
  *   kind of end user can use
  */
-function isFieldPermitted(authDirective, authName, userType) {
+function isFieldPermitted(authDirective, authName, callerType, isMutationField) {
   const consumerPermitted = authName
     ? isConsumerPermitted(authName, authDirective.consumers)
     : authDirective.consumers.includes(ALL_CONSUMERS)
-  const userTypePermitted = !userType || isUserTypePermitted(userType, authDirective.userType)
-  return consumerPermitted && userTypePermitted
+  const userTypePermitted = !callerType || isUserTypePermitted(callerType, authDirective.userType)
+  const serviceAccountPermitted =
+    callerType !== SERVICE_ACCOUNT || isServiceAccountPermitted(authName, isMutationField)
+  return consumerPermitted && userTypePermitted && serviceAccountPermitted
 }
 
 /**
  * Removes fields from the schema that the given authorised entity (`authName`, e.g.
- * `SINGLE_FRONT_DOOR`) isn't allowed to see per `@auth(consumers: [...])`, for use in a
- * playground-only schema variant (the real `@auth` resolver wrapping from authDirectiveTransformer
- * still enforces access at execution time regardless).
+ * `SINGLE_FRONT_DOOR`) and, if given, caller type (`INTERNAL`, `EXTERNAL` or `SERVICE_ACCOUNT`)
+ * can't use per `@auth(consumers: [...], userType: [...])`, for use in a playground-only schema
+ * variant (the real `@auth` resolver wrapping from authDirectiveTransformer still enforces access
+ * at execution time regardless).
  *
  * Uses the `@auth` rules from app/auth/permissions.js (see isFieldPermitted for the playground's
  * differences): root fields without `@auth` are denied to every caller so are hidden, and other
@@ -38,8 +48,9 @@ function isFieldPermitted(authDirective, authName, userType) {
  * fields in turn, so removal cascades up to the root. A Mutation or Subscription type with no
  * visible fields is removed; Query is required, so an empty Query is an error.
  */
-export function restrictSchemaVisibility(schema, authName, userType) {
+export function restrictSchemaVisibility(schema, authName, callerType) {
   const queryTypeName = schema.getQueryType()?.name
+  const mutationTypeName = schema.getMutationType()?.name
   const rootTypeNames = getRootTypeNames(schema)
 
   const objectTypes = Object.values(schema.getTypeMap()).filter(
@@ -53,7 +64,7 @@ export function restrictSchemaVisibility(schema, authName, userType) {
     for (const [fieldName, field] of Object.entries(type.getFields())) {
       const authDirective = getDirective(schema, field, 'auth')?.[0]
       const denied = authDirective
-        ? !isFieldPermitted(authDirective, authName, userType)
+        ? !isFieldPermitted(authDirective, authName, callerType, type.name === mutationTypeName)
         : rootTypeNames.has(type.name)
       if (denied) deniedFields.add(`${type.name}.${fieldName}`)
     }
@@ -89,7 +100,7 @@ export function restrictSchemaVisibility(schema, authName, userType) {
 
   if (emptiedTypes.has(queryTypeName)) {
     throw new Error(
-      `No Query fields are visible to consumer ${authName} with user type ${userType ?? 'any'}`
+      `No Query fields are visible to consumer ${authName} with caller type ${callerType ?? 'any'}`
     )
   }
 

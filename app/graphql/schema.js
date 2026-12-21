@@ -94,11 +94,11 @@ export async function createSchema(...typeDefs) {
 
 /**
  * Create a schema with the fields hidden that @auth wouldn't let the given authorised entity
- * (`authName`) use, and, if given, the end-user type (`INTERNAL` or `EXTERNAL`). For the
- * playground: @auth access is still enforced as normal at execution time, so this only affects
- * what's visible via introspection.
+ * (`authName`) use, and, if given, the caller type (`INTERNAL`, `EXTERNAL` or `SERVICE_ACCOUNT`).
+ * For the playground: @auth access is still enforced as normal at execution time, so this only
+ * affects what's visible via introspection.
  */
-export async function createFilteredSchema(authName, userType, ...typeDefs) {
+export async function createFilteredSchema(authName, callerType, ...typeDefs) {
   const schema = await createAuthenticatedSchema(...typeDefs)
-  return finalizeSchema(restrictSchemaVisibility(schema, authName, userType))
+  return finalizeSchema(restrictSchemaVisibility(schema, authName, callerType))
 }
