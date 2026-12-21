@@ -32,6 +32,12 @@ const { HttpError } = await import('../../../../app/errors/graphql.js')
 const { resetDeepHealthCheck, runDeepHealthCheck, runStartupProbes } =
   await import('../../../../app/utils/health/deep.js')
 
+// Matches a summary log line, e.g. `Deep health check passed: mongo pass 3ms, jwks pass 0ms`
+const summaryLine = (outcome, probes) =>
+  expect.stringMatching(
+    new RegExp(`^${outcome}: ${probes.map((probe) => `${probe} \\d+ms`).join(', ')}$`)
+  )
+
 const declarativeProbe = {
   name: 'rp-update-person',
   gateway: 'internal',
@@ -74,8 +80,14 @@ describe('runDeepHealthCheck', () => {
     expect(mocks.declarative).not.toHaveBeenCalled()
     expect(Date.parse(result.nextAllowedAt) - Date.parse(result.checkedAt)).toBe(300_000)
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
-      'Deep health check passed: mongo pass, jwks pass, defra-id pass, rp-internal pass, ' +
-        'rp-external pass, hitachi pass',
+      summaryLine('Deep health check passed', [
+        'mongo pass',
+        'jwks pass',
+        'defra-id pass',
+        'rp-internal pass',
+        'rp-external pass',
+        'hitachi pass'
+      ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
     expect(mockLogger.logger.error).not.toHaveBeenCalled()
@@ -135,7 +147,11 @@ describe('runDeepHealthCheck', () => {
       expect.objectContaining({ error: expect.any(DeepHealthProbeError) })
     )
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
-      'Deep health check failed: mongo pass, rp-internal fail, rp-update-person fail',
+      summaryLine('Deep health check failed', [
+        'mongo pass',
+        'rp-internal fail',
+        'rp-update-person fail'
+      ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
   })
@@ -228,7 +244,10 @@ describe('runStartupProbes', () => {
     expect(mocks.mongo).not.toHaveBeenCalled()
     expect(mocks.rpInternal).not.toHaveBeenCalled()
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
-      'Startup deep health check passed: rp-update-person pass, rp-country-codes pass',
+      summaryLine('Startup deep health check passed', [
+        'rp-update-person pass',
+        'rp-country-codes pass'
+      ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
   })
@@ -245,7 +264,10 @@ describe('runStartupProbes', () => {
       expect.objectContaining({ code: 'DAL_HEALTH_CHECK_001' })
     )
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
-      'Startup deep health check failed: rp-update-person pass, rp-country-codes fail',
+      summaryLine('Startup deep health check failed', [
+        'rp-update-person pass',
+        'rp-country-codes fail'
+      ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
   })

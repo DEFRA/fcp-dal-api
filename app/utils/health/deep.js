@@ -55,7 +55,7 @@ const runProbe = async (probe) => {
 }
 
 /**
- * Runs probes in parallel and logs a summary.
+ * Runs probes in parallel and logs a summary, with each probe's result and how long it took.
  *
  * @param {Array<string|object>} probes built-in probe names and declarative probes
  * @param {string} label how the summary log names the run
@@ -71,7 +71,9 @@ const runProbes = async (probes, label) => {
     checkedAt.getTime() + config.get('health.deep.minIntervalSeconds') * 1000
   )
 
-  const summary = results.map(({ name, status }) => `${name} ${status}`).join(', ')
+  const summary = results
+    .map((probe) => `${probe.name} ${probe.status} ${probe.latencyMs}ms`)
+    .join(', ')
   logger.info(`${label} ${status === 'pass' ? 'passed' : 'failed'}: ${summary}`, {
     code: DAL_HEALTH_CHECK_001
   })
