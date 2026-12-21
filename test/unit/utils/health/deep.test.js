@@ -44,8 +44,7 @@ const declarativeProbe = {
 describe('runDeepHealthCheck', () => {
   const defaults = {
     probes: config.get('health.deep.probes'),
-    minIntervalSeconds: config.get('health.deep.minIntervalSeconds'),
-    probeTimeoutMs: config.get('health.deep.probeTimeoutMs')
+    minIntervalSeconds: config.get('health.deep.minIntervalSeconds')
   }
 
   beforeEach(() => {
@@ -58,7 +57,6 @@ describe('runDeepHealthCheck', () => {
     vi.useRealTimers()
     config.set('health.deep.probes', defaults.probes)
     config.set('health.deep.minIntervalSeconds', defaults.minIntervalSeconds)
-    config.set('health.deep.probeTimeoutMs', defaults.probeTimeoutMs)
   })
 
   it('runs every built-in probe by default and passes', async () => {
@@ -90,9 +88,7 @@ describe('runDeepHealthCheck', () => {
 
     expect(mocks.mongo).toHaveBeenCalledTimes(1)
     expect(mocks.jwks).not.toHaveBeenCalled()
-    expect(mocks.declarative).toHaveBeenCalledWith(declarativeProbe, {
-      timeoutMs: defaults.probeTimeoutMs
-    })
+    expect(mocks.declarative).toHaveBeenCalledWith(declarativeProbe)
     expect(result.probes).toEqual([
       { name: 'mongo', status: 'pass', latencyMs: expect.any(Number) },
       { name: 'rp-update-person', status: 'pass', httpStatus: 400, latencyMs: expect.any(Number) }
@@ -154,25 +150,6 @@ describe('runDeepHealthCheck', () => {
       { name: 'mongo', status: 'fail', reason: 'error', latencyMs: expect.any(Number) }
     ])
     expect(JSON.stringify(result)).not.toContain('mongo.internal')
-  })
-
-  it('fails a probe that takes longer than the timeout', async () => {
-    vi.useFakeTimers()
-    config.set('health.deep.probes', ['mongo', 'jwks'])
-    config.set('health.deep.probeTimeoutMs', 50)
-    mocks.jwks.mockReturnValue(new Promise(() => {}))
-
-    const pending = runDeepHealthCheck()
-    await vi.advanceTimersByTimeAsync(50)
-    const result = await pending
-
-    expect(result.status).toBe('fail')
-    expect(result.probes[1]).toEqual({
-      name: 'jwks',
-      status: 'fail',
-      reason: 'timeout',
-      latencyMs: expect.any(Number)
-    })
   })
 
   it('returns the last result without running the probes again inside the interval', async () => {
@@ -246,8 +223,8 @@ describe('runStartupProbes', () => {
     await runStartupProbes()
 
     expect(mocks.declarative).toHaveBeenCalledTimes(2)
-    expect(mocks.declarative).toHaveBeenCalledWith(declarativeProbe, expect.any(Object))
-    expect(mocks.declarative).toHaveBeenCalledWith(otherProbe, expect.any(Object))
+    expect(mocks.declarative).toHaveBeenCalledWith(declarativeProbe)
+    expect(mocks.declarative).toHaveBeenCalledWith(otherProbe)
     expect(mocks.mongo).not.toHaveBeenCalled()
     expect(mocks.rpInternal).not.toHaveBeenCalled()
     expect(mockLogger.logger.info).toHaveBeenCalledWith(

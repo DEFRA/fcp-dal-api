@@ -408,12 +408,6 @@ export const config = convict({
         format: 'nat',
         default: 300,
         env: 'HEALTH_DEEP_MIN_INTERVAL_SECONDS'
-      },
-      probeTimeoutMs: {
-        doc: 'Timeout for each deep health check probe in milliseconds',
-        format: 'nat',
-        default: 10_000,
-        env: 'HEALTH_DEEP_PROBE_TIMEOUT_MS'
       }
     }
   },
