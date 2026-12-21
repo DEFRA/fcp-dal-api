@@ -1,4 +1,5 @@
 import { HeaderMap } from '@apollo/server'
+import StatusCodes from 'http-status-codes'
 import { getUserAccessType, isServiceAccount } from '../auth/authenticate.js'
 import { config } from '../config.js'
 import { context } from './context.js'
@@ -109,7 +110,9 @@ async function handler(request, h) {
       body: request.payload
     },
     context: async () => {
-      if (error) throw error
+      if (error) {
+        throw error
+      }
       return ctx
     }
   })
@@ -118,7 +121,7 @@ async function handler(request, h) {
     throw new Error('Incremental delivery not implemented')
   }
 
-  const response = h.response(body.string).code(status ?? 200)
+  const response = h.response(body.string).code(status ?? StatusCodes.OK)
   for (const [key, value] of headers) {
     response.header(key, value)
   }

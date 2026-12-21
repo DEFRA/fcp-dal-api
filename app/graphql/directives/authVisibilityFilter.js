@@ -32,6 +32,62 @@ function isFieldPermitted(authDirective, authName, callerType, isMutationField) 
   return consumerPermitted && userTypePermitted && serviceAccountPermitted
 }
 
+const fieldKey = (typeName, fieldName) => `${typeName}.${fieldName}`
+
+/**
+ * The fields hidden by their own `@auth` (or, on a root type, by having no `@auth`), as
+ * `Type.field` keys.
+ */
+function findDeniedFields(schema, objectTypes, authName, callerType) {
+  const mutationTypeName = schema.getMutationType()?.name
+  const rootTypeNames = getRootTypeNames(schema)
+
+  const isDenied = (type, field) => {
+    const authDirective = getDirective(schema, field, 'auth')?.[0]
+    return authDirective
+      ? !isFieldPermitted(authDirective, authName, callerType, type.name === mutationTypeName)
+      : rootTypeNames.has(type.name)
+  }
+
+  return new Set(
+    objectTypes.flatMap((type) =>
+      Object.values(type.getFields())
+        .filter((field) => isDenied(type, field))
+        .map((field) => fieldKey(type.name, field.name))
+    )
+  )
+}
+
+/**
+ * A field is visible if it isn't denied and the type it returns still has something visible.
+ */
+const isFieldVisible = (typeName, field, deniedFields, emptiedTypes) =>
+  !deniedFields.has(fieldKey(typeName, field.name)) &&
+  !emptiedTypes.has(getNamedType(field.type).name)
+
+/**
+ * The names of the object and union types with nothing visible. Emptying one type can empty
+ * another that refers to it, so this repeats until no more types empty out.
+ */
+function findEmptiedTypes(types, deniedFields) {
+  const emptiedTypes = new Set()
+
+  const hasNothingVisible = (type) =>
+    isUnionType(type)
+      ? type.getTypes().every((member) => emptiedTypes.has(member.name))
+      : !Object.values(type.getFields()).some((field) =>
+          isFieldVisible(type.name, field, deniedFields, emptiedTypes)
+        )
+
+  let newlyEmptied
+  do {
+    newlyEmptied = types.filter((type) => !emptiedTypes.has(type.name) && hasNothingVisible(type))
+    newlyEmptied.forEach((type) => emptiedTypes.add(type.name))
+  } while (newlyEmptied.length > 0)
+
+  return emptiedTypes
+}
+
 /**
  * Removes fields from the schema that the given authorised entity (`authName`, e.g.
  * `SINGLE_FRONT_DOOR`) and, if given, caller type (`INTERNAL`, `EXTERNAL` or `SERVICE_ACCOUNT`)
@@ -49,66 +105,17 @@ function isFieldPermitted(authDirective, authName, callerType, isMutationField) 
  * visible fields is removed; Query is required, so an empty Query is an error.
  */
 export function restrictSchemaVisibility(schema, authName, callerType) {
-  const queryTypeName = schema.getQueryType()?.name
-  const mutationTypeName = schema.getMutationType()?.name
-  const rootTypeNames = getRootTypeNames(schema)
+  const types = Object.values(schema.getTypeMap()).filter(({ name }) => !name.startsWith('__'))
+  const objectTypes = types.filter(isObjectType)
+  const unionTypes = types.filter(isUnionType)
 
-  const objectTypes = Object.values(schema.getTypeMap()).filter(
-    (type) => isObjectType(type) && !type.name.startsWith('__')
-  )
-  const unionTypes = Object.values(schema.getTypeMap()).filter(isUnionType)
+  const deniedFields = findDeniedFields(schema, objectTypes, authName, callerType)
+  const emptiedTypes = findEmptiedTypes([...objectTypes, ...unionTypes], deniedFields)
 
-  // Fields hidden by their own @auth (or, on a root type, by having no @auth)
-  const deniedFields = new Set()
-  for (const type of objectTypes) {
-    for (const [fieldName, field] of Object.entries(type.getFields())) {
-      const authDirective = getDirective(schema, field, 'auth')?.[0]
-      const denied = authDirective
-        ? !isFieldPermitted(authDirective, authName, callerType, type.name === mutationTypeName)
-        : rootTypeNames.has(type.name)
-      if (denied) deniedFields.add(`${type.name}.${fieldName}`)
-    }
-  }
-
-  // Types with nothing visible, found by repeating until no more types empty out
-  const emptiedTypes = new Set()
-  const isFieldVisible = (type, fieldName, field) =>
-    !deniedFields.has(`${type.name}.${fieldName}`) &&
-    !emptiedTypes.has(getNamedType(field.type).name)
-
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const type of objectTypes) {
-      if (emptiedTypes.has(type.name)) continue
-      const hasVisibleField = Object.entries(type.getFields()).some(([fieldName, field]) =>
-        isFieldVisible(type, fieldName, field)
-      )
-      if (!hasVisibleField) {
-        emptiedTypes.add(type.name)
-        changed = true
-      }
-    }
-    for (const type of unionTypes) {
-      if (emptiedTypes.has(type.name)) continue
-      if (type.getTypes().every((member) => emptiedTypes.has(member.name))) {
-        emptiedTypes.add(type.name)
-        changed = true
-      }
-    }
-  }
-
-  if (emptiedTypes.has(queryTypeName)) {
+  if (emptiedTypes.has(schema.getQueryType()?.name)) {
     throw new Error(
       `No Query fields are visible to consumer ${authName} with caller type ${callerType ?? 'any'}`
     )
-  }
-
-  const hiddenFields = new Set()
-  for (const type of objectTypes) {
-    for (const [fieldName, field] of Object.entries(type.getFields())) {
-      if (!isFieldVisible(type, fieldName, field)) hiddenFields.add(`${type.name}.${fieldName}`)
-    }
   }
 
   const removeIfEmptied = (type) => (emptiedTypes.has(type.name) ? null : type)
@@ -118,7 +125,9 @@ export function restrictSchemaVisibility(schema, authName, callerType) {
     [MapperKind.MUTATION]: removeIfEmptied,
     [MapperKind.SUBSCRIPTION]: removeIfEmptied,
     [MapperKind.UNION_TYPE](type) {
-      if (emptiedTypes.has(type.name)) return null
+      if (emptiedTypes.has(type.name)) {
+        return null
+      }
       const config = type.toConfig()
       return new GraphQLUnionType({
         ...config,
@@ -126,7 +135,8 @@ export function restrictSchemaVisibility(schema, authName, callerType) {
       })
     },
     [MapperKind.OBJECT_FIELD](fieldConfig, fieldName, typeName) {
-      return hiddenFields.has(`${typeName}.${fieldName}`) ? null : fieldConfig
+      const field = schema.getType(typeName).getFields()[fieldName]
+      return isFieldVisible(typeName, field, deniedFields, emptiedTypes) ? fieldConfig : null
     }
   })
 }
