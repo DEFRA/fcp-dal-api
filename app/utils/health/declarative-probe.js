@@ -6,7 +6,7 @@ import { logger } from '../../logger/logger.js'
 /** A deep health check probe failure, with a reason that is safe to return to the caller */
 export class DeepHealthProbeError extends Error {
   /**
-   * @param {'timeout'|'unexpected-status'|'body-mismatch'|'invalid-path'} reason
+   * @param {'unexpected-status'|'body-mismatch'|'invalid-path'} reason
    * @param {object} [options]
    * @param {number} [options.httpStatus] the upstream's response status, if it responded
    */
@@ -79,16 +79,14 @@ const assertPathStaysUnderBaseURL = (path, baseURL) => {
  * @param {string} request.method the HTTP method
  * @param {string} request.path the path, relative to the gateway URL
  * @param {unknown} [request.body] the request body
- * @param {number} request.timeoutMs the request timeout
  * @returns {Promise<{ httpStatus: number, responseBody: unknown }>}
  * @throws {Error} if the upstream did not respond
  */
-const fetchUpstreamResponse = async (dataSource, { method, path, body, timeoutMs }) => {
+const fetchUpstreamResponse = async (dataSource, { method, path, body }) => {
   try {
     const { response, parsedBody } = await dataSource.fetch(path, {
       method,
-      ...(body !== undefined && { body }),
-      signal: AbortSignal.timeout(timeoutMs)
+      ...(body !== undefined && { body })
     })
     return { httpStatus: response.status, responseBody: parsedBody }
   } catch (error) {
@@ -109,15 +107,17 @@ const fetchUpstreamResponse = async (dataSource, { method, path, body, timeoutMs
  * routing, mTLS and auth work, and nothing is written.
  *
  * @param {object} probe the validated probe config
- * @param {object} options
- * @param {number} options.timeoutMs the request timeout
  * @returns {Promise<{ httpStatus: number }>}
  * @throws {DeepHealthProbeError|Error} if the probe fails
  */
-export const runDeclarativeProbe = async (
-  { gateway, method, path, body, acceptStatuses, expectBodyContains },
-  { timeoutMs }
-) => {
+export const runDeclarativeProbe = async ({
+  gateway,
+  method,
+  path,
+  body,
+  acceptStatuses,
+  expectBodyContains
+}) => {
   const dataSource = createDataSource(gateway)
 
   assertPathStaysUnderBaseURL(path, dataSource.baseURL)
@@ -125,8 +125,7 @@ export const runDeclarativeProbe = async (
   const { httpStatus, responseBody } = await fetchUpstreamResponse(dataSource, {
     method,
     path,
-    body,
-    timeoutMs
+    body
   })
 
   if (!acceptStatuses.includes(httpStatus)) {

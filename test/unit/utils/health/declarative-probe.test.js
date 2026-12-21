@@ -45,7 +45,7 @@ describe('runDeclarativeProbe', () => {
   it('calls the internal gateway as the DAL service account', async () => {
     fetchMock.mockRejectedValue(httpError(400, { message: 'invalid' }))
 
-    await expect(runDeclarativeProbe(probe(), { timeoutMs: 1000 })).resolves.toEqual({
+    await expect(runDeclarativeProbe(probe())).resolves.toEqual({
       httpStatus: 400
     })
 
@@ -62,8 +62,7 @@ describe('runDeclarativeProbe', () => {
     )
     expect(fetchMock).toHaveBeenCalledWith('person/0', {
       method: 'PUT',
-      body: {},
-      signal: expect.any(AbortSignal)
+      body: {}
     })
   })
 
@@ -76,8 +75,7 @@ describe('runDeclarativeProbe', () => {
         method: 'GET',
         body: undefined,
         acceptStatuses: [403]
-      }),
-      { timeoutMs: 1000 }
+      })
     )
 
     expect(RuralPaymentsMock).toHaveBeenCalledWith(
@@ -92,8 +90,7 @@ describe('runDeclarativeProbe', () => {
       }
     )
     expect(fetchMock).toHaveBeenCalledWith('person/0', {
-      method: 'GET',
-      signal: expect.any(AbortSignal)
+      method: 'GET'
     })
   })
 
@@ -104,9 +101,7 @@ describe('runDeclarativeProbe', () => {
     })
 
     await expect(
-      runDeclarativeProbe(probe({ gateway: 'hitachi', acceptStatuses: [200] }), {
-        timeoutMs: 1000
-      })
+      runDeclarativeProbe(probe({ gateway: 'hitachi', acceptStatuses: [200] }))
     ).resolves.toEqual({ httpStatus: 200 })
 
     expect(HitachiPaymentsMock).toHaveBeenCalledWith({
@@ -121,17 +116,15 @@ describe('runDeclarativeProbe', () => {
   it('passes when a successful response is accepted', async () => {
     fetchMock.mockResolvedValue({ response: { status: 200 }, parsedBody: [] })
 
-    await expect(
-      runDeclarativeProbe(probe({ acceptStatuses: [200] }), {
-        timeoutMs: 1000
-      })
-    ).resolves.toEqual({ httpStatus: 200 })
+    await expect(runDeclarativeProbe(probe({ acceptStatuses: [200] }))).resolves.toEqual({
+      httpStatus: 200
+    })
   })
 
   it('fails when a successful response is not accepted', async () => {
     fetchMock.mockResolvedValue({ response: { status: 200 }, parsedBody: {} })
 
-    await expect(runDeclarativeProbe(probe(), { timeoutMs: 1000 })).rejects.toMatchObject({
+    await expect(runDeclarativeProbe(probe())).rejects.toMatchObject({
       reason: 'unexpected-status',
       httpStatus: 200
     })
@@ -140,9 +133,7 @@ describe('runDeclarativeProbe', () => {
   it.each([401, 404, 500, 502])('fails on an unaccepted %i error', async (status) => {
     fetchMock.mockRejectedValue(httpError(status))
 
-    const error = await runDeclarativeProbe(probe(), {
-      timeoutMs: 1000
-    }).catch((e) => e)
+    const error = await runDeclarativeProbe(probe()).catch((e) => e)
 
     expect(error).toBeInstanceOf(DeepHealthProbeError)
     expect(error).toMatchObject({
@@ -155,9 +146,7 @@ describe('runDeclarativeProbe', () => {
     fetchMock.mockRejectedValue(httpError(400, { errors: ['firstName is required'] }))
 
     await expect(
-      runDeclarativeProbe(probe({ expectBodyContains: 'is required' }), {
-        timeoutMs: 1000
-      })
+      runDeclarativeProbe(probe({ expectBodyContains: 'is required' }))
     ).resolves.toEqual({ httpStatus: 400 })
   })
 
@@ -165,9 +154,7 @@ describe('runDeclarativeProbe', () => {
     fetchMock.mockRejectedValue(httpError(400, 'Validation failed'))
 
     await expect(
-      runDeclarativeProbe(probe({ expectBodyContains: 'Validation failed' }), {
-        timeoutMs: 1000
-      })
+      runDeclarativeProbe(probe({ expectBodyContains: 'Validation failed' }))
     ).resolves.toEqual({ httpStatus: 400 })
   })
 
@@ -175,9 +162,7 @@ describe('runDeclarativeProbe', () => {
     fetchMock.mockRejectedValue(httpError(400, '<html>Gateway error</html>'))
 
     await expect(
-      runDeclarativeProbe(probe({ expectBodyContains: 'is required' }), {
-        timeoutMs: 1000
-      })
+      runDeclarativeProbe(probe({ expectBodyContains: 'is required' }))
     ).rejects.toMatchObject({ reason: 'body-mismatch', httpStatus: 400 })
   })
 
@@ -185,7 +170,7 @@ describe('runDeclarativeProbe', () => {
     const connectionError = new TypeError('fetch failed')
     fetchMock.mockRejectedValue(connectionError)
 
-    await expect(runDeclarativeProbe(probe(), { timeoutMs: 1000 })).rejects.toBe(connectionError)
+    await expect(runDeclarativeProbe(probe())).rejects.toBe(connectionError)
   })
 
   it.each([
@@ -195,7 +180,7 @@ describe('runDeclarativeProbe', () => {
     ['outside the base path', '../x'],
     ['outside the base path with encoded dots', 'person/%2e%2e/%2e%2e/x']
   ])('refuses a path that resolves to %s', async (_description, path) => {
-    await expect(runDeclarativeProbe(probe({ path }), { timeoutMs: 1000 })).rejects.toMatchObject({
+    await expect(runDeclarativeProbe(probe({ path }))).rejects.toMatchObject({
       reason: 'invalid-path'
     })
 
@@ -205,11 +190,9 @@ describe('runDeclarativeProbe', () => {
   it('allows a path that stays under the base path', async () => {
     fetchMock.mockRejectedValue(httpError(400))
 
-    await expect(
-      runDeclarativeProbe(probe({ path: 'person/../business/0' }), {
-        timeoutMs: 1000
-      })
-    ).resolves.toEqual({ httpStatus: 400 })
+    await expect(runDeclarativeProbe(probe({ path: 'person/../business/0' }))).resolves.toEqual({
+      httpStatus: 400
+    })
   })
 
   it('resolves against the directory of a base URL with no trailing slash', async () => {
@@ -218,11 +201,11 @@ describe('runDeclarativeProbe', () => {
     })
     fetchMock.mockRejectedValue(httpError(400))
 
-    await expect(runDeclarativeProbe(probe(), { timeoutMs: 1000 })).resolves.toEqual({
+    await expect(runDeclarativeProbe(probe())).resolves.toEqual({
       httpStatus: 400
     })
-    await expect(
-      runDeclarativeProbe(probe({ path: '../x' }), { timeoutMs: 1000 })
-    ).rejects.toMatchObject({ reason: 'invalid-path' })
+    await expect(runDeclarativeProbe(probe({ path: '../x' }))).rejects.toMatchObject({
+      reason: 'invalid-path'
+    })
   })
 })
