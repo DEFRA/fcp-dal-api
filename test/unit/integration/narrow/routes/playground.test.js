@@ -81,6 +81,7 @@ describe('playground route', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     mocks.context.mockClear()
     mocks.createFilteredSchema.mockClear()
     mocks.getPublicKey.mockReset()
@@ -234,7 +235,7 @@ describe('playground route', () => {
     const response = await introspectQueryFields({})
 
     expect(response.headers.vary).toBe(
-      'authorization, email, service-account, x-forwarded-authorization'
+      'authorization, email, service-account, x-forwarded-authorization,origin'
     )
   })
 
@@ -255,6 +256,17 @@ describe('playground route', () => {
 
       expect(internals.persistedQueries).toBeUndefined()
       expect(internals.state.schemaManager.getSchemaDerivedData().documentStore).toBeNull()
+    })
+
+    test('adds no termination signal listeners outside tests', async () => {
+      // Apollo only adds them where NODE_ENV isn't 'test'
+      vi.stubEnv('NODE_ENV', 'production')
+      const listenerCounts = () => ['SIGINT', 'SIGTERM'].map((s) => process.listenerCount(s))
+      const before = listenerCounts()
+
+      await getPlaygroundApolloServer('SIGNALS_TEST', 'INTERNAL')
+
+      expect(listenerCounts()).toEqual(before)
     })
 
     test('tries again after a failed build', async () => {
