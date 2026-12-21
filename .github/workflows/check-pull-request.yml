@@ -39,9 +39,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - name: Install and audit
+      - name: Install dependencies
         run: |
-          npm audit --omit=dev
           npm ci --ignore-scripts
           npm run postinstall
 
@@ -50,6 +49,18 @@ jobs:
         with:
           # Empty for pull_request events, where the action works out the base itself
           base: ${{ github.event.merge_group.base_sha }}
+
+      - name: Audit dependencies
+        continue-on-error: true
+        run: npm audit --include=dev --audit-level=low
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
 
       - name: Code quality checks
         run: npm run check

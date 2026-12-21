@@ -15,7 +15,6 @@ updates:
           - '@stylistic/*'
           - '@typescript-eslint/*'
           - '@vitest/eslint-plugin'
-          - 'dependency-cruiser'
           - 'eslint'
           - 'eslint-*'
           - 'globals'
@@ -110,6 +109,22 @@ updates:
     # Mock releases are frequent, so check daily (weekdays), local time
     schedule:
       interval: daily
+      time: '10:30'
+      timezone: 'Europe/London'
+
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: docker
+    directories:
+      - /test/acceptance
+
+    commit-message:
+      prefix: '#patch build(deps)'
+
+    schedule:
+      interval: weekly
+      day: monday
       time: '10:30'
       timezone: 'Europe/London'
 
