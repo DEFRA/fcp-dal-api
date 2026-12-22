@@ -33,6 +33,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check for real-looking CRNs and SBIs
+        uses: DEFRA/fcp-sfd-core/.github/actions/check-synthetic-ids@95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939 # main
+        with:
+          # Empty for pull_request events, where the action works out the base itself
+          base: ${{ github.event.merge_group.base_sha }}
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+
       - name: Setup npm
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -44,23 +58,9 @@ jobs:
           npm ci --ignore-scripts
           npm run postinstall
 
-      - name: Check for real-looking CRNs and SBIs
-        uses: DEFRA/fcp-sfd-core/.github/actions/check-synthetic-ids@95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939 # main
-        with:
-          # Empty for pull_request events, where the action works out the base itself
-          base: ${{ github.event.merge_group.base_sha }}
-
       - name: Audit dependencies
         continue-on-error: true
         run: npm audit --include=dev --audit-level=low
-
-      - name: Dependency Review
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
-        with:
-          fail-on-severity: low
-          fail-on-scopes: runtime, development, unknown
-          base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          head-ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
 
       - name: Code quality checks
         run: npm run check
@@ -69,6 +69,7 @@ jobs:
         run: npm run test:acceptance:coverage
 
       # Coverage is only compared and commented on the PR itself
+
       - name: Download base coverage snapshot from main
         if: github.event_name == 'pull_request'
         id: base-cov
@@ -136,6 +137,7 @@ jobs:
 
       # Not on the merge queue: its temporary branches would show up as branches in
       # SonarCloud, and main is scanned after merge by publish.yml
+
       - name: Sonar Cloud Scan
         if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1

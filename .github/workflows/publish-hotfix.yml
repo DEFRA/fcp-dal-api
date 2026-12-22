@@ -27,11 +27,40 @@ jobs:
         with:
           fetch-depth: 0 # Depth 0 is required for branch-based versioning
 
+      - name: Resolve validation base
+        id: validation-base
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --no-tags --quiet --unshallow origin "refs/heads/${DEFAULT_BRANCH}"
+          else
+            git fetch --no-tags --quiet origin "refs/heads/${DEFAULT_BRANCH}"
+          fi
+          base=$(git merge-base HEAD FETCH_HEAD)
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Check for real-looking CRNs and SBIs
+        uses: DEFRA/fcp-sfd-core/.github/actions/check-synthetic-ids@95f58ade56b2d0dd0f15bdcba6a5f37a54bcc939 # main
+        with:
+          base: ${{ steps.validation-base.outputs.sha }}
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: low
+          fail-on-scopes: runtime, development, unknown
+          retry-on-snapshot-warnings: true
+          base-ref: ${{ steps.validation-base.outputs.sha }}
+          head-ref: ${{ github.sha }}
+
       - name: Test code
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
+
       - run: |
           npm ci --ignore-scripts
           npm run postinstall
