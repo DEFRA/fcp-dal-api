@@ -65,6 +65,33 @@ jobs:
       - name: Code quality checks
         run: npm run check
 
+      - name: Check GraphQL schema compatibility
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          QUEUE_MESSAGE: ${{ github.event.merge_group.head_commit.message }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" == 'merge_group' ]]; then
+            # Compare the queue's squash commit with its immediate predecessor.
+            head_sha="$GITHUB_SHA"
+            base_sha="$(git rev-parse "${head_sha}^1")"
+            title="${QUEUE_MESSAGE%%$'\n'*}"
+          else
+            base_sha="$PR_BASE_SHA"
+            head_sha="$PR_HEAD_SHA"
+            title="$PR_TITLE"
+          fi
+
+          args=(--base "$base_sha" --head "$head_sha")
+          if [[ "$title" == *'#major'* ]]; then
+            args+=(--allow-breaking)
+          fi
+
+          npm run schema:check -- "${args[@]}"
+
       - name: Check GraphQL schema coverage
         run: npm run test:acceptance:coverage
 

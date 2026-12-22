@@ -1,14 +1,8 @@
-import {
-  findBreakingChanges,
-  findDangerousChanges,
-  getIntrospectionQuery,
-  graphql,
-  isObjectType
-} from 'graphql'
+import { getIntrospectionQuery, graphql, isObjectType } from 'graphql'
 import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { cdpEnvironments, config } from '../../app/config.js'
 import { wipEnabledEnvironments } from '../../app/graphql/directives/wipDirectiveTransformer.js'
-import { createRawSchema, createSchema } from '../../app/graphql/schema.js'
+import { createSchema } from '../../app/graphql/schema.js'
 
 function isFieldProtected (field) {
   const astNode = field.astNode
@@ -60,7 +54,8 @@ describe('schema', () => {
     })
   })
 
-  test('should not include custom directives in final schema output', async () => {
+  test.each(['dev', 'prod'])('should not include custom directives in %s', async (env) => {
+    mockEnv.mockReturnValue(env)
     const schema = await createSchema()
     const result = await graphql({ schema, source: getIntrospectionQuery() })
     expect(result.data.__schema.directives).toEqual([
@@ -97,81 +92,39 @@ describe('schema', () => {
     expect(unprotectedFields).toEqual([])
   })
 
-  test('directives clean up schema as expected', async () => {
+  test('applies @excludeFromList to list types in production', async () => {
     mockEnv.mockReturnValue('prod')
-    expect(config.get('cdp.env')).toBe('prod')
 
-    // Schema with no directives applied
-    const rawSchema = await createRawSchema()
-    // Apply directives
-    const schema = await createSchema()
+    const schema = await createSchema(`#graphql
+    extend type Query {
+      schemaTestItem: SchemaTestItem @auth(consumers: [ALL_CONSUMERS])
+      schemaTestItems: [SchemaTestItem] @auth(consumers: [ALL_CONSUMERS])
+    }
 
-    expect(findDangerousChanges(rawSchema, schema)).toHaveLength(0)
-    let changes = findBreakingChanges(rawSchema, schema)
-    expect(changes).toHaveLength(13) // WARNING: CAREFULLY CHECK ANY FAILURES!!! 🔥
-    expect(changes).toEqual(
-      // loose array check, so ordering isn't important, length MUST match, see above
-      expect.arrayContaining([
-        { type: 'TYPE_REMOVED', description: 'DalConsumer was removed.' },
-        { type: 'TYPE_REMOVED', description: 'UserAccessType was removed.' },
-        { type: 'TYPE_REMOVED', description: 'Numeric was removed.' },
-        { type: 'TYPE_REMOVED', description: 'Image was removed.' },
-        { type: 'TYPE_REMOVED', description: 'UUID was removed.' },
-        {
-          type: 'FIELD_REMOVED',
-          description: 'Query.wipExample was removed.'
-        },
-        {
-          type: 'FIELD_CHANGED_KIND',
-          description:
-            'Business.customers changed type from [BusinessCustomer] to [BusinessCustomerPartial].'
-        },
-        {
-          type: 'FIELD_CHANGED_KIND',
-          description:
-            'BusinessLand.parcels changed type from [BusinessLandParcel] to [BusinessLandParcelPartial].'
-        },
-        {
-          type: 'FIELD_CHANGED_KIND',
-          description:
-            'Customer.businesses changed type from [CustomerBusiness] to [CustomerBusinessPartial].'
-        },
-        { type: 'DIRECTIVE_REMOVED', description: 'wip was removed.' },
-        { type: 'DIRECTIVE_REMOVED', description: 'auth was removed.' },
-        {
-          type: 'DIRECTIVE_REMOVED',
-          description: 'excludeFromList was removed.'
-        },
-        { type: 'DIRECTIVE_REMOVED', description: 'validateVariable was removed.' }
-      ])
-    )
+    type SchemaTestItem {
+      included: String
+      excluded: String @excludeFromList
+    }
+  `)
+    const fields = schema.getQueryType().getFields()
 
-    expect(findDangerousChanges(schema, rawSchema)).toHaveLength(0)
-    changes = findBreakingChanges(schema, rawSchema)
-    expect(changes).toHaveLength(6) // WARNING: CAREFULLY CHECK ANY FAILURES!!! 🔥
-    expect(changes).toEqual(
-      // loose array check, so ordering isn't important, length MUST match, see above
-      expect.arrayContaining([
-        { description: 'BusinessCustomerPartial was removed.', type: 'TYPE_REMOVED' },
-        { description: 'BusinessLandParcelPartial was removed.', type: 'TYPE_REMOVED' },
-        { description: 'CustomerBusinessPartial was removed.', type: 'TYPE_REMOVED' },
-        {
-          description:
-            'Business.customers changed type from [BusinessCustomerPartial] to [BusinessCustomer].',
-          type: 'FIELD_CHANGED_KIND'
-        },
-        {
-          description:
-            'BusinessLand.parcels changed type from [BusinessLandParcelPartial] to [BusinessLandParcel].',
-          type: 'FIELD_CHANGED_KIND'
-        },
-        {
-          description:
-            'Customer.businesses changed type from [CustomerBusinessPartial] to [CustomerBusiness].',
-          type: 'FIELD_CHANGED_KIND'
-        }
-      ])
-    )
+    expect(fields.schemaTestItem.type.toString()).toBe('SchemaTestItem')
+    expect(fields.schemaTestItems.type.toString()).toBe('[SchemaTestItemPartial]')
+    expect(schema.getType('SchemaTestItem').getFields()).toHaveProperty('excluded')
+    expect(schema.getType('SchemaTestItemPartial').getFields()).toHaveProperty('included')
+    expect(schema.getType('SchemaTestItemPartial').getFields()).not.toHaveProperty('excluded')
+  })
+
+  test('prunes unused types from the production schema', async () => {
+    mockEnv.mockReturnValue('prod')
+
+    const schema = await createSchema(`#graphql
+    type UnusedSchemaTestType {
+      value: String
+    }
+  `)
+
+    expect(schema.getType('UnusedSchemaTestType')).toBeUndefined()
   })
 
   describe('wip directive', () => {

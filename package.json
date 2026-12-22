@@ -19,7 +19,9 @@
     "start": "node -r dotenv/config app/index.js | jq .",
     "start:debug": "nodemon --ext js,gql --watch app/ -x 'node --inspect-brk -r dotenv/config app/index.js'",
     "start:proxy": "docker run --rm --net=host --name fcp-dal-api-proxy -v $(pwd)/test/acceptance/squid.conf:/etc/squid/squid.conf ubuntu/squid",
+    "schema:check": "node scripts/check-schema-changes.js",
     "schema:print": "node -r dotenv/config scripts/print-schema.js",
+    "schema:snapshot": "ENVIRONMENT=prod DISABLE_AUTH=false DOTENV_CONFIG_PATH=./.env.test node -r dotenv/config scripts/schema-snapshot.js",
     "schema:type:similarity": "npm run schema:print && graphql-inspector similar ./schema.graphql",
     "test:acceptance:coverage": "export DOTENV_CONFIG_PATH=./.env.test && npm run schema:print && graphql-inspector coverage 'test/acceptance/**/*.js' ./schema.graphql -w schema-coverage.json && node scripts/check-schema-coverage.js schema-coverage.json",
     "test:acceptance": "vitest run --config vitest.acceptance.config.js",
@@ -72,6 +74,7 @@
   "devDependencies": {
     "@graphql-eslint/eslint-plugin": "5.0.0",
     "@graphql-inspector/cli": "7.0.11",
+    "@graphql-inspector/core": "8.2.0",
     "@stylistic/eslint-plugin": "6.1.0",
     "@vitest/coverage-v8": "5.1.2",
     "@vitest/eslint-plugin": "1.6.28",
