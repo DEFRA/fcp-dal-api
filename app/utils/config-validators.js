@@ -98,7 +98,7 @@ const DECLARATIVE_PROBE_RULES = [
  * @param {number} index its position in the list, for the error message
  * @throws {Error} naming the first field that is invalid
  */
-function validateDeclarativeProbe(probe, index) {
+function validateDeclarativeProbe (probe, index) {
   const failedRule = DECLARATIVE_PROBE_RULES.find((rule) => !rule.isValid(probe))
   if (failedRule) {
     throw new Error(`health probe ${index} ${failedRule.message}`)
@@ -112,7 +112,7 @@ function validateDeclarativeProbe(probe, index) {
  * @param {unknown} value the configured probes
  * @throws {Error} if the list or any probe is invalid
  */
-export function validateHealthProbes(value) {
+export function validateHealthProbes (value) {
   if (!Array.isArray(value)) {
     throw new TypeError('Must be a JSON array of health probes')
   }
@@ -150,7 +150,7 @@ const MIN_HEALTH_DEEP_INTERVAL_SECONDS = 60
  *   `coerce: Number` (so it can be `NaN` or have a fraction, which this rejects)
  * @throws {Error} if the value is not a whole number of at least `MIN_HEALTH_DEEP_INTERVAL_SECONDS`
  */
-export function validateHealthDeepInterval(value) {
+export function validateHealthDeepInterval (value) {
   if (!Number.isInteger(value) || value < MIN_HEALTH_DEEP_INTERVAL_SECONDS) {
     throw new Error(`must be a whole number of at least ${MIN_HEALTH_DEEP_INTERVAL_SECONDS}`)
   }
@@ -163,7 +163,7 @@ export function validateHealthDeepInterval(value) {
  * @param {string} value the JSON value
  * @returns {unknown} the parsed probes, or the raw value if it isn't valid JSON
  */
-export function parseHealthProbes(value) {
+export function parseHealthProbes (value) {
   try {
     return JSON.parse(value)
   } catch {

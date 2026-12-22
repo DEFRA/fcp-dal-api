@@ -106,7 +106,7 @@ describe('Rural payments health check', () => {
     )
   })
 
-  it('should check only the internal gateway', async () => {
+  test('should check only the internal gateway', async () => {
     await internalHealthCheck()
 
     expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledTimes(1)
@@ -118,7 +118,7 @@ describe('Rural payments health check', () => {
     )
   })
 
-  it('should check only the external gateway', async () => {
+  test('should check only the external gateway', async () => {
     await externalHealthCheck()
 
     expect(RuralPaymentsReferenceDataMock).toHaveBeenCalledTimes(1)

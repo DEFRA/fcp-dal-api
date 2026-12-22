@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockLogger = { logger: { error: vi.fn(), info: vi.fn() } }
@@ -75,7 +75,7 @@ describe('runDeepHealthCheck', () => {
     config.set('health.deep.minIntervalSeconds', defaults.minIntervalSeconds)
   })
 
-  it('runs every built-in probe by default and passes', async () => {
+  test('runs every built-in probe by default and passes', async () => {
     const result = await runDeepHealthCheck()
 
     expect(result).toEqual({
@@ -103,7 +103,7 @@ describe('runDeepHealthCheck', () => {
     expect(mockLogger.logger.error).not.toHaveBeenCalled()
   })
 
-  it('runs only the configured probes, including declarative ones', async () => {
+  test('runs only the configured probes, including declarative ones', async () => {
     config.set('health.deep.probes', ['mongo', declarativeProbe])
 
     const result = await runDeepHealthCheck()
@@ -117,7 +117,7 @@ describe('runDeepHealthCheck', () => {
     ])
   })
 
-  it('fails, and still runs the other probes, when one probe fails', async () => {
+  test('fails, and still runs the other probes, when one probe fails', async () => {
     config.set('health.deep.probes', ['mongo', 'rp-internal', declarativeProbe])
     mocks.rpInternal.mockRejectedValue(new HttpError(502))
     mocks.declarative.mockRejectedValue(
@@ -156,7 +156,7 @@ describe('runDeepHealthCheck', () => {
     expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
-  it('does not return error messages', async () => {
+  test('does not return error messages', async () => {
     config.set('health.deep.probes', ['mongo'])
     mocks.mongo.mockRejectedValue(new Error('connect ECONNREFUSED mongo.internal:27017'))
 
@@ -168,7 +168,7 @@ describe('runDeepHealthCheck', () => {
     expect(JSON.stringify(result)).not.toContain('mongo.internal')
   })
 
-  it('returns the last result without running the probes again inside the interval', async () => {
+  test('returns the last result without running the probes again inside the interval', async () => {
     vi.useFakeTimers()
     const first = await runDeepHealthCheck()
 
@@ -179,7 +179,7 @@ describe('runDeepHealthCheck', () => {
     expect(second).toEqual({ ...first, cached: true })
   })
 
-  it('runs the probes again once the interval has passed', async () => {
+  test('runs the probes again once the interval has passed', async () => {
     vi.useFakeTimers()
     config.set('health.deep.minIntervalSeconds', 10)
     const first = await runDeepHealthCheck()
@@ -192,7 +192,7 @@ describe('runDeepHealthCheck', () => {
     expect(second.checkedAt).not.toBe(first.checkedAt)
   })
 
-  it('caches a failed result too', async () => {
+  test('caches a failed result too', async () => {
     mocks.mongo.mockRejectedValue(new Error('down'))
     await runDeepHealthCheck()
 
@@ -202,7 +202,7 @@ describe('runDeepHealthCheck', () => {
     expect(second).toMatchObject({ status: 'fail', cached: true })
   })
 
-  it('shares a run that is in progress', async () => {
+  test('shares a run that is in progress', async () => {
     let finishMongo
     mocks.mongo.mockReturnValue(new Promise((resolve) => (finishMongo = resolve)))
 
@@ -235,7 +235,7 @@ describe('runStartupProbes', () => {
     config.set('health.deep.probes', defaults.probes)
   })
 
-  it('runs only the declarative probes and logs a summary', async () => {
+  test('runs only the declarative probes and logs a summary', async () => {
     await runStartupProbes()
 
     expect(mocks.declarative).toHaveBeenCalledTimes(2)
@@ -252,7 +252,7 @@ describe('runStartupProbes', () => {
     )
   })
 
-  it('logs failures without rejecting', async () => {
+  test('logs failures without rejecting', async () => {
     mocks.declarative
       .mockResolvedValueOnce({ httpStatus: 400 })
       .mockRejectedValueOnce(new DeepHealthProbeError('unexpected-status', { httpStatus: 403 }))
@@ -270,7 +270,7 @@ describe('runStartupProbes', () => {
     expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
-  it('does nothing when the deep health check is disabled', async () => {
+  test('does nothing when the deep health check is disabled', async () => {
     config.set('health.deep.enabled', false)
 
     await runStartupProbes()
@@ -279,7 +279,7 @@ describe('runStartupProbes', () => {
     expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
-  it('does nothing when only built-in probes are configured', async () => {
+  test('does nothing when only built-in probes are configured', async () => {
     config.set('health.deep.probes', ['mongo', 'rp-internal'])
 
     await runStartupProbes()
@@ -288,7 +288,7 @@ describe('runStartupProbes', () => {
     expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
-  it('does not count as a deep health check run', async () => {
+  test('does not count as a deep health check run', async () => {
     await runStartupProbes()
     const result = await runDeepHealthCheck()
 

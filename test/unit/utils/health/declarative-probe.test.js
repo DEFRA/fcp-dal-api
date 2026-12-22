@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockLogger = { logger: { error: vi.fn(), info: vi.fn() } }
@@ -42,7 +42,7 @@ describe('runDeclarativeProbe', () => {
     HitachiPaymentsMock.mockImplementation(dataSource)
   })
 
-  it('calls the internal gateway as the DAL service account', async () => {
+  test('calls the internal gateway as the DAL service account', async () => {
     fetchMock.mockRejectedValue(httpError(400, { message: 'invalid' }))
 
     await expect(runDeclarativeProbe(probe())).resolves.toEqual({
@@ -66,7 +66,7 @@ describe('runDeclarativeProbe', () => {
     })
   })
 
-  it('calls the external gateway with no credentials', async () => {
+  test('calls the external gateway with no credentials', async () => {
     fetchMock.mockRejectedValue(httpError(403))
 
     await runDeclarativeProbe(
@@ -94,7 +94,7 @@ describe('runDeclarativeProbe', () => {
     })
   })
 
-  it('calls Hitachi through its data source', async () => {
+  test('calls Hitachi through its data source', async () => {
     fetchMock.mockResolvedValue({
       response: { status: 200 },
       parsedBody: { Result: false }
@@ -113,7 +113,7 @@ describe('runDeclarativeProbe', () => {
     expect(RuralPaymentsMock).not.toHaveBeenCalled()
   })
 
-  it('passes when a successful response is accepted', async () => {
+  test('passes when a successful response is accepted', async () => {
     fetchMock.mockResolvedValue({ response: { status: 200 }, parsedBody: [] })
 
     await expect(runDeclarativeProbe(probe({ acceptStatuses: [200] }))).resolves.toEqual({
@@ -121,7 +121,7 @@ describe('runDeclarativeProbe', () => {
     })
   })
 
-  it('fails when a successful response is not accepted', async () => {
+  test('fails when a successful response is not accepted', async () => {
     fetchMock.mockResolvedValue({ response: { status: 200 }, parsedBody: {} })
 
     await expect(runDeclarativeProbe(probe())).rejects.toMatchObject({
@@ -130,7 +130,7 @@ describe('runDeclarativeProbe', () => {
     })
   })
 
-  it.each([401, 404, 500, 502])('fails on an unaccepted %i error', async (status) => {
+  test.each([401, 404, 500, 502])('fails on an unaccepted %i error', async (status) => {
     fetchMock.mockRejectedValue(httpError(status))
 
     const error = await runDeclarativeProbe(probe()).catch((e) => e)
@@ -142,7 +142,7 @@ describe('runDeclarativeProbe', () => {
     })
   })
 
-  it('passes when the body contains expectBodyContains', async () => {
+  test('passes when the body contains expectBodyContains', async () => {
     fetchMock.mockRejectedValue(httpError(400, { errors: ['firstName is required'] }))
 
     await expect(
@@ -150,7 +150,7 @@ describe('runDeclarativeProbe', () => {
     ).resolves.toEqual({ httpStatus: 400 })
   })
 
-  it('checks a text body', async () => {
+  test('checks a text body', async () => {
     fetchMock.mockRejectedValue(httpError(400, 'Validation failed'))
 
     await expect(
@@ -158,7 +158,7 @@ describe('runDeclarativeProbe', () => {
     ).resolves.toEqual({ httpStatus: 400 })
   })
 
-  it('fails when the body does not contain expectBodyContains', async () => {
+  test('fails when the body does not contain expectBodyContains', async () => {
     fetchMock.mockRejectedValue(httpError(400, '<html>Gateway error</html>'))
 
     await expect(
@@ -166,14 +166,14 @@ describe('runDeclarativeProbe', () => {
     ).rejects.toMatchObject({ reason: 'body-mismatch', httpStatus: 400 })
   })
 
-  it('rethrows an error with no response', async () => {
+  test('rethrows an error with no response', async () => {
     const connectionError = new TypeError('fetch failed')
     fetchMock.mockRejectedValue(connectionError)
 
     await expect(runDeclarativeProbe(probe())).rejects.toBe(connectionError)
   })
 
-  it.each([
+  test.each([
     ['another host', 'https://evil.example/x'],
     ['another host after a control character', '\u0001//evil.example/x'],
     ['the gateway root', '/x'],
@@ -187,7 +187,7 @@ describe('runDeclarativeProbe', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('allows a path that stays under the base path', async () => {
+  test('allows a path that stays under the base path', async () => {
     fetchMock.mockRejectedValue(httpError(400))
 
     await expect(runDeclarativeProbe(probe({ path: 'person/../business/0' }))).resolves.toEqual({
@@ -195,7 +195,7 @@ describe('runDeclarativeProbe', () => {
     })
   })
 
-  it('resolves against the directory of a base URL with no trailing slash', async () => {
+  test('resolves against the directory of a base URL with no trailing slash', async () => {
     RuralPaymentsMock.mockImplementation(function () {
       return { baseURL: 'https://gateway.example/extapi/v1', fetch: fetchMock }
     })

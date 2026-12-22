@@ -63,7 +63,7 @@ describe('Mongo health check', () => {
     })
   })
 
-  it('should ping the existing connection for the deep health check', async () => {
+  test('should ping the existing connection for the deep health check', async () => {
     vi.spyOn(db, 'command').mockResolvedValue({ ok: 1 })
 
     await pingHealthCheck()
@@ -73,7 +73,7 @@ describe('Mongo health check', () => {
     expect(createIndex).not.toHaveBeenCalled()
   })
 
-  it('should log error and throw when the ping fails', async () => {
+  test('should log error and throw when the ping fails', async () => {
     const mockError = new Error('ping failed')
     vi.spyOn(db, 'command').mockRejectedValue(mockError)
 
