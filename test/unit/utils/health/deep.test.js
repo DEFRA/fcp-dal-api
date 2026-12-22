@@ -32,10 +32,20 @@ const { HttpError } = await import('../../../../app/errors/graphql.js')
 const { resetDeepHealthCheck, runDeepHealthCheck, runStartupProbes } =
   await import('../../../../app/utils/health/deep.js')
 
-// Matches a summary log line, e.g. `Deep health check passed: mongo pass 3ms, jwks pass 0ms`
+const escapeRegExp = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+
+// Matches a summary log line, e.g. `Deep health check failed: x pass 3ms, y fail 2ms (error)`.
+// Each probe is given as `'name status'`, or `['name status', '(reason status)']` for a failure.
 const summaryLine = (outcome, probes) =>
   expect.stringMatching(
-    new RegExp(`^${outcome}: ${probes.map((probe) => `${probe} \\d+ms`).join(', ')}$`)
+    new RegExp(
+      `^${outcome}: ${probes
+        .map((probe) => {
+          const [result, detail] = [probe].flat()
+          return `${escapeRegExp(result)} \\d+ms${detail ? ` ${escapeRegExp(detail)}` : ''}`
+        })
+        .join(', ')}$`
+    )
   )
 
 const declarativeProbe = {
@@ -134,26 +144,16 @@ describe('runDeepHealthCheck', () => {
         latencyMs: expect.any(Number)
       }
     ])
+    expect(mockLogger.logger.error).toHaveBeenCalledTimes(1)
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Deep health check probe "rp-internal" failed',
-      {
-        error: expect.any(HttpError),
-        requestTimeMs: expect.any(Number),
-        code: 'DAL_HEALTH_CHECK_001'
-      }
-    )
-    expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Deep health check probe "rp-update-person" failed',
-      expect.objectContaining({ error: expect.any(DeepHealthProbeError) })
-    )
-    expect(mockLogger.logger.info).toHaveBeenCalledWith(
       summaryLine('Deep health check failed', [
         'mongo pass',
-        'rp-internal fail',
-        'rp-update-person fail'
+        ['rp-internal fail', '(error 502)'],
+        ['rp-update-person fail', '(unexpected-status 404)']
       ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
+    expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
   it('does not return error messages', async () => {
@@ -259,17 +259,15 @@ describe('runStartupProbes', () => {
 
     await expect(runStartupProbes()).resolves.toBeUndefined()
 
+    expect(mockLogger.logger.error).toHaveBeenCalledTimes(1)
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
-      '#DAL - Deep health check probe "rp-country-codes" failed',
-      expect.objectContaining({ code: 'DAL_HEALTH_CHECK_001' })
-    )
-    expect(mockLogger.logger.info).toHaveBeenCalledWith(
       summaryLine('Startup deep health check failed', [
         'rp-update-person pass',
-        'rp-country-codes fail'
+        ['rp-country-codes fail', '(unexpected-status 403)']
       ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
+    expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
   it('does nothing when the deep health check is disabled', async () => {
