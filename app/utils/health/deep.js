@@ -36,13 +36,9 @@ const runProbe = async (probe) => {
     }
   } catch (error) {
     const latencyMs = Date.now() - start
-    // The probe name goes in the message: the log formatter drops fields it doesn't recognise
-    logger.error(`#DAL - Deep health check probe "${name}" failed`, {
-      error,
-      requestTimeMs: latencyMs,
-      code: DAL_HEALTH_CHECK_001
-    })
-    // Only the reason and status go in the response: error messages can include upstream URLs
+    // The error isn't logged here: a failed upstream call has already been logged by its data
+    // source or built-in check, and the summary log gives every failure's reason. Only the reason
+    // and status are kept, as error messages can include upstream URLs
     const httpStatus = error?.httpStatus ?? error?.extensions?.http?.status
     return {
       name,
@@ -55,7 +51,18 @@ const runProbe = async (probe) => {
 }
 
 /**
- * Runs probes in parallel and logs a summary, with each probe's result and how long it took.
+ * Describes a probe's result for the summary log, e.g. `mongo pass 6ms` or
+ * `party-notes fail 33ms (unexpected-status 403)`.
+ */
+const describeResult = ({ name, status, latencyMs, reason, httpStatus }) => {
+  const detail = status === 'fail' ? ` (${[reason, httpStatus].filter(Boolean).join(' ')})` : ''
+  return `${name} ${status} ${latencyMs}ms${detail}`
+}
+
+/**
+ * Runs probes in parallel and logs one summary line, with each probe's result and how long it
+ * took, and the reason for any failure. It is logged at error level when any probe fails. The
+ * probe name goes in the message, because the log formatter drops fields it doesn't recognise.
  *
  * @param {Array<string|object>} probes built-in probe names and declarative probes
  * @param {string} label how the summary log names the run
@@ -71,12 +78,12 @@ const runProbes = async (probes, label) => {
     checkedAt.getTime() + config.get('health.deep.minIntervalSeconds') * 1000
   )
 
-  const summary = results
-    .map((probe) => `${probe.name} ${probe.status} ${probe.latencyMs}ms`)
-    .join(', ')
-  logger.info(`${label} ${status === 'pass' ? 'passed' : 'failed'}: ${summary}`, {
-    code: DAL_HEALTH_CHECK_001
-  })
+  const summary = results.map(describeResult).join(', ')
+  if (status === 'pass') {
+    logger.info(`${label} passed: ${summary}`, { code: DAL_HEALTH_CHECK_001 })
+  } else {
+    logger.error(`${label} failed: ${summary}`, { code: DAL_HEALTH_CHECK_001 })
+  }
 
   return {
     status,
