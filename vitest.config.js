@@ -8,12 +8,13 @@ export default defineConfig({
     server: {
       deps: {
         inline: [
-          'graphql',
+          '@apollo/server',
+          '@graphql-inspector/core',
           '@graphql-tools/merge',
           '@graphql-tools/schema',
           '@graphql-tools/utils',
-          'graphql-scalars',
-          '@apollo/server'
+          'graphql',
+          'graphql-scalars'
         ]
       }
     },

@@ -162,6 +162,48 @@ To test the application run:
 npm test
 ```
 
+#### GraphQL schema compatibility
+
+The pull request workflow checks for changes to the production GraphQL schema against the merge base with `main`. The
+check also runs in the merge queue.
+
+Changes are classified as:
+
+- **Breaking**: existing consumer operations or authorisation permissions may no longer work.
+- **Dangerous**: existing operations remain valid but their behaviour may change.
+- **Safe**: backwards compatible changes.
+
+The comparison includes changes to `@auth` consumer and user-type restrictions. Fields marked with `@wip` are excluded
+from the production schema comparison.
+
+Breaking changes fail the check unless explicitly acknowledged by including `#major` in the PR title. Acknowledged
+breaking changes and dangerous changes are still reported in the GitHub Actions job summary.
+
+To run the check locally against the current working tree:
+
+```bash
+npm run schema:check
+```
+
+To compare committed changes instead:
+
+```bash
+npm run schema:check -- --head HEAD
+```
+
+To acknowledge intentional breaking changes when running locally:
+
+```bash
+npm run schema:check -- --allow-breaking
+```
+
+The check uses the merge base with `origin/main` by default. An alternative base revision can be specified using
+`--base`.
+
+Schema snapshots are generated in temporary directories and are not committed to the repository. Installed dependencies
+are reused where the locked dependency trees match; otherwise, the dependencies for the relevant revision are installed
+separately.
+
 #### GraphQL schema coverage
 
 The acceptance test suite is checked against the GraphQL schema to ensure enough of the schema is actually exercised by
@@ -261,7 +303,7 @@ git config --global core.autocrlf false
 ## API endpoints
 
 | Endpoint         | Description                                                                      |
-| :--------------- | :------------------------------------------------------------------------------- |
+| ---------------- | -------------------------------------------------------------------------------- |
 | `GET: /health`   | Health check (should also be publicly available without auth on live envs).      |
 | `GET: /graphql`  | The interactive GraphQL service frontend (like Swagger docs but for GraphQL 😉). |
 | `POST: /graphql` | For making GraphQL requests to the DAL API.                                      |
@@ -392,16 +434,17 @@ any key.
 
 ### Protected customer CRNs
 
-Some customer accounts must not be locked, unlocked or deactivated through the DAL to avoid an account being accidentally deactivated in our test environments. Their CRNs are set in the
-`CUSTOMER_PROTECTED_CRNS` secret, as a comma separated list:
+Some customer accounts must not be locked, unlocked or deactivated through the DAL to avoid an account being
+accidentally deactivated in our test environments. Their CRNs are set in the `CUSTOMER_PROTECTED_CRNS` secret, as a
+comma separated list:
 
 ```bash
 CUSTOMER_PROTECTED_CRNS=9100000001,9100000002
 ```
 
-When the `crn` in the input of `updateLockCustomer`, `updateUnlockCustomer` or `updateDeactivateCustomer` is in the list,
-the mutation fails with a `FORBIDDEN` error. Nothing is sent to Rural Payments. The attempt is still recorded in the
-audit trail, with the CRN and the action that was requested.
+When the `crn` in the input of `updateLockCustomer`, `updateUnlockCustomer` or `updateDeactivateCustomer` is in the
+list, the mutation fails with a `FORBIDDEN` error. Nothing is sent to Rural Payments. The attempt is still recorded in
+the audit trail, with the CRN and the action that was requested.
 
 The setting is optional. When it is unset or empty, no CRNs are protected. Spaces around each CRN are ignored.
 
