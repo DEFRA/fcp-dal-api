@@ -46,7 +46,7 @@ const playgroundServerOptions = {
   stopOnTerminationSignals: false
 }
 
-async function startApolloServer(authName, callerType) {
+async function startApolloServer (authName, callerType) {
   // Same plugins and settings as /graphql, apart from the options above
   const apolloServer = createApolloServer(
     await createFilteredSchema(authName, callerType),
@@ -62,7 +62,7 @@ async function startApolloServer(authName, callerType) {
  * `userType` restrictions are ignored), for the playground. Real @auth enforcement is unaffected -
  * this is purely about what's visible in the Docs/introspection panel.
  */
-export function getPlaygroundApolloServer(authName, callerType) {
+export function getPlaygroundApolloServer (authName, callerType) {
   const cacheKey = `${authName}|${callerType}`
   if (!apolloServerCache.has(cacheKey)) {
     // Cache the promise, not the server, so that concurrent first requests share one build
@@ -94,7 +94,7 @@ export function getPlaygroundApolloServer(authName, callerType) {
  *
  * @returns {Promise<{ authName?: string, callerType?: string, ctx?: object, error?: Error }>}
  */
-async function identifyCaller(request) {
+async function identifyCaller (request) {
   let ctx
   try {
     ctx = await context({ request })
@@ -123,7 +123,7 @@ async function identifyCaller(request) {
  * Whether the operation to run only selects introspection root fields. Anything that can't be
  * parsed or resolved counts as not introspection, so that the full server reports the error.
  */
-function isIntrospectionOnly(request) {
+function isIntrospectionOnly (request) {
   const { query, operationName } =
     (request.method === 'get' ? request.query : request.payload) ?? {}
   try {
@@ -137,7 +137,7 @@ function isIntrospectionOnly(request) {
   }
 }
 
-function toHeaderMap(headers) {
+function toHeaderMap (headers) {
   const headerMap = new HeaderMap()
   for (const [key, value] of Object.entries(headers)) {
     if (value !== undefined) {
@@ -153,7 +153,7 @@ function toHeaderMap(headers) {
  * same context, so they behave as on /graphql: @auth is enforced, and its errors returned, unless
  * auth is disabled.
  */
-async function handler(request, h) {
+async function handler (request, h) {
   const { authName, callerType, ctx, error } = await identifyCaller(request)
   const apolloServer = isIntrospectionOnly(request)
     ? await getPlaygroundApolloServer(authName, callerType)

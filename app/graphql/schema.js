@@ -1,27 +1,27 @@
-import { mergeResolvers } from '@graphql-tools/merge';
-import { makeExecutableSchema } from '@graphql-tools/schema';
-import { filterSchema, pruneSchema } from '@graphql-tools/utils';
-import { IBANTypeDefinition } from 'graphql-scalars';
-import { readdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { authDirectiveTransformer } from '../auth/authenticate.js';
-import { config } from '../config.js';
-import { restrictSchemaVisibility } from './directives/authVisibilityFilter.js';
-import { excludeFromListTransformer } from './directives/excludeFromListTransformer.js';
-import { validateVariableDirective } from './directives/validateVariable.js';
-import { wipDirectiveTransformer } from './directives/wipDirectiveTransformer.js';
+import { mergeResolvers } from '@graphql-tools/merge'
+import { makeExecutableSchema } from '@graphql-tools/schema'
+import { filterSchema, pruneSchema } from '@graphql-tools/utils'
+import { IBANTypeDefinition } from 'graphql-scalars'
+import { readdir, readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { authDirectiveTransformer } from '../auth/authenticate.js'
+import { config } from '../config.js'
+import { restrictSchemaVisibility } from './directives/authVisibilityFilter.js'
+import { excludeFromListTransformer } from './directives/excludeFromListTransformer.js'
+import { validateVariableDirective } from './directives/validateVariable.js'
+import { wipDirectiveTransformer } from './directives/wipDirectiveTransformer.js'
 
-import * as BusinessLand from './resolvers/business/business-land.js';
-import * as Business from './resolvers/business/business.js';
-import * as BusinessMutation from './resolvers/business/mutation.js';
-import * as BusinessQuery from './resolvers/business/query.js';
-import * as Customer from './resolvers/customer/customer.js';
-import * as CustomerMutation from './resolvers/customer/mutation.js';
-import * as CustomerQuery from './resolvers/customer/query.js';
-import * as PermissionsQuery from './resolvers/permissions/query.js';
-import * as ReferenceDataQuery from './resolvers/reference-data/query.js';
-import * as Scalars from './resolvers/scalars.js';
+import * as BusinessLand from './resolvers/business/business-land.js'
+import * as Business from './resolvers/business/business.js'
+import * as BusinessMutation from './resolvers/business/mutation.js'
+import * as BusinessQuery from './resolvers/business/query.js'
+import * as Customer from './resolvers/customer/customer.js'
+import * as CustomerMutation from './resolvers/customer/mutation.js'
+import * as CustomerQuery from './resolvers/customer/query.js'
+import * as PermissionsQuery from './resolvers/permissions/query.js'
+import * as ReferenceDataQuery from './resolvers/reference-data/query.js'
+import * as Scalars from './resolvers/scalars.js'
 
 async function getFiles (path) {
   const dir = join(dirname(fileURLToPath(import.meta.url)), path)
@@ -56,7 +56,7 @@ export async function createRawSchema (...typeDefs) {
  * Applies all directive transformers except the final directive-stripping/pruning steps, so
  * callers can still inspect directives (e.g. @auth) on the result before it's finalized.
  */
-async function createAuthenticatedSchema(...typeDefs) {
+async function createAuthenticatedSchema (...typeDefs) {
   let schema = await createRawSchema(...typeDefs)
 
   schema = wipDirectiveTransformer(schema)
@@ -74,7 +74,7 @@ async function createAuthenticatedSchema(...typeDefs) {
   return excludeFromListTransformer(schema)
 }
 
-function finalizeSchema(schema) {
+function finalizeSchema (schema) {
   schema = filterSchema({
     schema,
     directiveFilter: (name) =>
@@ -87,7 +87,7 @@ function finalizeSchema(schema) {
 /**
  * Create a schema
  */
-export async function createSchema(...typeDefs) {
+export async function createSchema (...typeDefs) {
   const schema = await createAuthenticatedSchema(...typeDefs)
   return finalizeSchema(schema)
 }
@@ -98,7 +98,7 @@ export async function createSchema(...typeDefs) {
  * For the playground: @auth access is still enforced as normal at execution time, so this only
  * affects what's visible via introspection.
  */
-export async function createFilteredSchema(authName, callerType, ...typeDefs) {
+export async function createFilteredSchema (authName, callerType, ...typeDefs) {
   const schema = await createAuthenticatedSchema(...typeDefs)
   return finalizeSchema(restrictSchemaVisibility(schema, authName, callerType))
 }

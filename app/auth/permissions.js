@@ -12,7 +12,7 @@ export const ALL_CONSUMERS = 'ALL_CONSUMERS'
 /**
  * The authorised entity that is permitted every consumer-restricted field.
  */
-export const ADMIN = 'ADMIN'
+const ADMIN = 'ADMIN'
 
 /**
  * Whether an authorised entity satisfies an `@auth(consumers: [...])` allow-list: `ADMIN` always
@@ -23,7 +23,7 @@ export const ADMIN = 'ADMIN'
  * @param {string[]} allowedConsumers the `consumers` of the `@auth` directive
  * @returns {boolean}
  */
-export function isConsumerPermitted(authName, allowedConsumers) {
+export function isConsumerPermitted (authName, allowedConsumers) {
   if (!authName) {
     return false
   }
@@ -44,7 +44,7 @@ export function isConsumerPermitted(authName, allowedConsumers) {
  * @param {string[]|undefined} allowedUserTypes the `userType` of the `@auth` directive
  * @returns {boolean}
  */
-export function isUserTypePermitted(userType, allowedUserTypes) {
+export function isUserTypePermitted (userType, allowedUserTypes) {
   if (!allowedUserTypes?.length || allowedUserTypes.includes('ALL')) {
     return true
   }
@@ -61,7 +61,7 @@ export function isUserTypePermitted(userType, allowedUserTypes) {
  * @param {boolean} isMutationField whether the field is on the schema's mutation type
  * @returns {boolean}
  */
-export function isServiceAccountPermitted(authName, isMutationField) {
+export function isServiceAccountPermitted (authName, isMutationField) {
   return authName === ADMIN || !isMutationField
 }
 
@@ -72,7 +72,7 @@ export function isServiceAccountPermitted(authName, isMutationField) {
  * @param {import('graphql').GraphQLSchema} schema
  * @returns {Set<string>}
  */
-export function getRootTypeNames(schema) {
+export function getRootTypeNames (schema) {
   return new Set(
     [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
       .filter(Boolean)

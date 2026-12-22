@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 // only the key lookup is mocked - the JWT itself is verified for real
 vi.doMock('../../../../../app/data-sources/JWKS.js', () => ({
   JWKS: class {
-    getPublicKey(kid, version) {
+    getPublicKey (kid, version) {
       return mocks.getPublicKey(kid, version)
     }
   }

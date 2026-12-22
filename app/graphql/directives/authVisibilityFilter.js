@@ -22,7 +22,7 @@ export const SERVICE_ACCOUNT = 'SERVICE_ACCOUNT'
  * - with no caller type given, `userType` restrictions are ignored, so the schema shows what every
  *   kind of end user can use
  */
-function isFieldPermitted(authDirective, authName, callerType, isMutationField) {
+function isFieldPermitted (authDirective, authName, callerType, isMutationField) {
   const consumerPermitted = authName
     ? isConsumerPermitted(authName, authDirective.consumers)
     : authDirective.consumers.includes(ALL_CONSUMERS)
@@ -38,7 +38,7 @@ const fieldKey = (typeName, fieldName) => `${typeName}.${fieldName}`
  * The fields hidden by their own `@auth` (or, on a root type, by having no `@auth`), as
  * `Type.field` keys.
  */
-function findDeniedFields(schema, objectTypes, authName, callerType) {
+function findDeniedFields (schema, objectTypes, authName, callerType) {
   const mutationTypeName = schema.getMutationType()?.name
   const rootTypeNames = getRootTypeNames(schema)
 
@@ -69,7 +69,7 @@ const isFieldVisible = (typeName, field, deniedFields, emptiedTypes) =>
  * The names of the object and union types with nothing visible. Emptying one type can empty
  * another that refers to it, so this repeats until no more types empty out.
  */
-function findEmptiedTypes(types, deniedFields) {
+function findEmptiedTypes (types, deniedFields) {
   const emptiedTypes = new Set()
 
   const hasNothingVisible = (type) =>
@@ -104,7 +104,7 @@ function findEmptiedTypes(types, deniedFields) {
  * fields in turn, so removal cascades up to the root. A Mutation or Subscription type with no
  * visible fields is removed; Query is required, so an empty Query is an error.
  */
-export function restrictSchemaVisibility(schema, authName, callerType) {
+export function restrictSchemaVisibility (schema, authName, callerType) {
   const types = Object.values(schema.getTypeMap()).filter(({ name }) => !name.startsWith('__'))
   const objectTypes = types.filter(isObjectType)
   const unionTypes = types.filter(isUnionType)
@@ -124,7 +124,7 @@ export function restrictSchemaVisibility(schema, authName, callerType) {
     [MapperKind.OBJECT_TYPE]: removeIfEmptied,
     [MapperKind.MUTATION]: removeIfEmptied,
     [MapperKind.SUBSCRIPTION]: removeIfEmptied,
-    [MapperKind.UNION_TYPE](type) {
+    [MapperKind.UNION_TYPE] (type) {
       if (emptiedTypes.has(type.name)) {
         return null
       }
@@ -134,7 +134,7 @@ export function restrictSchemaVisibility(schema, authName, callerType) {
         types: config.types.filter((member) => !emptiedTypes.has(member.name))
       })
     },
-    [MapperKind.OBJECT_FIELD](fieldConfig, fieldName, typeName) {
+    [MapperKind.OBJECT_FIELD] (fieldConfig, fieldName, typeName) {
       const field = schema.getType(typeName).getFields()[fieldName]
       return isFieldVisible(typeName, field, deniedFields, emptiedTypes) ? fieldConfig : null
     }
