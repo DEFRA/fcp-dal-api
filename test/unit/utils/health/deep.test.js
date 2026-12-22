@@ -34,7 +34,7 @@ const { resetDeepHealthCheck, runDeepHealthCheck, runStartupProbes } =
 
 const escapeRegExp = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 
-// Matches a summary log line, e.g. `Deep health check failed: x pass 3ms, y fail 2ms (error)`.
+// Matches a summary log line, e.g. `Deep health check failed: x ok 3ms, y fail 2ms (error)`.
 // Each probe is given as `'name status'`, or `['name status', '(reason status)']` for a failure.
 const summaryLine = (outcome, probes) =>
   expect.stringMatching(
@@ -91,12 +91,12 @@ describe('runDeepHealthCheck', () => {
     expect(Date.parse(result.nextAllowedAt) - Date.parse(result.checkedAt)).toBe(300_000)
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
       summaryLine('Deep health check passed', [
-        'mongo pass',
-        'jwks pass',
-        'defra-id pass',
-        'rp-internal pass',
-        'rp-external pass',
-        'hitachi pass'
+        'mongo ok',
+        'jwks ok',
+        'defra-id ok',
+        'rp-internal ok',
+        'rp-external ok',
+        'hitachi ok'
       ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
@@ -147,7 +147,7 @@ describe('runDeepHealthCheck', () => {
     expect(mockLogger.logger.error).toHaveBeenCalledTimes(1)
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
       summaryLine('Deep health check failed', [
-        'mongo pass',
+        'mongo ok',
         ['rp-internal fail', '(error 502)'],
         ['rp-update-person fail', '(unexpected-status 404)']
       ]),
@@ -245,8 +245,8 @@ describe('runStartupProbes', () => {
     expect(mocks.rpInternal).not.toHaveBeenCalled()
     expect(mockLogger.logger.info).toHaveBeenCalledWith(
       summaryLine('Startup deep health check passed', [
-        'rp-update-person pass',
-        'rp-country-codes pass'
+        'rp-update-person ok',
+        'rp-country-codes ok'
       ]),
       { code: 'DAL_HEALTH_CHECK_001' }
     )
@@ -262,7 +262,7 @@ describe('runStartupProbes', () => {
     expect(mockLogger.logger.error).toHaveBeenCalledTimes(1)
     expect(mockLogger.logger.error).toHaveBeenCalledWith(
       summaryLine('Startup deep health check failed', [
-        'rp-update-person pass',
+        'rp-update-person ok',
         ['rp-country-codes fail', '(unexpected-status 403)']
       ]),
       { code: 'DAL_HEALTH_CHECK_001' }

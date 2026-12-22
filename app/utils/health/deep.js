@@ -51,12 +51,13 @@ const runProbe = async (probe) => {
 }
 
 /**
- * Describes a probe's result for the summary log, e.g. `mongo pass 6ms` or
- * `party-notes fail 33ms (unexpected-status 403)`.
+ * Describes a probe's result for the summary log, e.g. `mongo ok 6ms` or
+ * `party-notes fail 33ms (unexpected-status 403)`. A pass is logged as `ok`, because the CDP log
+ * pipeline masks the value after the word `pass` as if it were a password.
  */
 const describeResult = ({ name, status, latencyMs, reason, httpStatus }) => {
-  const detail = status === 'fail' ? ` (${[reason, httpStatus].filter(Boolean).join(' ')})` : ''
-  return `${name} ${status} ${latencyMs}ms${detail}`
+  if (status === 'pass') return `${name} ok ${latencyMs}ms`
+  return `${name} fail ${latencyMs}ms (${[reason, httpStatus].filter(Boolean).join(' ')})`
 }
 
 /**
