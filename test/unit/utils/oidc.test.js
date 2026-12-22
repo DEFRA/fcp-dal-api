@@ -1,5 +1,5 @@
 import nock from 'nock'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { discoverJwksUri } from '../../../app/utils/oidc.js'
 
 describe('discoverJwksUri', () => {
@@ -22,7 +22,7 @@ describe('discoverJwksUri', () => {
     nock.cleanAll()
   })
 
-  it('discovers the JWKS URI for the expected issuer', async () => {
+  test('discovers the JWKS URI for the expected issuer', async () => {
     nock(origin).get(path).reply(200, {
       issuer,
       jwks_uri: jwksUri
@@ -31,7 +31,7 @@ describe('discoverJwksUri', () => {
     expect(await discoverJwksUri(wellKnownUrl, issuer, timeoutMs)).toEqual(new URL(jwksUri))
   })
 
-  it.each([undefined, null, '', 'https://another-issuer.example.com'])(
+  test.each([undefined, null, '', 'https://another-issuer.example.com'])(
     'rejects unexpected issuer metadata: %s',
     async (actualIssuer) => {
       nock(origin).get(path).reply(200, {
@@ -45,7 +45,7 @@ describe('discoverJwksUri', () => {
     }
   )
 
-  it.each([undefined, null, '', '/keys', 'file:///tmp/keys.json'])(
+  test.each([undefined, null, '', '/keys', 'file:///tmp/keys.json'])(
     'rejects invalid JWKS URI metadata: %s',
     async (uri) => {
       nock(origin).get(path).reply(200, {
@@ -59,7 +59,7 @@ describe('discoverJwksUri', () => {
     }
   )
 
-  it.each([
+  test.each([
     'https://user:password@identity.example.com/keys',
     'https://identity.example.com/keys#fragment'
   ])('rejects an unsuitable JWKS URI: %s', async (uri) => {
@@ -73,13 +73,13 @@ describe('discoverJwksUri', () => {
     )
   })
 
-  it('rejects missing expected issuer configuration', async () => {
+  test('rejects missing expected issuer configuration', async () => {
     await expect(discoverJwksUri(wellKnownUrl, undefined, timeoutMs)).rejects.toThrow(
       'Expected OIDC issuer is not configured'
     )
   })
 
-  it('rejects an unsuccessful discovery response', async () => {
+  test('rejects an unsuccessful discovery response', async () => {
     nock(origin).get(path).reply(503)
 
     await expect(discoverJwksUri(wellKnownUrl, issuer, timeoutMs)).rejects.toThrow(
@@ -87,13 +87,13 @@ describe('discoverJwksUri', () => {
     )
   })
 
-  it('rejects malformed discovery metadata', async () => {
+  test('rejects malformed discovery metadata', async () => {
     nock(origin).get(path).reply(200, 'not-json')
 
     await expect(discoverJwksUri(wellKnownUrl, issuer, timeoutMs)).rejects.toThrow()
   })
 
-  it('does not follow discovery redirects', async () => {
+  test('does not follow discovery redirects', async () => {
     const redirectedDiscovery = nock('https://another-issuer.example.com')
       .get('/discovery')
       .reply(200, {

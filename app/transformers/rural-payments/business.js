@@ -98,7 +98,7 @@ export const transformOrganisationCustomer = (
   sbi
 })
 
-export function transformBusinessCustomerPrivilegesToPermissionGroups(
+export function transformBusinessCustomerPrivilegesToPermissionGroups (
   privileges,
   permissionGroups
 ) {
@@ -119,7 +119,7 @@ export function transformBusinessCustomerPrivilegesToPermissionGroups(
   return customerPermissionGroups
 }
 
-export function transformPermissionGroupsToBusinessCustomerPrivileges(
+export function transformPermissionGroupsToBusinessCustomerPrivileges (
   permissions,
   permissionGroups
 ) {
@@ -218,8 +218,8 @@ const orgDetailsUpdateMapping = {
   correspondenceAddress: ({ correspondenceAddress }) =>
     correspondenceAddress
       ? dalAddressToKitsAddress(
-          correspondenceAddress?.withUprn || correspondenceAddress.withoutUprn
-        )
+        correspondenceAddress?.withUprn || correspondenceAddress.withoutUprn
+      )
       : undefined,
   isCorrespondenceAsBusinessAddr: (data) => data.isCorrespondenceAsBusinessAddress,
   email: (data) => data.email?.address,
@@ -272,7 +272,7 @@ export const transformBusinessDetailsToOrgDetailsCreate = (data) => {
   return transformMapping(fullOrgDetailsMapping, data)
 }
 
-export function transformCountyParishHoldings(data) {
+export function transformCountyParishHoldings (data) {
   if (!Array.isArray(data)) {
     return null
   }
@@ -289,23 +289,32 @@ export function transformCountyParishHoldings(data) {
         new Date(b.start_date) - new Date(a.start_date)
       )
     })
-    .map(({ cph_number, end_date, parish, species, start_date, x, y, address }) => ({
-      address,
-      cphNumber: cph_number,
-      endDate: end_date?.split('T')[0] || null,
+    .map(({
+      cph_number: cphNumber,
+      end_date: endDate,
       parish,
       species,
-      startDate: start_date?.split('T')[0] || null,
+      start_date: startDate,
+      x,
+      y,
+      address
+    }) => ({
+      address,
+      cphNumber,
+      endDate: endDate?.split('T')[0] || null,
+      parish,
+      species,
+      startDate: startDate?.split('T')[0] || null,
       xCoordinate: x,
       yCoordinate: y
     }))
 }
 
-export function transformAgreements(agreements) {
+export function transformAgreements (agreements) {
   return agreements.map(transformAgreement)
 }
 
-function transformAgreement(agreement) {
+function transformAgreement (agreement) {
   return {
     contractId: agreement.contract_id,
     name: agreement.agreement_name,
@@ -318,7 +327,7 @@ function transformAgreement(agreement) {
   }
 }
 
-function transformPaymentSchedule(paymentSchedule) {
+function transformPaymentSchedule (paymentSchedule) {
   return {
     optionCode: paymentSchedule.option_code,
     optionDescription: paymentSchedule.option_description,
@@ -363,11 +372,16 @@ const transformApplication = (application) => ({
   agreementReferences: application.agreement_ref?.split(/, ?/) || [],
   transitionHistory: (application.application_history || []).map(transformTransitions)
 })
-const transformTransitions = ({ transition_id, transition_name, dt_transition, check_status }) => ({
-  id: transition_id,
-  name: transition_name,
-  timestamp: transformDateTimeToISO(dt_transition),
-  checkStatus: check_status
+const transformTransitions = ({
+  transition_id: transitionId,
+  transition_name: transitionName,
+  dt_transition: transitionDate,
+  check_status: checkStatus
+}) => ({
+  id: transitionId,
+  name: transitionName,
+  timestamp: transformDateTimeToISO(transitionDate),
+  checkStatus
 })
 
 const bankAccountTransformers = {
@@ -379,7 +393,7 @@ const bankAccountTransformers = {
   euPersonal: transformEuPersonalAccount
 }
 
-export function transformBankChangeInputToSubmission(
+export function transformBankChangeInputToSubmission (
   input,
   { organisationId, personId, frn },
   now = new Date()

@@ -1,0 +1,6 @@
+{
+  // Git hook setup and dynamically loaded logging transports.
+  "ignoreDependencies": ["husky"],
+  // System executable, not an npm package.
+  "ignoreBinaries": ["jq"]
+}

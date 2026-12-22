@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { BadRequest, NotFound } from '../../../app/errors/graphql.js'
 import { BusinessService } from '../../../app/services/BusinessService.js'
 
@@ -23,7 +23,7 @@ describe('BusinessService.retrieveOrgIdBySbi', () => {
     }
   })
 
-  it('returns the cached orgId from mongo without calling upstream, when no defraIdContext is present', async () => {
+  test('returns the cached orgId from mongo without calling upstream, when no defraIdContext is present', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
 
     const result = await retrieveOrgIdBySbi('123', { dataSources, defraIdContext: undefined })
@@ -32,7 +32,7 @@ describe('BusinessService.retrieveOrgIdBySbi', () => {
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
   })
 
-  it('falls back to upstream and caches the result in mongo on a cache miss, when no defraIdContext is present', async () => {
+  test('falls back to upstream and caches the result in mongo on a cache miss, when no defraIdContext is present', async () => {
     dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(undefined)
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({
       id: 'upstreamOrgId'
@@ -47,7 +47,7 @@ describe('BusinessService.retrieveOrgIdBySbi', () => {
     })
   })
 
-  it('reads the orgId from the Defra ID token, without touching mongo or upstream, when a defraIdContext is present', async () => {
+  test('reads the orgId from the Defra ID token, without touching mongo or upstream, when a defraIdContext is present', async () => {
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
 
     const result = await retrieveOrgIdBySbi('123', { dataSources, defraIdContext })
@@ -58,7 +58,7 @@ describe('BusinessService.retrieveOrgIdBySbi', () => {
     expect(dataSources.ruralPaymentsBusiness.organisationSearchBySbi).not.toHaveBeenCalled()
   })
 
-  it('propagates the token error without falling back to mongo or upstream when the SBI is not in the Defra ID token', async () => {
+  test('propagates the token error without falling back to mongo or upstream when the SBI is not in the Defra ID token', async () => {
     const tokenError = new BadRequest('Defra ID token is not valid for the provided SBI')
     const defraIdContext = {
       orgId: vi.fn(() => {
@@ -74,7 +74,7 @@ describe('BusinessService.retrieveOrgIdBySbi', () => {
     expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
   })
 
-  it('does not cache anything when the upstream search fails', async () => {
+  test('does not cache anything when the upstream search fails', async () => {
     const notFoundError = new NotFound('Rural payments organisation not found')
     dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockRejectedValue(notFoundError)
 
@@ -101,7 +101,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
   })
 
   describe('without a defraIdContext (internal request)', () => {
-    it('returns the cached frn without calling upstream', async () => {
+    test('returns the cached frn without calling upstream', async () => {
       dataSources.mongoBusiness.getFrnBySbi.mockResolvedValue('cachedFrn')
 
       const result = await retrieveFrnBySbi('123', { dataSources, defraIdContext: undefined })
@@ -112,7 +112,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
       expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
     })
 
-    it('uses the cached orgId to fetch the organisation and caches the frn on a cache miss', async () => {
+    test('uses the cached orgId to fetch the organisation and caches the frn on a cache miss', async () => {
       dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
         id: 'cachedOrgId',
@@ -131,7 +131,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
       })
     })
 
-    it('looks up and caches the orgId upstream when neither the frn nor the orgId is cached', async () => {
+    test('looks up and caches the orgId upstream when neither the frn nor the orgId is cached', async () => {
       dataSources.ruralPaymentsBusiness.organisationSearchBySbi.mockResolvedValue({
         id: 'upstreamOrgId'
       })
@@ -155,7 +155,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
       })
     })
 
-    it('throws NotFound and caches nothing when the organisation has no frn', async () => {
+    test('throws NotFound and caches nothing when the organisation has no frn', async () => {
       dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({ id: 'cachedOrgId' })
 
@@ -165,7 +165,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
       expect(dataSources.mongoBusiness.upsertMappingBySbi).not.toHaveBeenCalled()
     })
 
-    it('propagates upstream errors without caching', async () => {
+    test('propagates upstream errors without caching', async () => {
       dataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue('cachedOrgId')
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockRejectedValue(
         new Error('upstream failure')
@@ -179,7 +179,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
   })
 
   describe('with a defraIdContext (external request)', () => {
-    it('checks the sbi against the token before returning a cached frn', async () => {
+    test('checks the sbi against the token before returning a cached frn', async () => {
       const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
       dataSources.mongoBusiness.getFrnBySbi.mockResolvedValue('cachedFrn')
 
@@ -190,7 +190,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
       expect(dataSources.ruralPaymentsBusiness.getOrganisationById).not.toHaveBeenCalled()
     })
 
-    it('throws without reading the cache when the sbi is not in the token', async () => {
+    test('throws without reading the cache when the sbi is not in the token', async () => {
       const defraIdContext = {
         orgId: vi.fn(() => {
           throw new BadRequest('Defra ID token is not valid for the provided SBI')
@@ -205,7 +205,7 @@ describe('BusinessService.retrieveFrnBySbi', () => {
       expect(dataSources.ruralPaymentsBusiness.getOrganisationById).not.toHaveBeenCalled()
     })
 
-    it('uses the orgId from the token, not mongo or search, on a cache miss', async () => {
+    test('uses the orgId from the token, not mongo or search, on a cache miss', async () => {
       const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
       dataSources.ruralPaymentsBusiness.getOrganisationById.mockResolvedValue({
         id: 'orgIdFromToken',

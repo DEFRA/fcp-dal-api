@@ -9,7 +9,7 @@ import { logger } from '../../logger/logger.js'
  * @param {JWKS} jwks the JWKS data source
  * @param {import('../../auth/entra.js').EntraTokenVersion} version the access token version
  */
-async function checkJwksVersion(jwks, version) {
+async function checkJwksVersion (jwks, version) {
   try {
     logger.info('Fetching consumer JWKS keys', { version })
 
@@ -53,7 +53,7 @@ async function checkJwksVersion(jwks, version) {
  * @returns {Promise<void>}
  * @throws {Error} if discovery or signing key retrieval fails.
  */
-export async function healthCheck() {
+export async function healthCheck () {
   if (config.get('auth.disabled')) {
     return
   }

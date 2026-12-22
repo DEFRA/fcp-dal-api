@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   booleanise,
   dalAddressToKitsAddress,
@@ -53,11 +53,11 @@ describe('Common transformers', () => {
       typeId: 'address type'
     }
 
-    it('should fill dal address with supplied fields', () => {
+    test('should fill dal address with supplied fields', () => {
       expect(kitsAddressToDalAddress(kitsAddress)).toEqual(dalAddress)
     })
 
-    it('should fill kits address with supplied fields', () => {
+    test('should fill kits address with supplied fields', () => {
       expect(dalAddressToKitsAddress(dalAddress)).toEqual(kitsAddress)
     })
   })
@@ -69,7 +69,7 @@ describe('Common transformers', () => {
       confirmed: true
     }
 
-    it('should transform entity status correctly', () => {
+    test('should transform entity status correctly', () => {
       expect(transformEntityStatus(entity)).toEqual({
         locked: true,
         deactivated: false,
@@ -79,13 +79,13 @@ describe('Common transformers', () => {
   })
 
   describe('booleanise function', () => {
-    it('should return true for truthy values', () => {
+    test('should return true for truthy values', () => {
       expect(booleanise(true)).toBe(true)
       expect(booleanise(1)).toBe(true)
       expect(booleanise('true')).toBe(true)
     })
 
-    it('should return false for falsy values', () => {
+    test('should return false for falsy values', () => {
       expect(booleanise(false)).toBe(false)
       expect(booleanise(0)).toBe(false)
       expect(booleanise(null)).toBe(false)
@@ -96,13 +96,13 @@ describe('Common transformers', () => {
   })
 
   describe('transformToISODate', () => {
-    it('should return iso string for valid values', () => {
+    test('should return iso string for valid values', () => {
       expect(transformToISODate('1752246672000')).toBe('2025-07-11T15:11:12.000Z')
       expect(transformToISODate('2025-07-11T15:11:12.000Z')).toBe('2025-07-11T15:11:12.000Z')
       expect(transformToISODate(1752246672000)).toBe('2025-07-11T15:11:12.000Z')
     })
 
-    it('should return null for invalid values', () => {
+    test('should return null for invalid values', () => {
       expect(transformToISODate('')).toBe(null)
       expect(transformToISODate('2025-13-45T00:00:00.000Z')).toBe(null)
       expect(transformToISODate('abc')).toBe(null)
@@ -117,23 +117,23 @@ describe('Common transformers', () => {
   })
 
   describe('transformDateTimeToISO', () => {
-    it('should return ISO  string for valid date-time', () => {
+    test('should return ISO  string for valid date-time', () => {
       const iso = new Date('2015-09-16T10:50:01.000+0100').toISOString()
       expect(transformDateTimeToISO('2015-09-16T09:50:01:000+0000')).toEqual(iso)
       expect(transformDateTimeToISO('2015-09-16T09:50:01:000Z')).toEqual(iso)
     })
 
-    it('should default to UTC if no timezone is provided', () => {
+    test('should default to UTC if no timezone is provided', () => {
       const iso = new Date('2015-09-16T10:50:01.000Z').toISOString()
       expect(transformDateTimeToISO('2015-09-16T10:50:01')).toEqual(iso)
     })
 
-    it('should return null for invalid date', () => {
+    test('should return null for invalid date', () => {
       expect(transformDateTimeToISO(new Date('invalid'))).toBe(null)
     })
   })
   describe('transformPageInfo', () => {
-    it('should map upstream page fields', () => {
+    test('should map upstream page fields', () => {
       expect(
         transformPageInfo({
           number: 2,
@@ -145,7 +145,7 @@ describe('Common transformers', () => {
       ).toEqual({ number: 2, size: 20, totalPages: 3, totalElements: 41 })
     })
 
-    it('should handle missing page', () => {
+    test('should handle missing page', () => {
       expect(transformPageInfo(undefined)).toEqual({
         number: undefined,
         size: undefined,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { Query } from '../../../../app/graphql/resolvers/business/query.js'
 import { withServices } from '../../../test-helpers/services.js'
 
@@ -20,7 +20,7 @@ describe('Business Query Resolver', () => {
     }
   })
 
-  it('internal gateway should return orgId when found', async () => {
+  test('internal gateway should return orgId when found', async () => {
     const sbi = '823456789'
     const mockOrganisation = { id: 1, name: 'Test Farm' }
 
@@ -45,7 +45,7 @@ describe('Business Query Resolver', () => {
     })
   })
 
-  it('records the organisationId and sbi as accounts on the audit trail', async () => {
+  test('records the organisationId and sbi as accounts on the audit trail', async () => {
     const sbi = '823456789'
     const auditTrail = { recordAccount: vi.fn() }
     const info = { path: { key: 'business', typename: 'Query', prev: undefined } }
@@ -64,7 +64,7 @@ describe('Business Query Resolver', () => {
     expect(auditTrail.recordAccount).toHaveBeenCalledWith(info, 'sbi', sbi)
   })
 
-  it('still records the sbi account when the organisationId lookup itself fails', async () => {
+  test('still records the sbi account when the organisationId lookup itself fails', async () => {
     const sbi = '823456789'
     const auditTrail = { recordAccount: vi.fn() }
     const info = { path: { key: 'business', typename: 'Query', prev: undefined } }
@@ -88,14 +88,14 @@ describe('Business Query Resolver', () => {
     )
   })
 
-  it('does not throw when no audit trail is supplied', async () => {
+  test('does not throw when no audit trail is supplied', async () => {
     const sbi = '823456789'
     mockDataSources.mongoBusiness.getOrgIdBySbi.mockResolvedValue(1)
 
     await Query.business(null, { sbi }, withServices({ dataSources: mockDataSources }))
   })
 
-  it('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
+  test('retrieves the organisationId from the Defra ID token when a defraIdContext is present', async () => {
     const sbi = '823456789'
     const defraIdContext = { orgId: vi.fn().mockReturnValue('orgIdFromToken') }
 
@@ -111,7 +111,7 @@ describe('Business Query Resolver', () => {
     expect(mockDataSources.ruralPaymentsBusiness.getOrganisationIdBySBI).not.toHaveBeenCalled()
   })
 
-  it('businessSearch should return transformed results and page info', async () => {
+  test('businessSearch should return transformed results and page info', async () => {
     const page = { number: 1, size: 20, totalPages: 1, totalElements: 1 }
     mockDataSources.ruralPaymentsBusiness.organisationSearch.mockResolvedValue({
       data: [
@@ -179,7 +179,7 @@ describe('Business Query Resolver', () => {
       })
     })
 
-    it('records the sbi as an account and an entity when searching by SBI', async () => {
+    test('records the sbi as an account and an entity when searching by SBI', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
 
       await Query.businessSearch(
@@ -197,7 +197,7 @@ describe('Business Query Resolver', () => {
       })
     })
 
-    it('does not record an sbi account or an entityid when searching by a non-SBI type', async () => {
+    test('does not record an sbi account or an entityid when searching by a non-SBI type', async () => {
       const auditTrail = { recordAccount: vi.fn(), recordEntity: vi.fn() }
 
       await Query.businessSearch(

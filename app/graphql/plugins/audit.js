@@ -20,7 +20,7 @@ const REJECTED_ENTITY = { entity: 'audit', action: 'created', entityid: REJECTED
 
 // response keys (alias, else field name) of the operation's root fields, following fragments.
 // undefined when there is no operation, e.g. the query failed to parse or validate
-function rootFieldsOf({ operation, document }) {
+function rootFieldsOf ({ operation, document }) {
   if (!operation) {
     return undefined
   }
@@ -55,7 +55,7 @@ function rootFieldsOf({ operation, document }) {
 }
 
 // Using the http request headers, work out the identifier for the end user
-function endUser(contextValue) {
+function endUser (contextValue) {
   const authContext = contextValue.authContext
   if (authContext.internalAuthHeader) {
     return authContext.internalAuthHeader
@@ -65,7 +65,7 @@ function endUser(contextValue) {
     try {
       return `IDM/${contextValue.defraIdContext.crn()}`
     } catch {
-      return `unknown`
+      return 'unknown'
     }
   }
 }
@@ -74,7 +74,7 @@ function endUser(contextValue) {
 // identified in the resolver layer are added to the audit event.  If no entities are discovered
 // then a top-level 'Audit' event is generated.  The request payload (GraphQL query and variables)
 // is included in audit.details.requestBody so it's captured even without individual entity detail.
-function buildEvent({ contextValue, rootSelection, errors, fallbackEntities }) {
+function buildEvent ({ contextValue, rootSelection, errors, fallbackEntities }) {
   // For each error, extract the message, path and status code
   const mappedErrors = (errors ?? []).map((error) => ({
     message: error.message,
@@ -106,7 +106,7 @@ function buildEvent({ contextValue, rootSelection, errors, fallbackEntities }) {
     component: COMPONENT,
     audit: {
       status: mappedErrors.length ? 'failure' : 'success',
-      entities: entities,
+      entities,
       accounts: recorded?.accounts,
       details: {
         requestBody: JSON.stringify(contextValue.request?.payload),
@@ -122,7 +122,7 @@ function buildEvent({ contextValue, rootSelection, errors, fallbackEntities }) {
 
 // Publishes one event, logging (rather than throwing) a failure, so a publish error never affects
 // the response
-async function publishSafely(publish, event, requestLogger) {
+async function publishSafely (publish, event, requestLogger) {
   try {
     await publish(event, requestLogger)
   } catch (error) {
@@ -150,7 +150,7 @@ async function publishSafely(publish, event, requestLogger) {
  * @param {*} options.requestLogger the per-request logger
  * @param {Function} [options.publish] the publisher, for tests
  */
-export async function publishContextFailureAudit({
+export async function publishContextFailureAudit ({
   request,
   auth,
   authContext,
@@ -186,11 +186,11 @@ export async function publishContextFailureAudit({
  * If a root selection has nothing recorded against it, then an audit event is still created, so
  * that nothing is left un-audited .
  */
-export function auditPlugin({ publish = snsPublish } = {}) {
+export function auditPlugin ({ publish = snsPublish } = {}) {
   return {
-    async requestDidStart() {
+    async requestDidStart () {
       return {
-        async willSendResponse(requestContext) {
+        async willSendResponse (requestContext) {
           const { contextValue, errors } = requestContext
           if (!contextValue?.auditTrail) {
             return

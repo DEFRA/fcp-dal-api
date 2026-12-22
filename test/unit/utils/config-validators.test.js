@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   normaliseUuid,
   validateAudiences,
@@ -7,7 +7,7 @@ import {
 } from '../../../app/utils/config-validators.js'
 
 describe('validateUuid', () => {
-  it.each([
+  test.each([
     '11111111-2222-4333-8444-555555555555',
     'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
     'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE',
@@ -17,7 +17,7 @@ describe('validateUuid', () => {
     expect(normaliseUuid(value)).toBe(value.toLowerCase())
   })
 
-  it.each([
+  test.each([
     null,
     undefined,
     123,
@@ -36,7 +36,7 @@ describe('validateUuid', () => {
 })
 
 describe('validateHttpUrl', () => {
-  it.each([
+  test.each([
     'https://example.com',
     'https://example.com/jwks',
     'http://mock-jwks-endpoint',
@@ -46,7 +46,7 @@ describe('validateHttpUrl', () => {
     expect(() => validateHttpUrl(value)).not.toThrow()
   })
 
-  it.each([
+  test.each([
     null,
     undefined,
     123,
@@ -63,7 +63,7 @@ describe('validateHttpUrl', () => {
 })
 
 describe('validateAudiences', () => {
-  it.each([
+  test.each([
     [['api://dal']],
     [['api://dal', 'api://other']],
     [['11111111-2222-4333-8444-555555555555']],
@@ -72,7 +72,7 @@ describe('validateAudiences', () => {
     expect(() => validateAudiences(value)).not.toThrow()
   })
 
-  it.each([
+  test.each([
     [null],
     [undefined],
     [123],

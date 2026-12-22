@@ -1,9 +1,9 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils'
 import { getNamedType, GraphQLList, GraphQLObjectType } from 'graphql'
 
-export function excludeFromListTransformer(schema) {
+export function excludeFromListTransformer (schema) {
   const schemaWithPartialTypes = mapSchema(schema, {
-    [MapperKind.OBJECT_TYPE](objectConfig) {
+    [MapperKind.OBJECT_TYPE] (objectConfig) {
       const type = objectConfig.toConfig()
       const excludedFields = []
 
@@ -25,7 +25,7 @@ export function excludeFromListTransformer(schema) {
   })
 
   return mapSchema(schema, {
-    [MapperKind.FIELD](fieldConfig) {
+    [MapperKind.FIELD] (fieldConfig) {
       if (fieldConfig.type instanceof GraphQLList) {
         const type = getNamedType(fieldConfig.type)
         const summaryType = schemaWithPartialTypes.getType(`${type.name}Partial`)

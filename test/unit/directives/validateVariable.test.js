@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { buildSchema, graphql } from 'graphql'
 import { validateVariableDirective } from '../../../app/graphql/directives/validateVariable.js'
 
@@ -30,7 +30,7 @@ describe('validateVariable Directive', () => {
   const transformedSchema = validateVariableDirective(schema)
 
   describe('resolver argument support', () => {
-    it('should annotate argument descriptions with the constraint pattern', () => {
+    test('should annotate argument descriptions with the constraint pattern', () => {
       const queryType = transformedSchema.getQueryType()
       const testField = queryType.getFields().test
 
@@ -40,7 +40,7 @@ describe('validateVariable Directive', () => {
       expect(testField.args[1].description).toEqual('*Constraint:* must match pattern `^\\d{3}$`')
     })
 
-    it('should validate variable value against its specified pattern', async () => {
+    test('should validate variable value against its specified pattern', async () => {
       const query = `#graphql
         query {
             test(id: "823456789", id2: "123")
@@ -52,7 +52,7 @@ describe('validateVariable Directive', () => {
       expect(validResult.data).toHaveProperty('test')
     })
 
-    it('should throw an error if a variable value does not match the pattern', async () => {
+    test('should throw an error if a variable value does not match the pattern', async () => {
       const badIdQuery = `#graphql
         query {
             test(id: "invalid_id", id2: "invalid_id2")
@@ -74,7 +74,7 @@ describe('validateVariable Directive', () => {
   })
 
   describe('input object support', () => {
-    it('should annotate input field descriptions with the constraint pattern', () => {
+    test('should annotate input field descriptions with the constraint pattern', () => {
       const inputFields = transformedSchema.getType('TestInput').getFields()
 
       expect(inputFields.id.description).toEqual('*Constraint:* must match pattern `^[1-9]\\d{8}$`')
@@ -83,7 +83,7 @@ describe('validateVariable Directive', () => {
       )
     })
 
-    it('should validate nested input object field values', async () => {
+    test('should validate nested input object field values', async () => {
       const query = `#graphql
         mutation {
             testMutation(input: { id: "823456789", id2: "123" })
@@ -95,7 +95,7 @@ describe('validateVariable Directive', () => {
       expect(validResult.data).toHaveProperty('testMutation')
     })
 
-    it('should throw an error for invalid nested input object field values', async () => {
+    test('should throw an error for invalid nested input object field values', async () => {
       const invalidMutation = `#graphql
         mutation {
             testMutation(input: { id: "invalid_id", id2: "123" })

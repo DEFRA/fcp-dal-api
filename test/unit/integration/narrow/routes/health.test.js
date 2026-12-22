@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { server } from '../../../../../app/server.js'
 
 describe('Healthz test', () => {
@@ -6,7 +6,7 @@ describe('Healthz test', () => {
     await server.start()
   })
 
-  it('GET /health route returns 200', async () => {
+  test('GET /health route returns 200', async () => {
     const options = {
       method: 'GET',
       url: '/health'

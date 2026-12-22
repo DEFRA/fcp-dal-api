@@ -1,5 +1,5 @@
 import { gql, GraphQLClient } from 'graphql-request'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 const permittedFunctionsQuery = gql`
@@ -14,7 +14,7 @@ const permittedFunctionsQuery = gql`
 `
 
 describe('internalUser Query', () => {
-  it('should return whether the internal user is permitted each requested function', async () => {
+  test('should return whether the internal user is permitted each requested function', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       permittedFunctionsQuery,
@@ -33,7 +33,7 @@ describe('internalUser Query', () => {
     ])
   })
 
-  it('should echo an unrecognised function name back as not permitted', async () => {
+  test('should echo an unrecognised function name back as not permitted', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       permittedFunctionsQuery,
@@ -47,7 +47,7 @@ describe('internalUser Query', () => {
     ])
   })
 
-  it("should vary the permitted functions with the internal user's email", async () => {
+  test("should vary the permitted functions with the internal user's email", async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       permittedFunctionsQuery,

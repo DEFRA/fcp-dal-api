@@ -14,7 +14,7 @@ const jwksSets = new Map()
  * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
  * @returns {import('jose').FetchImplementation}
  */
-function createEntraJwksFetch(tenantId, version) {
+function createEntraJwksFetch (tenantId, version) {
   const expectedIssuer = getEntraIssuer(tenantId, version)
 
   return async (url, options) => {
@@ -53,7 +53,7 @@ function createEntraJwksFetch(tenantId, version) {
 /**
  * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
  */
-async function createEntraJwksSet(version) {
+async function createEntraJwksSet (version) {
   const tenantId = config.get('oidc.tenantId')
   const timeoutMs = config.get('oidc.timeoutMs')
 
@@ -76,7 +76,7 @@ export class JWKS {
   /**
    * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
    */
-  async getRemoteJwksSet(version) {
+  async getRemoteJwksSet (version) {
     let jwksSet = jwksSets.get(version)
 
     if (!jwksSet) {
@@ -95,12 +95,12 @@ export class JWKS {
    * @param {string} kid the signing key ID
    * @param {import('../auth/entra.js').EntraTokenVersion} version the access token version
    */
-  async getPublicKey(kid, version) {
+  async getPublicKey (kid, version) {
     const getKey = await this.getRemoteJwksSet(version)
     return getKey({ kid, alg: 'RS256' })
   }
 
-  clearJwksSet() {
+  clearJwksSet () {
     jwksSets.clear()
   }
 }

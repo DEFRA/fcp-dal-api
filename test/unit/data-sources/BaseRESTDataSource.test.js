@@ -241,9 +241,7 @@ describe('BaseRESTDataSource', () => {
 
     test('should handle null error and log default message', async () => {
       await expect(
-        dataSource.trace(url, request, async () => {
-          throw null
-        })
+        dataSource.trace(url, request, vi.fn().mockRejectedValue(null))
       ).rejects.toBeNull()
 
       expect(mockLogger.error).toHaveBeenCalledWith(

@@ -12,7 +12,7 @@ import { normaliseUuid } from '../utils/config-validators.js'
  * @param {EntraTokenVersion} version the access token version
  * @returns {string}
  */
-export function getEntraIssuer(tenantId, version) {
+export function getEntraIssuer (tenantId, version) {
   switch (version) {
     case '1.0':
       return `https://sts.windows.net/${tenantId}/`
@@ -31,7 +31,7 @@ export function getEntraIssuer(tenantId, version) {
  * @param {EntraTokenVersion} version the access token version
  * @returns {string}
  */
-export function getEntraWellKnownUrl(tenantId, version) {
+export function getEntraWellKnownUrl (tenantId, version) {
   switch (version) {
     case '1.0':
       return `https://login.microsoftonline.com/${tenantId}/.well-known/openid-configuration`
@@ -48,7 +48,7 @@ export function getEntraWellKnownUrl(tenantId, version) {
  * @param {import('jose').JWTPayload} claims the access token claims
  * @returns {EntraTokenVersion}
  */
-export function getEntraTokenVersion(claims) {
+export function getEntraTokenVersion (claims) {
   const { ver } = claims
 
   if (ver !== '1.0' && ver !== '2.0') {
@@ -70,7 +70,7 @@ export function getEntraTokenVersion(claims) {
  * @param {string} tenantId The trusted tenant ID.
  * @throws {errors.JWTClaimValidationFailed} if claim validation fails.
  */
-export function validateEntraClaims(claims, tenantId) {
+export function validateEntraClaims (claims, tenantId) {
   if (normaliseUuid(claims.tid) !== tenantId) {
     throw new errors.JWTClaimValidationFailed('Unexpected tenant ID', claims, 'tid', 'check_failed')
   }
@@ -88,6 +88,6 @@ export function validateEntraClaims(claims, tenantId) {
  * @param {import('jose').JWTPayload} claims the verified access token claims
  * @returns {unknown}
  */
-export function getEntraApplicationId(claims) {
+export function getEntraApplicationId (claims) {
   return getEntraTokenVersion(claims) === '1.0' ? claims.appid : claims.azp
 }

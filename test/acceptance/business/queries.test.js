@@ -1,6 +1,6 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   booleanMatcher,
   isoDateMatcher,
@@ -34,7 +34,7 @@ const businessAgreementsQuery = gql`
 describe('Business Queries - DAL service account routing', () => {
   const client = new GraphQLClient(targetURL)
 
-  it('resolves a service-account-routed field for a valid authenticated external request', async () => {
+  test('resolves a service-account-routed field for a valid authenticated external request', async () => {
     const tokenValue = jwt.sign(
       { contactId: '9111111100', relationships: ['111111111:811111111'] }, // sfd-id-check: allow
       'test-secret'
@@ -51,7 +51,7 @@ describe('Business Queries - DAL service account routing', () => {
     expect(response.business.agreements.length).toBeGreaterThan(0)
   })
 
-  it('rejects the whole request when the Defra ID token is invalid, rather than falling through to the DAL service account', async () => {
+  test('rejects the whole request when the Defra ID token is invalid, rather than falling through to the DAL service account', async () => {
     await expect(
       client.request(
         businessAgreementsQuery,
@@ -86,7 +86,7 @@ describe('Business Queries - permittedFunctions', () => {
     }
   `
 
-  it('returns whether the external user is permitted each requested function for the business', async () => {
+  test('returns whether the external user is permitted each requested function for the business', async () => {
     const tokenValue = jwt.sign(
       { contactId: '9111111100', relationships: ['111111111:811111111'] }, // sfd-id-check: allow
       'test-secret'
@@ -153,7 +153,7 @@ describe('Business Queries - payments', () => {
     })
   }
 
-  it('returns the payments made to the business', async () => {
+  test('returns the payments made to the business', async () => {
     const response = await client.request(
       paymentsQuery,
       { sbi: '811111111', userIP: '127.0.0.1' },
@@ -165,7 +165,7 @@ describe('Business Queries - payments', () => {
     expect(payments).toEqual(nonEmptyArrayOfMatcher(paymentShape))
   })
 
-  it('returns only the payments within the fromDate and toDate range', async () => {
+  test('returns only the payments within the fromDate and toDate range', async () => {
     const response = await client.request(
       paymentsQuery,
       { sbi: '811111111', userIP: '127.0.0.1', fromDate: '2020-03-01', toDate: '2020-06-30' },
@@ -180,7 +180,7 @@ describe('Business Queries - payments', () => {
     }
   })
 
-  it('rejects an invalid date filter', async () => {
+  test('rejects an invalid date filter', async () => {
     await expect(
       client.request(
         paymentsQuery,
@@ -200,7 +200,7 @@ describe('Business Queries - payments', () => {
     })
   })
 
-  it('returns no payments when the business has none', async () => {
+  test('returns no payments when the business has none', async () => {
     // org 100000000 (SBI 800000000) has no payments in the mock // sfd-id-check: allow
     const response = await client.request(
       paymentsQuery,

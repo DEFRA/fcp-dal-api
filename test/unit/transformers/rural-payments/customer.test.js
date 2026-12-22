@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { Permissions } from '../../../../app/data-sources/static/permissions.js'
 import {
   ruralPaymentsPortalCustomerTransformer,
@@ -531,7 +531,7 @@ describe('Customer transformer', () => {
       }
     }
 
-    it('transforms full input correctly', () => {
+    test('transforms full input correctly', () => {
       const newPerson = {
         id: currentPerson.id,
         title: 'newTitle',
@@ -596,7 +596,7 @@ describe('Customer transformer', () => {
       expect(result).toEqual(newPerson)
     })
 
-    it('handles partial input', () => {
+    test('handles partial input', () => {
       const input = {
         first: 'newFirstName',
         address: {
@@ -618,7 +618,7 @@ describe('Customer transformer', () => {
       })
     })
 
-    it('handles undefined nested fields', () => {
+    test('handles undefined nested fields', () => {
       const input = {
         first: 'newFirstName',
         phone: {},
@@ -634,7 +634,7 @@ describe('Customer transformer', () => {
       })
     })
 
-    it('preserves original person fields not in input', () => {
+    test('preserves original person fields not in input', () => {
       const input = {
         first: 'newFirstName'
       }
@@ -647,7 +647,7 @@ describe('Customer transformer', () => {
       })
     })
 
-    it('handles empty input', () => {
+    test('handles empty input', () => {
       const input = {}
 
       const result = transformCustomerUpdateInputToPersonUpdate(currentPerson, input)
@@ -655,7 +655,7 @@ describe('Customer transformer', () => {
       expect(result).toEqual(currentPerson)
     })
 
-    it('handles empty current person', () => {
+    test('handles empty current person', () => {
       const input = {
         title: 'title',
         otherTitle: 'otherTitle',
@@ -728,7 +728,7 @@ describe('Customer transformer', () => {
       expect(result).toEqual(transformedPerson)
     })
 
-    it('handles date', () => {
+    test('handles date', () => {
       const input = {
         dateOfBirth: '2025-01-01'
       }
@@ -738,7 +738,7 @@ describe('Customer transformer', () => {
       expect(result).toEqual({ ...currentPerson, dateOfBirth: 1735689600000 })
     })
 
-    it('handles null values in input', () => {
+    test('handles null values in input', () => {
       const input = {
         first: 'newFirstName',
         middle: null,
@@ -842,7 +842,7 @@ describe('Customer transformer', () => {
   })
 
   describe('#transformCustomerDuplicateInputToPersonDuplicateRequest', () => {
-    it('maps the input and person ID to the upstream request', () => {
+    test('maps the input and person ID to the upstream request', () => {
       expect(
         transformCustomerDuplicateInputToPersonDuplicateRequest(
           {
@@ -864,7 +864,7 @@ describe('Customer transformer', () => {
       })
     })
 
-    it('sends null for a missing person ID, date of birth and phone numbers', () => {
+    test('sends null for a missing person ID, date of birth and phone numbers', () => {
       expect(
         transformCustomerDuplicateInputToPersonDuplicateRequest({ first: 'Jon', last: 'Doe' })
       ).toEqual({
@@ -877,7 +877,7 @@ describe('Customer transformer', () => {
       })
     })
 
-    it('treats blank phone numbers as missing', () => {
+    test('treats blank phone numbers as missing', () => {
       expect(
         transformCustomerDuplicateInputToPersonDuplicateRequest({
           first: 'Jon',
@@ -887,7 +887,7 @@ describe('Customer transformer', () => {
       ).toMatchObject({ landline: null, mobile: null })
     })
 
-    it('throws a BadRequest for an invalid date of birth', () => {
+    test('throws a BadRequest for an invalid date of birth', () => {
       expect(() =>
         transformCustomerDuplicateInputToPersonDuplicateRequest({
           first: 'Jon',
@@ -901,7 +901,7 @@ describe('Customer transformer', () => {
   describe('#transformPersonDuplicateToCustomerDuplicate', () => {
     const oneHour = 60 * 60 * 1000
 
-    it('maps the upstream duplicate to a CustomerDuplicate', () => {
+    test('maps the upstream duplicate to a CustomerDuplicate', () => {
       expect(
         transformPersonDuplicateToCustomerDuplicate({
           id: 123,
@@ -923,7 +923,7 @@ describe('Customer transformer', () => {
       })
     })
 
-    it('returns a null date of birth when upstream has none', () => {
+    test('returns a null date of birth when upstream has none', () => {
       expect(
         transformPersonDuplicateToCustomerDuplicate({
           id: 123,

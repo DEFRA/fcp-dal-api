@@ -16,12 +16,12 @@ export class BusinessService {
    * @param {{ orgId: (sbi: string) => string }} [options.defraIdContext] the Defra ID context,
    *  only present for externally authenticated requests
    */
-  constructor({ dataSources, defraIdContext }) {
+  constructor ({ dataSources, defraIdContext }) {
     this.#dataSources = dataSources
     this.#defraIdContext = defraIdContext
   }
 
-  async #upsertOrgIdBySbi(sbi) {
+  async #upsertOrgIdBySbi (sbi) {
     const { mongoBusiness, ruralPaymentsBusiness } = this.#dataSources
     const orgId = (await ruralPaymentsBusiness.organisationSearchBySbi(sbi)).id
     await mongoBusiness.upsertMappingBySbi(sbi, { orgId })
@@ -37,7 +37,7 @@ export class BusinessService {
    * @returns {Promise<string>} the organisation id
    * @throws {BadRequest} if the request is external and the SBI is not in the caller's token
    */
-  async retrieveOrgIdBySbi(sbi) {
+  async retrieveOrgIdBySbi (sbi) {
     if (this.#defraIdContext) {
       // A defraIdContext is only built for externally authenticated requests, in which case the org
       // id can be retrieved directly from the token
@@ -47,7 +47,7 @@ export class BusinessService {
     return (await this.#dataSources.mongoBusiness.getOrgIdBySbi(sbi)) ?? this.#upsertOrgIdBySbi(sbi)
   }
 
-  async #fetchAndCacheFrnBySbi(sbi) {
+  async #fetchAndCacheFrnBySbi (sbi) {
     // Reuses the orgId lookup (token, then Mongo cache, then upstream search), so only the
     // organisation fetch is guaranteed to hit Rural Payments
     const orgId = await this.retrieveOrgIdBySbi(sbi)
@@ -82,7 +82,7 @@ export class BusinessService {
    * @throws {BadRequest} if the request is external and the SBI is not in the caller's token
    * @throws {NotFound} if the organisation has no FRN in Rural Payments
    */
-  async retrieveFrnBySbi(sbi) {
+  async retrieveFrnBySbi (sbi) {
     if (this.#defraIdContext) {
       this.#defraIdContext.orgId(sbi) // throws unless the SBI is in the caller's token
     }

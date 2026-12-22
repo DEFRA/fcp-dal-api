@@ -7,12 +7,12 @@ import { MONGO_DB_ERROR_001 } from '../../logger/codes.js'
  * logged and skipped.
  */
 export class MongoBusiness extends MongoDataSource {
-  constructor({ logger, ...options }) {
+  constructor ({ logger, ...options }) {
     super(options)
     this.logger = logger
   }
 
-  async getOrgIdBySbi(sbi) {
+  async getOrgIdBySbi (sbi) {
     try {
       const org = await this.collection.findOne({ _id: sbi })
       return org?.orgId
@@ -26,7 +26,7 @@ export class MongoBusiness extends MongoDataSource {
     }
   }
 
-  async getFrnBySbi(sbi) {
+  async getFrnBySbi (sbi) {
     try {
       const org = await this.collection.findOne({ _id: sbi })
       return org?.frn
@@ -48,7 +48,7 @@ export class MongoBusiness extends MongoDataSource {
    * @returns {Promise<object|undefined>} the update result, or undefined when there was nothing to
    *   write (so an existing document's TTL is not refreshed) or the write failed
    */
-  async upsertMappingBySbi(sbi, mappings) {
+  async upsertMappingBySbi (sbi, mappings) {
     const kvps = {
       ...(mappings?.orgId ? { orgId: mappings.orgId } : {}),
       ...(mappings?.frn ? { frn: mappings.frn } : {})

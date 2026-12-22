@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, vi, test } from 'vitest'
 import { DAL_HEALTH_CHECK_001 } from '../../../../app/logger/codes.js'
 
 const mockLogger = {
@@ -16,11 +16,10 @@ vi.doMock('../../../../app/audit/sns-publisher.js', () => ({
 const { healthCheck } = await import('../../../../app/utils/health/audit.js')
 
 describe('audit startup health check', () => {
-  it('publishes a dummy audit event when SNS is configured', async () => {
+  test('publishes a dummy audit event when SNS is configured', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
-      if (key === 'audit.sns.topicArn')
-        return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic'
+      if (key === 'audit.sns.topicArn') { return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic' }
       if (key === 'cdp.env') return null
       return null
     })
@@ -39,11 +38,10 @@ describe('audit startup health check', () => {
     expect(mockLogger.info).toHaveBeenCalledWith('SUCCESS: Published startup audit event to SNS')
   })
 
-  it('sets a cdp-prefixed environment when cdp.env is configured', async () => {
+  test('sets a cdp-prefixed environment when cdp.env is configured', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
-      if (key === 'audit.sns.topicArn')
-        return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic'
+      if (key === 'audit.sns.topicArn') { return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic' }
       if (key === 'cdp.env') return 'dev'
       return null
     })
@@ -56,7 +54,7 @@ describe('audit startup health check', () => {
     expect(event.environment).toBe('cdp-dev')
   })
 
-  it('skips publication when no SNS topic is configured', async () => {
+  test('skips publication when no SNS topic is configured', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
       if (key === 'audit.sns.topicArn') return null
@@ -70,11 +68,10 @@ describe('audit startup health check', () => {
     expect(mockLogger.error).not.toHaveBeenCalled()
   })
 
-  it('logs and rethrows when SNS publishing fails', async () => {
+  test('logs and rethrows when SNS publishing fails', async () => {
     const configGet = vi.spyOn((await import('../../../../app/config.js')).config, 'get')
     configGet.mockImplementation((key) => {
-      if (key === 'audit.sns.topicArn')
-        return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic'
+      if (key === 'audit.sns.topicArn') { return 'arn:aws:sns:eu-west-2:000000000000:startup-audit-topic' }
       if (key === 'cdp.env') return null
       return null
     })

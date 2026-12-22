@@ -1,11 +1,11 @@
 export const Query = {
-  referenceData() {
+  referenceData () {
     return {}
   }
 }
 
 export const ReferenceData = {
-  async countriesCurrencies(__, ___, { dataSources, auditTrail }, info) {
+  async countriesCurrencies (__, ___, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'reference-data',
       action: 'read',
@@ -15,7 +15,7 @@ export const ReferenceData = {
     return Object.entries(countriesCurrency).map(([code, currency]) => ({ code, currency }))
   },
 
-  async legalStatuses(__, ___, { dataSources, auditTrail }, info) {
+  async legalStatuses (__, ___, { dataSources, auditTrail }, info) {
     auditTrail?.recordEntity(info, {
       entity: 'reference-data',
       action: 'read',

@@ -1,4 +1,4 @@
-FROM defradigital/node-development:3.2.8-node24.22.3
+FROM defradigital/node-development:3.2.13-node24.24.0
 
 USER node
 

@@ -1,9 +1,9 @@
 import { gql, GraphQLClient } from 'graphql-request'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 const targetURL = process.env.TARGET_URL ?? 'http://localhost:3000/graphql'
 
 describe('reference data query', () => {
-  it('should return all the reference data', async () => {
+  test('should return all the reference data', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       gql`

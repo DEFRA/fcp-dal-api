@@ -1,6 +1,6 @@
 import { gql, GraphQLClient } from 'graphql-request'
 import jwt from 'jsonwebtoken'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   addressMatcher,
   arrayOfMatcher,
@@ -270,7 +270,7 @@ const message = {
 }
 
 describe('Customer Queries', () => {
-  it('should support full customer schema - internal', async () => {
+  test('should support full customer schema - internal', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       customerQuery,
@@ -288,7 +288,7 @@ describe('Customer Queries', () => {
     })
   })
 
-  it('should support full customer schema - external', async () => {
+  test('should support full customer schema - external', async () => {
     const tokenValue = jwt.sign(
       {
         contactId: '9111111100',
@@ -313,7 +313,7 @@ describe('Customer Queries', () => {
     })
   })
 
-  it('should only return business messages on or after fromDate', async () => {
+  test('should only return business messages on or after fromDate', async () => {
     const client = new GraphQLClient(targetURL)
     const response = await client.request(
       gql`

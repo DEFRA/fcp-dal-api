@@ -9,7 +9,7 @@ import { validateHttpUrl } from './config-validators.js'
  * @returns {Promise<URL>} the discovered signing key endpoint
  * @throws {Error} if discovery fails or the metadata is invalid
  */
-export async function discoverJwksUri(wellKnownUrl, expectedIssuer, timeoutMs) {
+export async function discoverJwksUri (wellKnownUrl, expectedIssuer, timeoutMs) {
   validateHttpUrl(wellKnownUrl)
 
   if (typeof expectedIssuer !== 'string' || !expectedIssuer) {

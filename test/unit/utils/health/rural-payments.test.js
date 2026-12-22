@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../../app/config.js'
 
 const mockLogger = {
@@ -27,7 +27,7 @@ describe('Rural payments health check', () => {
     getReferenceDataMock.mockResolvedValue()
   })
 
-  it('should log success when rural payments connects for both internal and external gateways', async () => {
+  test('should log success when rural payments connects for both internal and external gateways', async () => {
     await healthCheck()
 
     expect(getReferenceDataMock).toHaveBeenCalledTimes(2)
@@ -58,7 +58,7 @@ describe('Rural payments health check', () => {
     expect(mockLogger.logger.info).toHaveBeenCalledTimes(2)
   })
 
-  it('should log success, and not throw, when upstream responds with a 403 Forbidden', async () => {
+  test('should log success, and not throw, when upstream responds with a 403 Forbidden', async () => {
     const forbiddenError = Object.assign(new Error('Forbidden'), {
       extensions: { http: { status: 403 } }
     })
@@ -75,7 +75,7 @@ describe('Rural payments health check', () => {
     )
   })
 
-  it('should log error and throw when the internal gateway fails to connect', async () => {
+  test('should log error and throw when the internal gateway fails to connect', async () => {
     const mockError = new Error('Rural payments connection failed')
     getReferenceDataMock.mockRejectedValueOnce(mockError)
 
@@ -90,7 +90,7 @@ describe('Rural payments health check', () => {
     )
   })
 
-  it('should log error and throw when only the external gateway fails to connect', async () => {
+  test('should log error and throw when only the external gateway fails to connect', async () => {
     const mockError = new Error('Rural payments connection failed')
     getReferenceDataMock.mockResolvedValueOnce().mockRejectedValueOnce(mockError)
 

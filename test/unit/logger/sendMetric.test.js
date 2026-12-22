@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi, test } from 'vitest'
 import { config } from '../../../app/config.js'
 import { DAL_METRICS_ERROR_001 } from '../../../app/logger/codes.js'
 
@@ -7,7 +7,7 @@ const mockUnits = { Count: 'Count', Seconds: 'Seconds' }
 
 const mockPutMetric = vi.fn()
 const mockSetDimensions = vi.fn()
-const mockFlush = vi.fn()
+const mockFlush = vi.fn().mockResolvedValue(undefined)
 const mockMetricsLoggerReturnValue = {
   putMetric: mockPutMetric,
   setDimensions: mockSetDimensions,
@@ -42,6 +42,7 @@ describe('sendMetric - with NODE_ENV=production', () => {
   let sendMetric
 
   beforeEach(async () => {
+    vi.clearAllMocks()
     configMockPath = {
       nodeEnv: 'production'
     }
@@ -59,10 +60,11 @@ describe('sendMetric - with NODE_ENV=production', () => {
     vi.restoreAllMocks()
   })
 
-  it('logs a metric with default values and no dimensions', async () => {
+  test('logs a metric with default values and no dimensions', () => {
     mockCreateMetricsLogger.mockReturnValue(mockMetricsLoggerReturnValue)
 
-    await sendMetric('TestMetric')
+    sendMetric('TestMetric')
+
     expect(mockCreateMetricsLogger).toHaveBeenCalled()
     expect(mockSetDimensions).not.toHaveBeenCalled()
     expect(mockPutMetric).toHaveBeenCalledWith(
@@ -74,17 +76,19 @@ describe('sendMetric - with NODE_ENV=production', () => {
     expect(mockFlush).toHaveBeenCalled()
   })
 
-  it('logs a metric with custom value, unit, dimensions and storage resolution', async () => {
+  test('logs a metric with custom value, unit, dimensions and storage resolution', () => {
     mockCreateMetricsLogger.mockReturnValue(mockMetricsLoggerReturnValue)
 
     const customDimension = { exampleDimension: 'dimension value' }
-    await sendMetric(
+
+    sendMetric(
       'TestMetric',
       100,
       mockUnits.Seconds,
       customDimension,
       mockStorageResolution.High
     )
+
     expect(mockCreateMetricsLogger).toHaveBeenCalled()
     expect(mockSetDimensions).toHaveBeenCalledWith(customDimension)
     expect(mockPutMetric).toHaveBeenCalledWith(
@@ -96,14 +100,38 @@ describe('sendMetric - with NODE_ENV=production', () => {
     expect(mockFlush).toHaveBeenCalled()
   })
 
-  it('logs an error when custom metric sending fails', async () => {
+  test('logs an error when custom metric sending fails', async () => {
     mockCreateMetricsLogger.mockReturnValue(errorMockMetricsLoggerReturnValue)
 
-    await sendMetric('TestMetric')
-    const error = metricError
-    expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - failed to send metric', {
-      error,
-      code: DAL_METRICS_ERROR_001
+    sendMetric('TestMetric')
+
+    await vi.waitFor(() => {
+      expect(mockLogger.logger.error).toHaveBeenCalledWith(
+        '#DAL - failed to send metric',
+        {
+          error: metricError,
+          code: DAL_METRICS_ERROR_001
+        }
+      )
+    })
+  })
+
+  test('logs an error when flushing metrics fails', async () => {
+    const error = new Error('Metric flush failed')
+
+    mockCreateMetricsLogger.mockReturnValue(mockMetricsLoggerReturnValue)
+    mockFlush.mockRejectedValueOnce(error)
+
+    sendMetric('TestMetric')
+
+    await vi.waitFor(() => {
+      expect(mockLogger.logger.error).toHaveBeenCalledWith(
+        '#DAL - failed to send metric',
+        {
+          error,
+          code: DAL_METRICS_ERROR_001
+        }
+      )
     })
   })
 })

@@ -106,7 +106,7 @@ server.events.on('response', function (request) {
   if (request.path !== healthRoute.path) {
     // Only send metrics and logs for non-health check paths
     if (requestTimeMs !== null) {
-      void sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
+      sendMetric('RequestTime', requestTimeMs, Unit.Milliseconds, {
         code: DAL_APPLICATION_REQUEST_001
       })
     }

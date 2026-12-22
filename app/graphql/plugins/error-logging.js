@@ -14,7 +14,7 @@ const CLIENT_ERROR_CODES = new Set([
   'PERSISTED_QUERY_NOT_SUPPORTED'
 ])
 
-function isClientError(status, code) {
+function isClientError (status, code) {
   if (status) {
     return status < StatusCodes.INTERNAL_SERVER_ERROR
   }
@@ -31,7 +31,7 @@ const REQUEST_ERROR_CODES = new Set([
   'OPERATION_RESOLUTION_FAILURE'
 ])
 
-function isRequestError(code, path) {
+function isRequestError (code, path) {
   // BAD_USER_INPUT is also thrown by our own resolvers with safe messages; those have a path,
   // whereas graphql-js variable coercion errors are raised before execution and do not
   return REQUEST_ERROR_CODES.has(code) || (code === 'BAD_USER_INPUT' && !path)
@@ -57,7 +57,7 @@ const INVALID_PAST_DATE = /^(Invalid date: ").*(" must be in the past\.)$/s
 /**
  * Remove potentially sensitive values from recognised error messages.
  */
-export function redactMessage(error) {
+export function redactMessage (error) {
   return (error.message ?? '')
     .replace(SERIALIZE_ERROR, `$1: ${REDACTED}`)
     .replace(INVALID_DATE_FORMAT, `$1${REDACTED}$2`)
@@ -67,7 +67,7 @@ export function redactMessage(error) {
 /**
  * Determines which error message and stack trace can safely be logged.
  */
-function getErrorMessageAndStack(error, code, path, clientError) {
+function getErrorMessageAndStack (error, code, path, clientError) {
   const upstreamJsonError = getUpstreamJsonErrorDetails(error.originalError ?? error)
   const errorMessage = isRequestError(code, path)
     ? undefined
@@ -96,7 +96,7 @@ function getErrorMessageAndStack(error, code, path, clientError) {
  * expected and their stack is just noise. Where the message has been redacted, the stack is omitted
  * unless it can also be safely redacted.
  */
-export function logGraphQLError(log, error) {
+export function logGraphQLError (log, error) {
   const code = error.extensions?.code
   const status = error.extensions?.http?.status
   const clientError = isClientError(status, code)
@@ -122,15 +122,15 @@ export function logGraphQLError(log, error) {
   })
 }
 
-export function errorLoggingPlugin() {
+export function errorLoggingPlugin () {
   return {
     // Errors thrown while building the context (e.g. a Defra ID token failing verification) never
     // reach requestDidStart. They are logged by the context function rather than in
     // contextCreationDidFail, because that hook is not given the request, so it cannot log the
     // trace id.
-    async requestDidStart() {
+    async requestDidStart () {
       return {
-        async didEncounterErrors({ contextValue, errors }) {
+        async didEncounterErrors ({ contextValue, errors }) {
           const log = contextValue?.requestLogger ?? logger
           for (const error of errors) {
             logGraphQLError(log, error)
