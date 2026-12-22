@@ -109,7 +109,7 @@ describe('validateHealthProbes', () => {
     ...overrides
   })
 
-  it.each([
+  test.each([
     [[]],
     [['mongo', 'jwks', 'defra-id', 'rp-internal', 'rp-external', 'hitachi']],
     [['mongo', probe()]],
@@ -119,7 +119,7 @@ describe('validateHealthProbes', () => {
     expect(() => validateHealthProbes(value)).not.toThrow()
   })
 
-  it.each([
+  test.each([
     ['not an array', 'mongo', 'Must be a JSON array of health probes'],
     ['an unknown built-in', ['redis'], 'is not a built-in probe'],
     ['a non-object entry', [42], 'must be a built-in probe name or a probe object'],
@@ -141,11 +141,11 @@ describe('validateHealthProbes', () => {
 })
 
 describe('parseHealthProbes', () => {
-  it('parses a JSON array', () => {
+  test('parses a JSON array', () => {
     expect(parseHealthProbes('["mongo",{"name":"x"}]')).toEqual(['mongo', { name: 'x' }])
   })
 
-  it('returns invalid JSON unchanged so validation rejects it', () => {
+  test('returns invalid JSON unchanged so validation rejects it', () => {
     expect(parseHealthProbes('mongo,jwks')).toBe('mongo,jwks')
     expect(() => validateHealthProbes(parseHealthProbes('mongo,jwks'))).toThrow(
       'Must be a JSON array of health probes'

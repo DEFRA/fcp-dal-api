@@ -789,7 +789,7 @@ describe('deep health check', () => {
     vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', undefined)
   })
 
-  it('is disabled by default and runs the built-in probes every 5 minutes at most', async () => {
+  test('is disabled by default and runs the built-in probes every 5 minutes at most', async () => {
     const { config } = await loadFreshConfig()
 
     expect(config.get('health.deep.enabled')).toBe(false)
@@ -804,7 +804,7 @@ describe('deep health check', () => {
     expect(config.get('health.deep.minIntervalSeconds')).toBe(300)
   })
 
-  it('reads the settings and probes from the environment', async () => {
+  test('reads the settings and probes from the environment', async () => {
     const probe = {
       name: 'rp-update-person',
       gateway: 'internal',
@@ -824,7 +824,7 @@ describe('deep health check', () => {
     expect(config.get('health.deep.minIntervalSeconds')).toBe(60)
   })
 
-  it.each([
+  test.each([
     ['invalid JSON', 'mongo,jwks', 'Must be a JSON array of health probes'],
     ['an unknown probe', '["redis"]', 'is not a built-in probe'],
     [
@@ -838,7 +838,7 @@ describe('deep health check', () => {
     await expect(loadFreshConfig()).rejects.toThrow(message)
   })
 
-  it('accepts a minimum interval of 60 seconds', async () => {
+  test('accepts a minimum interval of 60 seconds', async () => {
     vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', '60')
 
     const { config } = await loadFreshConfig()
@@ -846,7 +846,7 @@ describe('deep health check', () => {
     expect(config.get('health.deep.minIntervalSeconds')).toBe(60)
   })
 
-  it.each(['0', '59', '60.5', 'five'])(
+  test.each(['0', '59', '60.5', 'five'])(
     'prevents startup with a minimum interval of %s seconds',
     async (value) => {
       vi.stubEnv('HEALTH_DEEP_MIN_INTERVAL_SECONDS', value)

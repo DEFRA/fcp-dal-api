@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { server } from '../../../../../app/server.js'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../../../app/config.js'
 
 const runDeepHealthCheckMock = vi.fn()
@@ -28,7 +27,7 @@ describe('Health test', () => {
     await server.stop()
   })
 
-  it('GET /health route returns 200', async () => {
+  test('GET /health route returns 200', async () => {
     const options = {
       method: 'GET',
       url: '/health'
@@ -41,7 +40,7 @@ describe('Health test', () => {
     expect(runDeepHealthCheckMock).not.toHaveBeenCalled()
   })
 
-  it.each(['false', '1', ''])('GET /health?deep=%s is a shallow health check', async (deep) => {
+  test.each(['false', '1', ''])('GET /health?deep=%s is a shallow health check', async (deep) => {
     config.set('health.deep.enabled', true)
 
     const response = await server.inject({ method: 'GET', url: `/health?deep=${deep}` })
@@ -51,7 +50,7 @@ describe('Health test', () => {
     expect(runDeepHealthCheckMock).not.toHaveBeenCalled()
   })
 
-  it('GET /health?deep=true returns 404 when the deep health check is disabled', async () => {
+  test('GET /health?deep=true returns 404 when the deep health check is disabled', async () => {
     const response = await server.inject({ method: 'GET', url: '/health?deep=true' })
 
     expect(response.statusCode).toEqual(404)
@@ -59,7 +58,7 @@ describe('Health test', () => {
     expect(runDeepHealthCheckMock).not.toHaveBeenCalled()
   })
 
-  it('GET /health?deep=true returns 200 and the results when every probe passes', async () => {
+  test('GET /health?deep=true returns 200 and the results when every probe passes', async () => {
     config.set('health.deep.enabled', true)
     runDeepHealthCheckMock.mockResolvedValue(deepResult('pass'))
 
@@ -69,7 +68,7 @@ describe('Health test', () => {
     expect(response.result).toEqual(deepResult('pass'))
   })
 
-  it('GET /health?deep=true returns 503 and the results when a probe fails', async () => {
+  test('GET /health?deep=true returns 503 and the results when a probe fails', async () => {
     config.set('health.deep.enabled', true)
     runDeepHealthCheckMock.mockResolvedValue(deepResult('fail'))
 

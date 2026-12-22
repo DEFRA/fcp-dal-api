@@ -10,7 +10,7 @@ export class DeepHealthProbeError extends Error {
    * @param {object} [options]
    * @param {number} [options.httpStatus] the upstream's response status, if it responded
    */
-  constructor(reason, { httpStatus } = {}) {
+  constructor (reason, { httpStatus } = {}) {
     super(`Deep health check probe failed: ${reason}`)
     this.name = 'DeepHealthProbeError'
     this.reason = reason
