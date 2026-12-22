@@ -238,12 +238,14 @@ npm run
 
 ### Update dependencies
 
-To update dependencies just run `npm it`! And commit any changes.
+Update dependencies explicitly or through Dependabot, and commit the resulting
+`package.json` and `package-lock.json` changes.
 
 ### Formatting
 
-[Prettier](https://prettier.io/docs/) is used for all formatting (and syntax checking).
-[ESLint](https://eslint.org/docs/latest/) is used for linting and semantic checking (NOT formatting).
+[Prettier](https://prettier.io/docs/) is used to format non-JavaScript files.
+[ESLint](https://eslint.org/docs/latest/) with [Neostandard](https://github.com/neostandard/neostandard)
+is used to lint and format JavaScript.
 
 After installing the development dependencies, run `npm run check` locally before opening a pull
 request. CI runs the same code quality checks.
