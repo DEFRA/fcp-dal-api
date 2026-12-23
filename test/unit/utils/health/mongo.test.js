@@ -10,7 +10,7 @@ const mockLogger = {
 
 vi.doMock('../../../../app/logger/logger.js', () => mockLogger)
 
-const { healthCheck } = await import('../../../../app/utils/health/mongo.js')
+const { healthCheck, pingHealthCheck } = await import('../../../../app/utils/health/mongo.js')
 
 describe('Mongo health check', () => {
   let createIndex
@@ -58,6 +58,28 @@ describe('Mongo health check', () => {
     await expect(healthCheck()).rejects.toThrow('createIndex failed')
 
     expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error connecting to MongoDB', {
+      error: mockError,
+      code: expect.any(String)
+    })
+  })
+
+  test('should ping the existing connection for the deep health check', async () => {
+    vi.spyOn(db, 'command').mockResolvedValue({ ok: 1 })
+
+    await pingHealthCheck()
+
+    expect(db.command).toHaveBeenCalledWith({ ping: 1 })
+    expect(mongoClient.connect).not.toHaveBeenCalled()
+    expect(createIndex).not.toHaveBeenCalled()
+  })
+
+  test('should log error and throw when the ping fails', async () => {
+    const mockError = new Error('ping failed')
+    vi.spyOn(db, 'command').mockRejectedValue(mockError)
+
+    await expect(pingHealthCheck()).rejects.toThrow('ping failed')
+
+    expect(mockLogger.logger.error).toHaveBeenCalledWith('#DAL - Error pinging MongoDB', {
       error: mockError,
       code: expect.any(String)
     })

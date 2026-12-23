@@ -1,6 +1,7 @@
 import convict from 'convict'
 import { parseDummyCrnToSbiMapping } from './auth/dummy-crn-to-sbi-mapping.js'
-import { validateHttpUrl, validateUuid, validateAudiences } from './utils/config-validators.js'
+import { validateAudiences, validateHttpUrl, validateUuid } from './utils/config-validators.js'
+import { healthConfigFormats, healthConfigSchema } from './utils/health/config-schema.js'
 
 convict.addFormats({
   uuid: {
@@ -10,7 +11,8 @@ convict.addFormats({
   audiences: {
     validate: validateAudiences,
     coerce: (value) => value.split(',').map((audience) => audience.trim())
-  }
+  },
+  ...healthConfigFormats
 })
 
 export const cdpEnvironments = ['dev', 'test', 'ext-test', 'perf-test', 'prod']
@@ -372,6 +374,7 @@ export const config = convict({
       env: 'FF_CUSTOMER_EMAIL_DUPLICATE_CHECK_ENABLED'
     }
   },
+  health: healthConfigSchema,
   audit: {
     sns: {
       topicArn: {

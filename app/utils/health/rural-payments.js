@@ -46,7 +46,13 @@ const runRuralPaymentsCheck = async (type) => {
   }
 }
 
+/** Check that the internal Rural Payments endpoint is available */
+export const internalHealthCheck = () => runRuralPaymentsCheck('internal')
+
+/** Check that the external Rural Payments endpoint is available */
+export const externalHealthCheck = () => runRuralPaymentsCheck('external')
+
 /** Check that both internal and external Rural Payments endpoints are available */
 export const healthCheck = async () => {
-  await Promise.all([runRuralPaymentsCheck('internal'), runRuralPaymentsCheck('external')])
+  await Promise.all([internalHealthCheck(), externalHealthCheck()])
 }

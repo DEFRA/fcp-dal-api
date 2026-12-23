@@ -5,6 +5,7 @@ services:
       context: ./test/acceptance
     environment:
       TARGET_URL: http://fcp-dal-api:3000/graphql
+      DEEP_HEALTH_CHECK_EXPECTED: 'true'
     working_dir: /app
     command: npm test
     depends_on:
@@ -14,3 +15,19 @@ services:
       - cdp-tenant
     volumes:
       - ./test/acceptance:/app/test
+
+  fcp-dal-api:
+    environment:
+      HEALTH_DEEP_ENABLED: 'true'
+      # rp-missing-route is meant to fail and the rest to pass, so one run checks both outcomes.
+      # rp-update-person-invalid sends a body that isn't JSON for a person that doesn't exist, so the
+      # upstream rejects the request (415) before it looks the person up, and nothing is written.
+      HEALTH_DEEP_PROBES: >-
+        ["mongo", "jwks", "defra-id", "rp-internal", "rp-external", "hitachi",
+        {"name": "rp-country-codes", "gateway": "internal", "method": "GET",
+        "path": "bank-change-service/v1/country-codes", "acceptStatuses": [200],
+        "expectBodyContains": "GBP"},
+        {"name": "rp-update-person-invalid", "gateway": "internal", "method": "PUT",
+        "path": "person/99999999", "body": "not json", "acceptStatuses": [415]},
+        {"name": "rp-missing-route", "gateway": "internal", "method": "GET",
+        "path": "no-such-route", "acceptStatuses": [200]}]
