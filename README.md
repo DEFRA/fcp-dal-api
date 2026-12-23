@@ -366,6 +366,16 @@ schema shows only `ALL_CONSUMERS` fields, so Sandbox still loads. With none of `
 where auth is enabled the `service-account` address must be the one configured for the token's consumer. Responses set
 `Vary` on these headers, so one caller's view isn't cached for another.
 
+The values for `x-playground-consumer` are the keys of `entityConfig` in [`app/config.js`](./app/config.js): `ADMIN`,
+`CONSOLIDATED_VIEW`, `SINGLE_FRONT_DOOR`, `GRANTS_UI`, `LAND_GRANTS_API` and `LAND_APP_TECH_SPIKES`. They are
+case-sensitive, and any other value is treated as an unrecognised consumer. For example, to see the schema as an internal
+user of the Single Front Door, set these headers:
+
+```text
+x-playground-consumer: SINGLE_FRONT_DOOR
+email: test.user@example.com
+```
+
 [Mapped dummy Defra ID tokens](#dummy-defra-id-crn-to-sbi-mapping-devtest-only) aren't supported here: introspection is
 refused for them, so the schema won't load.
 
