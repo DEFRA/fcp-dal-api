@@ -1,7 +1,7 @@
 import { Kind } from 'graphql'
 
-// Helpers for inspecting a parsed and validated GraphQL operation, e.g. from an Apollo plugin's
-// `didResolveOperation` hook.
+// Helpers for inspecting a parsed GraphQL operation, e.g. from an Apollo plugin's
+// `didResolveOperation` hook, or before validation.
 //
 // A parsed query is a tree (AST) of nodes. The curly-brace block under an operation is its
 // "selection set", and each entry in it is a "selection" of one of three kinds:
@@ -26,18 +26,27 @@ export function fragmentsByName (document) {
  * such as @skip are ignored, so every field that could run is returned. Only the root level is
  * walked, not the fields' own selection sets.
  *
- * The document must already be validated: the fragments are assumed to exist and not form a cycle.
+ * Each named fragment is followed once, however often it is spread. Otherwise, a small query whose
+ * fragments each spread the next one twice would double the work at every level and block the event
+ * loop. It also means that fragments forming a cycle, in a document not yet validated, are safe.
+ *
+ * Every spread fragment must exist in `fragments`; an unknown one throws.
  */
-export function rootFieldNodes (selectionSet, fragments) {
+export function rootFieldNodes (selectionSet, fragments, visited = new Set()) {
   return selectionSet.selections.flatMap((selection) => {
     if (selection.kind === Kind.FIELD) {
       return [selection]
     }
     if (selection.kind === Kind.INLINE_FRAGMENT) {
       // The inline fragment's fields sit at the same (root) level, so collect them too
-      return rootFieldNodes(selection.selectionSet, fragments)
+      return rootFieldNodes(selection.selectionSet, fragments, visited)
     }
-    // FRAGMENT_SPREAD: look the named fragment up and collect its fields
-    return rootFieldNodes(fragments[selection.name.value].selectionSet, fragments)
+    // FRAGMENT_SPREAD: look the named fragment up and collect its fields, unless already collected
+    const name = selection.name.value
+    if (visited.has(name)) {
+      return []
+    }
+    visited.add(name)
+    return rootFieldNodes(fragments[name].selectionSet, fragments, visited)
   })
 }

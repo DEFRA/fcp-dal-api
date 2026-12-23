@@ -4,14 +4,26 @@ import tls from 'node:tls'
 import { secureContext } from '@defra/hapi-secure-context'
 
 import { mappedDefraIdHapiPlugin } from './auth/mapped-defra-id.js'
-import { dummyCrnToSbiMapping } from './config.js'
+import { config, dummyCrnToSbiMapping } from './config.js'
 import { context } from './graphql/context.js'
+import { getPlaygroundApolloServer, playgroundRoute } from './graphql/playground.js'
 import { apolloServer } from './graphql/server.js'
 import { DAL_UNHANDLED_ERROR_001 } from './logger/codes.js'
 import { logger } from './logger/logger.js'
 import { mongoClient } from './mongo.js'
 import { server } from './server.js'
 import { runHealthChecks } from './utils/health/index.js'
+
+const registerPlaygroundRoute = async () => {
+  if (!config.get('graphqlDashboardEnabled')) {
+    return
+  }
+
+  // Builds the fallback (ALL_CONSUMERS only) schema up front, so a misconfigured schema fails at
+  // startup; the per-consumer schemas are built when first requested
+  await getPlaygroundApolloServer(undefined)
+  server.route(playgroundRoute)
+}
 
 const init = async () => {
   await apolloServer.start()
@@ -30,6 +42,8 @@ const init = async () => {
   if (dummyCrnToSbiMapping.size) {
     await server.register(mappedDefraIdHapiPlugin)
   }
+
+  await registerPlaygroundRoute()
 
   mongoClient.secureContext = tls.createSecureContext()
 

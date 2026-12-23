@@ -59,6 +59,43 @@ describe('operation-fields', () => {
       ).toEqual(['__schema', 'customer'])
     })
 
+    test('follows a fragment once, however often it is spread', () => {
+      expect(
+        rootFieldNames(`
+          query { ...A ... { ...A } ...B }
+          fragment A on Query { __typename }
+          fragment B on Query { ...A business(sbi: "823456789") { sbi } }
+        `)
+      ).toEqual(['__typename', 'business'])
+    })
+
+    test('does not repeat work when nested fragments each spread the next one twice', () => {
+      // Without visiting each fragment once, this would take 2^levels steps and never finish
+      const levels = 100
+      const fragments = Array.from(
+        { length: levels },
+        (_, i) => `fragment F${i} on Query { ...F${i + 1} ...F${i + 1} }`
+      )
+
+      expect(
+        rootFieldNames(`
+          query { ...F0 }
+          ${fragments.join('\n')}
+          fragment F${levels} on Query { __typename }
+        `)
+      ).toEqual(['__typename'])
+    })
+
+    test('copes with fragments that form a cycle', () => {
+      expect(
+        rootFieldNames(`
+          query { ...A }
+          fragment A on Query { __typename ...B }
+          fragment B on Query { __schema { queryType { name } } ...A }
+        `)
+      ).toEqual(['__typename', '__schema'])
+    })
+
     test('includes fields with @skip or @include, as they could run', () => {
       expect(
         rootFieldNames('{ __typename business(sbi: "823456789") @skip(if: true) { sbi } }')

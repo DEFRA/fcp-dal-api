@@ -20,17 +20,29 @@ export const enableApolloLandingPage = () => {
   return ApolloServerPluginLandingPageDisabled()
 }
 
-export const apolloServer = new ApolloServer({
-  schema,
-  plugins: [
-    enableApolloLandingPage(),
-    anonymousIntrospectionPlugin(),
-    auditPlugin(),
-    errorLoggingPlugin(),
-    accessLogPlugin(),
-    // Only enabled in dev/test. Used to map dummy Defra ID CRNs onto actual businesses.
-    ...(dummyCrnToSbiMapping.size ? [mappedDefraIdApolloPlugin()] : [])
-  ],
-  introspection: config.get('graphqlDashboardEnabled'),
-  formatError
-})
+/**
+ * Creates an ApolloServer for the given schema with the DAL's standard plugins and settings. Used
+ * for `/graphql` and for the playground's filtered schemas, so that queries behave the same in
+ * both.
+ *
+ * @param {import('graphql').GraphQLSchema} schema
+ * @param {object} [options] extra ApolloServer options, such as cache settings
+ */
+export const createApolloServer = (schema, options = {}) =>
+  new ApolloServer({
+    ...options,
+    schema,
+    plugins: [
+      enableApolloLandingPage(),
+      anonymousIntrospectionPlugin(),
+      auditPlugin(),
+      errorLoggingPlugin(),
+      accessLogPlugin(),
+      // Only enabled in dev/test. Used to map dummy Defra ID CRNs onto actual businesses.
+      ...(dummyCrnToSbiMapping.size ? [mappedDefraIdApolloPlugin()] : [])
+    ],
+    introspection: config.get('graphqlDashboardEnabled'),
+    formatError
+  })
+
+export const apolloServer = createApolloServer(schema)

@@ -16,6 +16,12 @@ import { logger } from '../logger/logger.js'
 import { sendMetric } from '../logger/sendMetric.js'
 import { getErrorDetails } from '../logger/utils.js'
 import { normaliseUuid, validateAudiences, validateUuid } from '../utils/config-validators.js'
+import {
+  getRootTypeNames,
+  isConsumerPermitted,
+  isServiceAccountPermitted,
+  isUserTypePermitted
+} from './permissions.js'
 
 const unauthedAppid = config.get('auth.disabled')
   ? 'auth-disabled-no-entityId'
@@ -414,25 +420,9 @@ export function requireAuthorisedEntity (auth) {
  * @param authContext the auth context
  * @returns {boolean} true if the caller is a service account, false otherwise
  */
-function isServiceAccount (authContext) {
+export function isServiceAccount (authContext) {
   return !!authContext?.serviceAccount
 }
-
-/**
- * Mutations can't be called by service accounts, queries are permitted by service accounts and
- * non-service accounts.
- */
-function isServiceAccountPermitted (schema, typeName) {
-  const mutationTypeName = schema.getMutationType()?.name
-  const isMutationField = typeName === mutationTypeName
-
-  return !isMutationField
-}
-
-/**
- * The `DalConsumer` that makes a field available to any authorised DAL consumer.
- */
-const allConsumers = 'ALL_CONSUMERS'
 
 /**
  * Checks that the requester's authorised entity satisfies the given @auth allow-list.
@@ -443,27 +433,22 @@ const allConsumers = 'ALL_CONSUMERS'
  * @throws {Unauthorized} if access is not granted
  */
 export function checkAuthEntity (authName, allowedServices) {
-  if (authName && allowedServices.includes(allConsumers)) {
-    return
+  if (!isConsumerPermitted(authName, allowedServices)) {
+    throw new Unauthorized(schemaAccessDeniedMessage)
   }
-
-  if (['ADMIN', ...allowedServices].includes(authName)) {
-    return
-  }
-
-  throw new Unauthorized(schemaAccessDeniedMessage)
 }
 
 /**
- * A field guarded by @auth is usable by a service-account caller according to the following:
- * - if caller has ADMIN membership, always permitted
- * - if this is a mutation - service accounts are NOT permitted, but other consumer accounts are
- * - if this is a query - both service accounts and non-service accounts are permitted
+ * Checks that a service-account caller may use a field guarded by @auth (see
+ * `isServiceAccountPermitted`). Callers that aren't service accounts are unaffected.
  *
+ * @param {boolean} serviceAccount whether the caller is a service account
+ * @param {string} authName the authorisation name from `getAuthorisedEntity`
+ * @param {boolean} isMutationField whether the field is on the schema's mutation type
  * @throws {Unauthorized} if access is not granted
  */
-export function checkServiceAccountAccess (serviceAccount, serviceAccountPermitted, adminCaller) {
-  if (serviceAccount && !serviceAccountPermitted && !adminCaller) {
+export function checkServiceAccountAccess (serviceAccount, authName, isMutationField) {
+  if (serviceAccount && !isServiceAccountPermitted(authName, isMutationField)) {
     throw new Unauthorized('Authorization failed, this field is not available to service accounts')
   }
 }
@@ -475,7 +460,7 @@ export function checkServiceAccountAccess (serviceAccount, serviceAccountPermitt
  *
  * @returns {'INTERNAL'|'EXTERNAL'|undefined}
  */
-function getUserAccessType (authContext) {
+export function getUserAccessType (authContext) {
   if (authContext?.internalAuthHeader) {
     return 'INTERNAL'
   }
@@ -495,11 +480,7 @@ function getUserAccessType (authContext) {
  * @throws {Unauthorized} if access is not granted
  */
 export function checkUserAccess (authContext, allowedAccess) {
-  if (!allowedAccess?.length || allowedAccess.includes('ALL')) {
-    return
-  }
-  const userAccessType = getUserAccessType(authContext)
-  if (!userAccessType || !allowedAccess.includes(userAccessType)) {
+  if (!isUserTypePermitted(getUserAccessType(authContext), allowedAccess)) {
     throw new Unauthorized('Authorization failed, this field is not available to this user type')
   }
 }
@@ -527,11 +508,8 @@ function denyUnguardedField () {
  */
 export function authDirectiveTransformer (schema) {
   const directiveName = 'auth'
-  const rootTypeNames = new Set(
-    [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]
-      .filter(Boolean)
-      .map(({ name }) => name)
-  )
+  const rootTypeNames = getRootTypeNames(schema)
+  const mutationTypeName = schema.getMutationType()?.name
   return mapSchema(schema, {
     [MapperKind.OBJECT_FIELD] (fieldConfig, fieldName, typeName) {
       const authDirective = getDirective(schema, fieldConfig, directiveName)?.[0]
@@ -552,8 +530,8 @@ export function authDirectiveTransformer (schema) {
         checkAuthEntity(context.auth.authName, authDirective.consumers)
         checkServiceAccountAccess(
           isServiceAccount(context.authContext),
-          isServiceAccountPermitted(schema, typeName),
-          context.auth.authName === 'ADMIN'
+          context.auth.authName,
+          typeName === mutationTypeName
         )
         checkUserAccess(context.authContext, authDirective.userType)
         return resolve(source, args, context, info)
