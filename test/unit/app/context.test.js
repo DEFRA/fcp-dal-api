@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import jwt from 'jsonwebtoken'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { config } from '../../../app/config.js'
@@ -26,6 +27,7 @@ const JWKSMock = vi.fn()
 const loggerChild = vi.fn()
 const loggerMock = { child: loggerChild, info: vi.fn() }
 const publishContextFailureAuditMock = vi.fn()
+const defraIdGetPublicKeyMock = vi.fn()
 
 vi.doMock('../../../app/auth/authenticate.js', () => ({
   getAuthorisedEntity: getAuthorisedEntityMock,
@@ -48,6 +50,11 @@ vi.doMock('../../../app/data-sources/mongo/Customer.js', () => ({
 }))
 vi.doMock('../../../app/data-sources/JWKS.js', () => ({
   JWKS: JWKSMock
+}))
+vi.doMock('../../../app/data-sources/DefraIdJWKS.js', () => ({
+  DefraIdJWKS: vi.fn(function () {
+    return { getPublicKey: defraIdGetPublicKeyMock }
+  })
 }))
 vi.doMock('../../../app/logger/logger.js', () => ({
   logger: loggerMock
@@ -533,6 +540,90 @@ describe('context', () => {
       const result = await context({ request })
 
       expect(result.authContext.internalAuthHeader).toBe('user@example.com')
+    })
+
+    test('permits a mapped dummy Defra ID request to use the DAL service account', async () => {
+      mockAuthorisedConsumer('LAND_GRANTS_API')
+      const dalServiceAccountEmail = config.get('kits.dalServiceAccountEmail')
+      expect(dalServiceAccountEmail).toBeTruthy()
+
+      const request = {
+        headers: { 'service-account': dalServiceAccountEmail },
+        app: { mappedDefraId: { dummyCrn: '9000000001', sbis: new Set(['800000001']) } }
+      }
+
+      const result = await context({ request })
+
+      expect(result.authContext.serviceAccount).toBe(dalServiceAccountEmail)
+    })
+
+    test('rejects the DAL service account when the request is not a mapped dummy Defra ID request', async () => {
+      mockAuthorisedConsumer('LAND_GRANTS_API')
+
+      const request = { headers: { 'service-account': config.get('kits.dalServiceAccountEmail') } }
+
+      await expect(context({ request })).rejects.toBeInstanceOf(Forbidden)
+    })
+
+    test('rejects another service account on a mapped dummy Defra ID request', async () => {
+      mockAuthorisedConsumer('LAND_GRANTS_API')
+
+      const request = {
+        headers: { 'service-account': 'other-service-account@example.com' },
+        app: { mappedDefraId: { dummyCrn: '9000000001', sbis: new Set(['800000001']) } }
+      }
+
+      await expect(context({ request })).rejects.toBeInstanceOf(Forbidden)
+    })
+
+    test('permits an external user, whose internal-only fields are fetched as the DAL service account', async () => {
+      mockAuthorisedConsumer('LAND_GRANTS_API')
+      // Auth is enabled here, so the Defra ID token is verified for real: sign it with RS256 and
+      // have the mocked JWKS return the matching public key
+      const defraIdKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      defraIdGetPublicKeyMock.mockResolvedValue(defraIdKeyPair.publicKey)
+      RuralPaymentsBusinessMock.mockImplementationOnce(function () {
+        return { isExternalRoute: () => true }
+      })
+      RuralPaymentsBusinessMock.mockImplementationOnce(function () {
+        return { marker: 'service-account-instance' }
+      })
+      const defraIdToken = jwt.sign(
+        { contactId: '9234567890', relationships: ['org-1:823456789'] },
+        defraIdKeyPair.privateKey,
+        {
+          algorithm: 'RS256',
+          issuer: config.get('defraId.issuer'),
+          audience: 'test-audience',
+          expiresIn: '5m'
+        }
+      )
+      const request = { headers: { 'x-forwarded-authorization': defraIdToken } }
+
+      const result = await context({ request })
+
+      // The end user is the Defra ID user; no service account was supplied by the consumer
+      expect(result.authContext).toEqual({
+        internalAuthHeader: undefined,
+        externalAuthHeader: defraIdToken,
+        serviceAccount: undefined
+      })
+      expect(result.defraIdContext.crn()).toBe('9234567890')
+      expect(RuralPaymentsBusinessMock).toHaveBeenNthCalledWith(
+        2,
+        { logger: requestLogger },
+        expect.objectContaining({
+          upstreamAuth: {
+            gatewayRoute: 'internal',
+            authType: 'dal-service-account',
+            email: config.get('kits.dalServiceAccountEmail')
+          }
+        })
+      )
+      expect(result.dataSources.serviceAccount.ruralPaymentsBusiness).toEqual({
+        marker: 'service-account-instance'
+      })
+      expect(publishContextFailureAuditMock).not.toHaveBeenCalled()
     })
 
     test('does not restrict service account usage when auth is disabled', async () => {

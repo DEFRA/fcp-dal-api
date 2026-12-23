@@ -72,12 +72,25 @@ function applyAuthGate (auth) {
 /**
  * Ensures the consumer is authorised to use the supplied service account.
  *
+ * A mapped dummy Defra ID request (dev/test only, see app/auth/mapped-defra-id.js) is exempt: the
+ * DAL itself replaced the consumer's Defra ID token with the DAL service account, so the service
+ * account was not supplied by the consumer.
+ *
  * @param {string|undefined} authName the authenticated consumer's authorisation name
  * @param {string|undefined} serviceAccountEmail the supplied service account email address
+ * @param {object} request the incoming HTTP request
  * @throws {Forbidden} if the consumer is not permitted to use the service account
  */
-function requireAuthorisedServiceAccount (authName, serviceAccountEmail) {
+function requireAuthorisedServiceAccount (authName, serviceAccountEmail, request) {
   if (!serviceAccountEmail || config.get('auth.disabled')) {
+    return
+  }
+
+  // The DAL, not the consumer, put its own service account on a mapped dummy Defra ID request
+  if (
+    request.app?.mappedDefraId &&
+    serviceAccountEmail === config.get('kits.dalServiceAccountEmail')
+  ) {
     return
   }
 
@@ -116,7 +129,7 @@ export async function buildContext (request, { enforceAuth = true, progress = {}
   const authContext = endUserAuthContext(request)
   progress.authContext = authContext
   if (enforceAuth && !deferredAuthError) {
-    requireAuthorisedServiceAccount(auth.authName, authContext.serviceAccount)
+    requireAuthorisedServiceAccount(auth.authName, authContext.serviceAccount, request)
   }
 
   const defraIdCtx = await defraIdContext(authContext, { traceId: request.traceId })
