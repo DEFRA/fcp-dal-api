@@ -48,6 +48,18 @@ Husky hooks run `sfd-id-check`, which rejects 9-digit numbers outside the synthe
 
 Don't bypass the hooks with `--no-verify`; fix the identifiers instead.
 
+## Dev builds after a rebase
+
+The Publish Dev Build workflow (see the README) numbers images `<next-version>-dev-<branch-slug>.N`, counting only the dev tags reachable from the branch's HEAD (`git tag --merged HEAD`). After a branch is rebased, its earlier dev tags point at commits that are no longer on it, so the count restarts at `.0`. ECR tags for `fcp-dal-api` are immutable, so the build then fails with `The image tag '…dev-<branch-slug>.0' already exists … the tag is immutable`.
+
+To fix it, once the rebased branch has been pushed:
+
+1. Find the highest dev tag for the branch on the remote, not just the reachable ones: `git ls-remote --tags origin | grep dev-<branch-slug>`.
+2. Push a lightweight tag with the next number onto HEAD, e.g. `git tag --no-sign 2.78.0-dev-feat-new-thing.5 HEAD && git push origin refs/tags/2.78.0-dev-feat-new-thing.5`. Existing dev tags are lightweight; `--no-sign` stops a git config that signs or annotates tags by default from making an annotated one.
+3. Run the workflow once. Because the latest tag already points at HEAD, the action reuses it as the image tag instead of counting on, so it publishes exactly that version. Running it again on the same commit would reuse the tag and fail; new commits on top count on normally.
+
+Pushing a tag and running the workflow are remote actions: ask before doing either.
+
 ## Architecture
 
 ### Request flow
