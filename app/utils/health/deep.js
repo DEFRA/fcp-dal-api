@@ -56,7 +56,9 @@ const runProbe = async (probe) => {
  * pipeline masks the value after the word `pass` as if it were a password.
  */
 const describeResult = ({ name, status, latencyMs, reason, httpStatus }) => {
-  if (status === 'pass') return `${name} ok ${latencyMs}ms`
+  if (status === 'pass') {
+    return `${name} ok ${latencyMs}ms`
+  }
   return `${name} fail ${latencyMs}ms (${[reason, httpStatus].filter(Boolean).join(' ')})`
 }
 
