@@ -125,7 +125,12 @@ type Customer {
   to identify the customer. The customer should know their CRN, although their
   Single Business Identifier (SBI) for their business is more commonly quoted.
   """
-  crn: ID!
+  # TEMP: demo breaking change for the schema-diff PR comment, revert before merging
+  crn: ID
+
+  # TEMP: demo untested field, so the schema coverage step fails and the schema-diff PR comment
+  # lists it under "New fields without acceptance tests". Remove before merging
+  untestedDemoField: String
 
   """
   Basic information of the customer.
