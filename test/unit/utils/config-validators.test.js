@@ -114,6 +114,7 @@ describe('validateHealthProbes', () => {
     [['mongo', 'jwks', 'defra-id', 'rp-internal', 'rp-external', 'hitachi']],
     [['mongo', probe()]],
     [[probe({ gateway: 'external', method: 'GET', body: undefined, acceptStatuses: [403] })]],
+    [[probe({ method: 'OPTIONS', body: undefined, acceptStatuses: [200, 204] })]],
     [[probe({ gateway: 'hitachi', path: 'api/services/x?y=1', expectBodyContains: 'Result' })]]
   ])('accepts valid probes: %j', (value) => {
     expect(() => validateHealthProbes(value)).not.toThrow()

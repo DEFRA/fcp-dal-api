@@ -14,4 +14,4 @@ export const BUILT_IN_PROBE_NAMES = [
 export const PROBE_GATEWAYS = ['internal', 'external', 'hitachi']
 
 /** DELETE is deliberately not allowed, so a probe can never remove data */
-export const PROBE_METHODS = ['GET', 'POST', 'PUT', 'PATCH']
+export const PROBE_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS']

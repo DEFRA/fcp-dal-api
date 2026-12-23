@@ -30,8 +30,9 @@ export const healthConfigSchema = {
       doc:
         'JSON array of the probes the deep health check runs. Each entry is either a built-in ' +
         `probe name (${BUILT_IN_PROBE_NAMES.join(', ')}) or a declarative probe: ` +
-        '{ name, gateway: internal|external|hitachi, method: GET|POST|PUT|PATCH, path, body?, ' +
-        'acceptStatuses: [...], expectBodyContains? }. Paths are relative to the gateway URL.',
+        '{ name, gateway: internal|external|hitachi, method: GET|POST|PUT|PATCH|OPTIONS, path, ' +
+        'body?, acceptStatuses: [...], expectBodyContains? }. Paths are relative to the gateway ' +
+        'URL. An OPTIONS probe logs the Allow header it gets back.',
       format: 'healthProbes',
       default: [...BUILT_IN_PROBE_NAMES],
       env: 'HEALTH_DEEP_PROBES'

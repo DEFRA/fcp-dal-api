@@ -30,8 +30,8 @@ const probe = (overrides = {}) => ({
   ...overrides
 })
 
-const httpError = (status, body) =>
-  new HttpError(status, { extensions: { response: { status, body } } })
+const httpError = (status, body, headers) =>
+  new HttpError(status, { extensions: { response: { status, headers, body } } })
 
 describe('runDeclarativeProbe', () => {
   beforeEach(() => {
@@ -164,6 +164,62 @@ describe('runDeclarativeProbe', () => {
     await expect(
       runDeclarativeProbe(probe({ expectBodyContains: 'is required' }))
     ).rejects.toMatchObject({ reason: 'body-mismatch', httpStatus: 400 })
+  })
+
+  describe('an OPTIONS probe', () => {
+    const optionsProbe = probe({ method: 'OPTIONS', body: undefined, acceptStatuses: [200] })
+
+    test('returns the Allow header', async () => {
+      fetchMock.mockResolvedValue({
+        response: { status: 200, headers: new Headers({ Allow: 'GET, PUT' }) },
+        parsedBody: ''
+      })
+
+      await expect(runDeclarativeProbe(optionsProbe)).resolves.toEqual({
+        httpStatus: 200,
+        allow: 'GET, PUT'
+      })
+      expect(fetchMock).toHaveBeenCalledWith('person/0', { method: 'OPTIONS' })
+    })
+
+    test('returns null when there is no Allow header', async () => {
+      fetchMock.mockResolvedValue({
+        response: { status: 200, headers: new Headers() },
+        parsedBody: ''
+      })
+
+      await expect(runDeclarativeProbe(optionsProbe)).resolves.toEqual({
+        httpStatus: 200,
+        allow: null
+      })
+    })
+
+    test('includes the Allow header from an unaccepted error response', async () => {
+      fetchMock.mockRejectedValue(httpError(405, '', new Headers({ Allow: 'GET' })))
+
+      await expect(runDeclarativeProbe(optionsProbe)).rejects.toMatchObject({
+        reason: 'unexpected-status',
+        httpStatus: 405,
+        allow: 'GET'
+      })
+    })
+  })
+
+  test('does not return the Allow header for other methods', async () => {
+    fetchMock.mockResolvedValue({
+      response: { status: 200, headers: new Headers({ Allow: 'GET' }) },
+      parsedBody: []
+    })
+
+    await expect(
+      runDeclarativeProbe(probe({ method: 'GET', body: undefined, acceptStatuses: [200] }))
+    ).resolves.toEqual({ httpStatus: 200 })
+  })
+
+  test('accepts an error status that has no response details', async () => {
+    fetchMock.mockRejectedValue(new HttpError(400))
+
+    await expect(runDeclarativeProbe(probe())).resolves.toEqual({ httpStatus: 400 })
   })
 
   test('rethrows an error with no response', async () => {

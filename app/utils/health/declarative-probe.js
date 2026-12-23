@@ -9,12 +9,14 @@ export class DeepHealthProbeError extends Error {
    * @param {'unexpected-status'|'body-mismatch'|'invalid-path'} reason
    * @param {object} [options]
    * @param {number} [options.httpStatus] the upstream's response status, if it responded
+   * @param {string|null} [options.allow] the Allow header, for an OPTIONS probe
    */
-  constructor (reason, { httpStatus } = {}) {
+  constructor (reason, { httpStatus, allow } = {}) {
     super(`Deep health check probe failed: ${reason}`)
     this.name = 'DeepHealthProbeError'
     this.reason = reason
     this.httpStatus = httpStatus
+    this.allow = allow
   }
 }
 
@@ -70,7 +72,7 @@ const assertPathStaysUnderBaseURL = (path, baseURL) => {
 }
 
 /**
- * Calls the upstream and returns its response status and body. The data source throws on a
+ * Calls the upstream and returns its response status, headers and body. The data source throws on a
  * non-2xx response, but for a probe an error response is still an answer, so it is returned like
  * any other. Only a failure with no response at all (e.g. a connection error or timeout) is thrown.
  *
@@ -79,7 +81,7 @@ const assertPathStaysUnderBaseURL = (path, baseURL) => {
  * @param {string} request.method the HTTP method
  * @param {string} request.path the path, relative to the gateway URL
  * @param {unknown} [request.body] the request body
- * @returns {Promise<{ httpStatus: number, responseBody: unknown }>}
+ * @returns {Promise<{ httpStatus: number, headers?: Headers, responseBody: unknown }>}
  * @throws {Error} if the upstream did not respond
  */
 const fetchUpstreamResponse = async (dataSource, { method, path, body }) => {
@@ -88,13 +90,14 @@ const fetchUpstreamResponse = async (dataSource, { method, path, body }) => {
       method,
       ...(body !== undefined && { body })
     })
-    return { httpStatus: response.status, responseBody: parsedBody }
+    return { httpStatus: response.status, headers: response.headers, responseBody: parsedBody }
   } catch (error) {
     const httpStatus = error?.extensions?.http?.status
     if (!httpStatus) {
       throw error
     }
-    return { httpStatus, responseBody: error.extensions.response?.body }
+    const { headers, body: responseBody } = error.extensions.response ?? {}
+    return { httpStatus, headers, responseBody }
   }
 }
 
@@ -106,8 +109,11 @@ const fetchUpstreamResponse = async (dataSource, { method, path, body }) => {
  * answer, e.g. a mutation sent an invalid payload: reaching the upstream's validation proves
  * routing, mTLS and auth work, and nothing is written.
  *
+ * An OPTIONS probe also returns the Allow header (`null` if there isn't one), whether it passes or
+ * fails, so the summary log can show which methods the upstream allows.
+ *
  * @param {object} probe the validated probe config
- * @returns {Promise<{ httpStatus: number }>}
+ * @returns {Promise<{ httpStatus: number, allow?: string|null }>}
  * @throws {DeepHealthProbeError|Error} if the probe fails
  */
 export const runDeclarativeProbe = async ({
@@ -122,19 +128,23 @@ export const runDeclarativeProbe = async ({
 
   assertPathStaysUnderBaseURL(path, dataSource.baseURL)
 
-  const { httpStatus, responseBody } = await fetchUpstreamResponse(dataSource, {
+  const { httpStatus, headers, responseBody } = await fetchUpstreamResponse(dataSource, {
     method,
     path,
     body
   })
+  const outcome = {
+    httpStatus,
+    ...(method === 'OPTIONS' && { allow: headers?.get('allow') ?? null })
+  }
 
   if (!acceptStatuses.includes(httpStatus)) {
-    throw new DeepHealthProbeError('unexpected-status', { httpStatus })
+    throw new DeepHealthProbeError('unexpected-status', outcome)
   }
 
   if (expectBodyContains && !bodyAsText(responseBody).includes(expectBodyContains)) {
-    throw new DeepHealthProbeError('body-mismatch', { httpStatus })
+    throw new DeepHealthProbeError('body-mismatch', outcome)
   }
 
-  return { httpStatus }
+  return outcome
 }

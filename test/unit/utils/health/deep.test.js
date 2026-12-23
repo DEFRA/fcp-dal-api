@@ -156,6 +156,46 @@ describe('runDeepHealthCheck', () => {
     expect(mockLogger.logger.info).not.toHaveBeenCalled()
   })
 
+  test('logs the Allow header of OPTIONS probes but does not return it', async () => {
+    const optionsProbe = (name) => ({ ...declarativeProbe, name, method: 'OPTIONS' })
+    config.set('health.deep.probes', [
+      'mongo',
+      optionsProbe('allowed'),
+      optionsProbe('no-header'),
+      optionsProbe('refused')
+    ])
+    mocks.declarative
+      .mockResolvedValueOnce({ httpStatus: 200, allow: 'GET, PUT' })
+      .mockResolvedValueOnce({ httpStatus: 204, allow: null })
+      .mockRejectedValueOnce(
+        new DeepHealthProbeError('unexpected-status', { httpStatus: 405, allow: 'GET' })
+      )
+
+    const result = await runDeepHealthCheck()
+
+    expect(result.probes).toEqual([
+      { name: 'mongo', status: 'pass', latencyMs: expect.any(Number) },
+      { name: 'allowed', status: 'pass', httpStatus: 200, latencyMs: expect.any(Number) },
+      { name: 'no-header', status: 'pass', httpStatus: 204, latencyMs: expect.any(Number) },
+      {
+        name: 'refused',
+        status: 'fail',
+        reason: 'unexpected-status',
+        httpStatus: 405,
+        latencyMs: expect.any(Number)
+      }
+    ])
+    expect(mockLogger.logger.error).toHaveBeenCalledWith(
+      summaryLine('Deep health check failed', [
+        'mongo ok',
+        ['allowed ok', '(allow GET, PUT)'],
+        ['no-header ok', '(no allow header)'],
+        ['refused fail', '(unexpected-status 405, allow GET)']
+      ]),
+      { code: 'DAL_HEALTH_CHECK_001' }
+    )
+  })
+
   test('does not return error messages', async () => {
     config.set('health.deep.probes', ['mongo'])
     mocks.mongo.mockRejectedValue(new Error('connect ECONNREFUSED mongo.internal:27017'))

@@ -32,6 +32,7 @@ const runProbe = async (probe) => {
       name,
       status: 'pass',
       ...(outcome?.httpStatus && { httpStatus: outcome.httpStatus }),
+      ...(outcome?.allow !== undefined && { allow: outcome.allow }),
       latencyMs: Date.now() - start
     }
   } catch (error) {
@@ -45,21 +46,26 @@ const runProbe = async (probe) => {
       status: 'fail',
       reason: error instanceof DeepHealthProbeError ? error.reason : 'error',
       ...(httpStatus && { httpStatus }),
+      ...(error?.allow !== undefined && { allow: error.allow }),
       latencyMs
     }
   }
 }
 
 /**
- * Describes a probe's result for the summary log, e.g. `mongo ok 6ms` or
- * `party-notes fail 33ms (unexpected-status 403)`. A pass is logged as `ok`, because the CDP log
- * pipeline masks the value after the word `pass` as if it were a password.
+ * Describes a probe's result for the summary log, e.g. `mongo ok 6ms`,
+ * `party-notes fail 33ms (unexpected-status 403)` or `person-options ok 21ms (allow GET,PUT)`.
+ * A pass is logged as `ok`, because the CDP log pipeline masks the value after the word `pass` as
+ * if it were a password. Only OPTIONS probes have an `allow`, which is `null` if the upstream
+ * didn't send an Allow header.
  */
-const describeResult = ({ name, status, latencyMs, reason, httpStatus }) => {
-  if (status === 'pass') {
-    return `${name} ok ${latencyMs}ms`
+const describeResult = ({ name, status, latencyMs, reason, httpStatus, allow }) => {
+  const details = status === 'pass' ? [] : [[reason, httpStatus].filter(Boolean).join(' ')]
+  if (allow !== undefined) {
+    details.push(allow === null ? 'no allow header' : `allow ${allow}`)
   }
-  return `${name} fail ${latencyMs}ms (${[reason, httpStatus].filter(Boolean).join(' ')})`
+  const detail = details.length ? ` (${details.join(', ')})` : ''
+  return `${name} ${status === 'pass' ? 'ok' : 'fail'} ${latencyMs}ms${detail}`
 }
 
 /**
@@ -88,11 +94,12 @@ const runProbes = async (probes, label) => {
     logger.error(`${label} failed: ${summary}`, { code: DAL_HEALTH_CHECK_001 })
   }
 
+  // The Allow header is only logged: the response has no authentication, so it stays minimal
   return {
     status,
     checkedAt: checkedAt.toISOString(),
     nextAllowedAt: nextAllowedAt.toISOString(),
-    probes: results
+    probes: results.map(({ allow, ...result }) => result)
   }
 }
 
