@@ -43,7 +43,7 @@
   "contributors": [],
   "license": "OGL-UK-3.0",
   "dependencies": {
-    "@apollo/datasource-rest": "6.4.1",
+    "@apollo/datasource-rest": "6.5.0",
     "@apollo/server": "5.5.1",
     "@as-integrations/hapi": "2.0.2",
     "@aws-sdk/client-sns": "3.1190.0",
