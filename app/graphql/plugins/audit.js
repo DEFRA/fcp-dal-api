@@ -6,6 +6,8 @@ import { DAL_AUDIT_EVENT_001 } from '../../logger/codes.js'
 const AUDIT_EVENT_SCHEMA_VERSION = '1.0.0'
 const APPLICATION = 'Data Access Layer'
 const COMPONENT = 'fcp-dal-api'
+// the FCP Audit schema rejects the whole event if `user` is any longer than this
+const MAX_USER_LENGTH = 50
 const ENVIRONMENT_NAME = config.get('cdp.env') ? `cdp-${config.get('cdp.env')}` : 'local'
 
 // schema-discovery meta fields. __typename is left out on purpose: it only names a type and is
@@ -91,9 +93,11 @@ function buildEvent ({ contextValue, rootSelection, errors, fallbackEntities }) 
     entities = [{ entity: 'audit', action: 'created', entityid: contextValue.request.traceId }]
   }
 
+  const user = endUser(contextValue)
+
   return {
     version: AUDIT_EVENT_SCHEMA_VERSION,
-    user: endUser(contextValue),
+    user: user.slice(0, MAX_USER_LENGTH),
     ip: getEndUserIpAddress(contextValue.request),
     // This is either the 'x-cdp-request-id' header or a new uuid generated at the start of this
     // request
@@ -114,7 +118,9 @@ function buildEvent ({ contextValue, rootSelection, errors, fallbackEntities }) 
         sourceSystem: contextValue?.auth?.serviceName,
         sourceSystemEntityId: contextValue?.auth?.entityId,
         errorDetails: mappedErrors,
-        serviceAccount: contextValue.auditTrail?.serviceAccount()
+        serviceAccount: contextValue.auditTrail?.serviceAccount(),
+        // the full identifier, only present when `user` above had to be shortened
+        user: user.length > MAX_USER_LENGTH ? user : undefined
       }
     }
   }
