@@ -1078,6 +1078,53 @@ describe('auditPlugin', () => {
       const [event] = publish.mock.calls[0]
       expect(validateAuditEvent(event)).toMatchObject({ valid: true })
     })
+
+    test.each(['email', 'service-account'])(
+      'shortens an over-long %s header to fit the schema, keeping the full value in details',
+      async (header) => {
+        // arrange
+        const longUser = `${'a'.repeat(50)}@example.com`
+        const publish = vi.fn()
+        const plugin = auditPlugin({ publish })
+        const contextValue = {
+          ...baseContextValue,
+          authContext: endUserAuthContext({ headers: { [header]: longUser } }),
+          auditTrail: fakeAuditTrail()
+        }
+        const listener = await plugin.requestDidStart()
+
+        // act
+        await listener.willSendResponse({ contextValue, errors: undefined })
+
+        // assert
+        const [event] = publish.mock.calls[0]
+        expect(event.user).toBe('a'.repeat(50))
+        expect(event.audit.details.user).toBe(longUser)
+        expect(validateAuditEvent(event)).toMatchObject({ valid: true })
+      }
+    )
+
+    test('leaves a user of exactly the maximum length alone', async () => {
+      // arrange
+      const user = `${'a'.repeat(38)}@example.com`
+      const publish = vi.fn()
+      const plugin = auditPlugin({ publish })
+      const contextValue = {
+        ...baseContextValue,
+        authContext: endUserAuthContext({ headers: { email: user } }),
+        auditTrail: fakeAuditTrail()
+      }
+      const listener = await plugin.requestDidStart()
+
+      // act
+      await listener.willSendResponse({ contextValue, errors: undefined })
+
+      // assert
+      const [event] = publish.mock.calls[0]
+      expect(event.user).toBe(user)
+      expect(event.audit.details.user).toBeUndefined()
+      expect(validateAuditEvent(event)).toMatchObject({ valid: true })
+    })
   })
 })
 
